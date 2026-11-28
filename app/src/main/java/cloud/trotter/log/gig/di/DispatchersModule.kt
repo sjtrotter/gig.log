@@ -80,7 +80,7 @@ object DispatchersModule {
      * build with no clean commit (`BuildConfig.PRIVACY_REF`).
      */
     /**
-     * #170 — whether this build also reads the registry platforms that ship no ruleset (true in debug only, so a
+     * #170 — whether this build also reads the registry platforms outside the baseline set (true in debug only, so a
      * tester's unrecognized screens from those apps reach the census), from the build table. The listener's
      * subscription, the enabled-platform preference, the platform list and the screen reading card all take it.
      */

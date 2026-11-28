@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
-    <!-- #170: the debug build also reads the registry platforms with no ruleset; main's <queries> names the bound
+    <!-- #170: the debug build also reads the registry platforms outside the baseline set; main's <queries> names the bound
          two, and the merger adds these. AccessibilityPackageParityTest pins the union per build. -->
     <queries>
         <package android:name="com.instacart.shopper" />

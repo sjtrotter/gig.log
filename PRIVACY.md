@@ -48,16 +48,25 @@ enrols the install there at the next daily run. Nothing reaches a server before 
 - `android:packageNames` — in the Play and sideload builds the service is bound to the delivery apps gig.log has
   rules for: `com.doordash.driverapp` (DoorDash) and `com.ubercab.driver` (Uber Driver). Nothing from any other app
   reaches the pipeline. (One opt-in exception, §2.2.) The manifest's `<queries>` names the same two packages.
-  Instacart Shopper and Walmart Spark stay in the platform registry (`Platform`) with no rules: in those builds they
-  are not bound, cannot be enabled in Settings, and a saved preference from an older install that enables them is
-  ignored (`Platform.readable`, `PlatformPreferencesRepository`). **The debug (tester) build also reads Instacart
-  Shopper (`com.instacart.shopper`) and Walmart Spark (`com.walmart.spark`)** when the tester turns them on in
-  Settings, so a tester who drives them feeds their screens to the census once its server accepts those apps (§6;
-  build table `readsUnboundPlatforms`, its own `src/debug` service config and `<queries>`). They have no rules, so every screen of theirs is UNKNOWN and is
-  handled like any UNKNOWN screen in that build: the sensitive-marker backstop first, then a capture envelope kept on
-  the device (§3, §7) and, only with the census switches on, the census outline or capture text (§6).
+  Instacart Shopper and Walmart Spark stay in the platform registry (`Platform`) outside the baseline set: in those
+  builds they are not bound, cannot be enabled in Settings, and a saved preference from an older install that enables
+  them is ignored (`Platform.readable`, `PlatformPreferencesRepository`). The Play and sideload builds also carry no
+  Instacart rules. **The debug (tester) build also reads Instacart Shopper (`com.instacart.shopper`) and Walmart Spark
+  (`com.walmart.spark`)** when the tester turns them on in Settings, so a tester who drives them feeds their screens
+  to the census once its server accepts those apps (§6; build table `readsUnboundPlatforms`, its own `src/debug`
+  service config and `<queries>`). **Only the debug build carries a first set of Instacart rules**
+  (`matchers/rules-unbound/instacart.json5`, #1712). They recognize three things: the Shop screen while the shopper is
+  online, the Shop screen while offline, and the shopper's own Go online tap. From these gig.log records when the
+  shopper is available: the start and end of a shift. It never taps Go online. It reads no batch, store, pay or
+  customer field from these screens. Like every platform's rules, they block the shopper's payout, card and banking
+  screens without saving them. Walmart Spark still has no rules. Every Instacart screen these rules do not recognize
+  is UNKNOWN, and so is every Walmart Spark screen. In that build such a screen is handled like any UNKNOWN screen:
+  the sensitive-marker backstop first, then a capture envelope kept on the device (§3, §7) and, only with the census
+  switches on, the census outline or capture text (§6). An unrecognized Instacart screen can show a batch's
+  customer or address, and its capture keeps the screen's text as any UNKNOWN capture does (§3).
   `AccessibilityPackageParityTest` pins, per build, the service config and `<queries>` to the registry's readable
-  set, and the bound set to the rules assets.
+  set, the baseline rules to the bound set, and the unbound rules to the builds that read those platforms;
+  `:app:verifyBundledRules` checks each build's packaged rules.
 - `android:accessibilityEventTypes` — four event types in the Play and sideload builds: window state changed, window content
   changed, view clicked, windows changed. No text-changed, focus or selection events. A **debug** build subscribes to
   every event type for rule development (`AccessibilityListener`, `BuildConfig.DEBUG`).
@@ -693,12 +702,20 @@ receipt.
 
 ## 9. Verify it
 
-Repository: https://github.com/sjtrotter/gig.log — rulesets under `matchers/rules/`, the recognition pipeline
+Repository: https://github.com/sjtrotter/gig.log — rulesets under `matchers/rules/` (every build) and
+`matchers/rules-unbound/` (the debug build only), the recognition pipeline
 under `core/pipeline/`, the consent model under `docs/design/rule-capability-consent.md`, the census model under
 `docs/adr/ADR-0011-unknown-census-privacy-model.md`, the DoorDash ICA posture under `LEGAL.md`.
 
 ## Revision history
 
+- **r34 (2026-11-27)** — §2.1: the debug (tester) build carries a first set of Instacart Shopper rules (#1712). They
+  recognize the online and offline Shop screens and the shopper's own Go online tap. gig.log records the shopper's
+  availability (shift start and end) from them, never taps Go online, and reads no batch, store, pay or customer
+  field. The Play and sideload builds neither carry these rules nor read Instacart Shopper. Walmart Spark still has no
+  rules. Unrecognized Instacart screens keep the UNKNOWN handling: the sensitive-marker backstop, the debug capture
+  that keeps a screen's text, and the census gates. The Privacy page's test-build section (`privacy_test_builds_body`)
+  says so. Receipts created under r33 retain that revision.
 - **r33 (2026-11-20)** — §6: the census can also send click evidence (#1634): for a tap no click rule recognized, the
   outline of the window the tap landed in, read from that window's own root at the tap, with the tapped button marked
   by its position in the layout (`tap.ownerPath`, `tap.tapPath`) and the id of the rules generation that classified

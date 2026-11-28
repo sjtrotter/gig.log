@@ -9,7 +9,8 @@ Epic #192) — same Gradle topology, so when the repo splits out (licensing sett
 It is a self-contained plain-JVM Gradle build (`includeBuild`-ed by the app's root
 `settings.gradle.kts`) that:
 
-- owns the **JSON5 rule source** (`rules/*.json5` — comments + trailing commas for human editing), and
+- owns the **JSON5 rule source** (`rules/*.json5` and `rules-unbound/*.json5`, the two source scopes below —
+  comments + trailing commas for human editing), and
 - **canonicalizes** it to the streamlined JSON the app consumes (`build/canonical/rules/*.json`)
   via the `canonicalizeRules` task, exposing that output as the `rulesElements` outgoing artifact.
 
@@ -29,6 +30,39 @@ JAVA_HOME=/usr/lib/jvm/java-25-openjdk ./gradlew :matchers:verifyMatchersCanonic
 # import into generated assets/rules/ (runs automatically before :app:testDebugUnitTest and the APK build)
 JAVA_HOME=/usr/lib/jvm/java-25-openjdk ./gradlew :core:pipeline:importMatchersRules
 ```
+
+## Source scopes (#1712)
+
+The rule source has two roots, run through the same canonicalizer, schema check, shadow split and
+collision checks:
+
+| Scope | Source | Canonical output | Outgoing artifact | Bundled by |
+|---|---|---|---|---|
+| baseline | `rules/` | `build/canonical/rules/` | `rulesElements` (`matchers-rules`) | every build: `:core:pipeline:importMatchersRules` adds it to every variant's assets |
+| unbound | `rules-unbound/` | `build/canonical/rules-unbound/` | `rulesUnboundElements` (`matchers-rules-unbound`) | only a build whose `distribution` row in `app/build.gradle.kts` says `readsUnboundPlatforms` (the debug build): `:app` adds `:core:pipeline:importUnboundMatchersRules`'s output to those variants' assets |
+
+The baseline scope holds the platforms in the registry's baseline set (`Platform.bound = true`:
+DoorDash, Uber). The unbound scope holds rulesets for registry platforms outside it (Instacart
+Shopper's first ruleset, `rules-unbound/instacart.json5`). `rules-unbound/` is a sibling root, not
+`rules/unbound/`, because a subdirectory of `rules/` is a platform directory and needs a
+`_manifest.json5`.
+
+- A platform sits in **one scope only**: `canonicalizeRules` and `verifyMatchersCanonical` fail when
+  a platform has sources in both (`crossScopeCollisionErrors`, proved by `verifyMatchersHardening`),
+  so an unbound file can never replace a baseline one in a build's merged assets.
+- `canonicalizeRules` clears each scope's output before writing it, so a removed source leaves no
+  stale file. The unbound scope may be empty; the baseline may not.
+- **Routing is the app's, keyed on the build table.** `:core:pipeline` never inspects its consumer;
+  no build-type name gates the import. `:app:verify<Variant>BundledRules` reads each variant's
+  MERGED assets (`SingleArtifact.ASSETS`) and fails unless its `rules/` tree is exactly the baseline,
+  plus the unbound scope when the row reads the unbound platforms, shadow files included.
+  `:app:verifyBundledRules` runs all three in PR CI (no compile, no signing); release CI also checks
+  the built APKs' entries.
+- **Tests read both scopes.** `:core:pipeline:rulesTestCorpus` assembles
+  `core/pipeline/build/generated/rules-test-corpus/rules/` (baseline + unbound), the directory
+  `TestRulesetFactory.rulesDir` and `:core:pipeline`'s whole-corpus tests read, so a debug-only
+  ruleset is compiled, budgeted and scanned like any other. `reviewRuleWords` (the census screen
+  review's chrome words) reads the baseline only.
 
 ## Canonicalization
 

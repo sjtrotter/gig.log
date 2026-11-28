@@ -93,6 +93,7 @@ Five items the dev confirmed on 2026-10-07. Each full item appears once, with it
 - [A stale Uber shift ends at Uber's offline screen (#1698)](checklist/open/1698-stale-shift-ends-at-offline-screen.md)
 - [The waiting-for-offers screen is recognized without its "Finding offers" card (#1669)](checklist/open/1669-waiting-without-finding-offers-card.md)
 - [Uber's offline status sheet and "Your session" sheet are recognized (#1699)](checklist/open/1699-uber-offline-sheet-and-session-summary.md)
+- [Instacart Shopper's online and offline screens start and end its shift (debug build, #1712)](checklist/open/1712-instacart-online-offline.md)
 
 - [🆕 NEW — after a GPS dash, the delivery drill-down's rows carry an arrival odometer and…](checklist/open/1310-after-a-gps-dash-the-delivery-drill-down-s-rows.md)
 - [🆕 NEW — a 2-drop job's rows never exceed its odometer span and never show negative…](checklist/open/1108-a-2-drop-job-s-rows-never-exceed-its-odometer-span.md)

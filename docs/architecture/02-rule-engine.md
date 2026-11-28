@@ -15,7 +15,8 @@ Finding-offers screen declares it. Navigation and offline idle screens do not pr
 survives. The abandon edge also requires `modeHint: online` (#1312). Both editor schemas share the
 main schema's `stateBlock` definition via references, and census drafts use the same vocabulary.
 
-Recognition is **data, not code**. The rule SOURCE is per-platform **JSON5** under `matchers/rules/`
+Recognition is **data, not code**. The rule SOURCE is per-platform **JSON5** under `matchers/rules/` (and the
+unbound scope `matchers/rules-unbound/`, see "Rule source scopes" below)
 (spec in ADR-0001, editor schema `docs/rules.schema.json`), owned by the included `matchers` Gradle
 build (#635/#192; ADR-0009) — see the `matchers/` bullet under Module Structure for the flat-file vs
 surface-directory layout and the merge. Sub-files reference `docs/rules.fragment.schema.json` (a
@@ -407,6 +408,49 @@ predecessor: no leading-zero integer (`$016.70`, one settled digit from the fiel
 `$016.603`) and no malformed thousands group (`$1234,567.00`, which the old Kotlin shape folded to
 1234567.0; the old rule-side `^\$[\d,]+\.\d{2}$` also took `$,.00` → 0.0). Neither primitive can
 catch a mid-spin read that is well-FORMED but wrong — that is the settle gate's job (§3).
+
+## Rule source scopes (#1712)
+
+The rule source has two roots in the `matchers` build: the **baseline** `matchers/rules/` (DoorDash, Uber: the
+registry's bound platforms) and the **unbound** `matchers/rules-unbound/` (rulesets for registry platforms with
+`bound = false`; Instacart Shopper's first ruleset). Both go through one canonicalizer, schema check, shadow split
+and collision check, and a platform with sources in both scopes fails the build, so neither scope's file can
+replace the other's in a merged asset tree. Each scope is its own outgoing artifact.
+
+- **Who bundles what.** `:core:pipeline:importMatchersRules` adds the baseline to every variant's assets, as before.
+  `:app` adds `:core:pipeline:importUnboundMatchersRules`'s output to a variant only when its `distribution` row
+  says `readsUnboundPlatforms` (today the debug build). The library never inspects its consumer and no build-type
+  name gates the import. Release and sideload therefore neither bundle the Instacart rules nor read Instacart.
+- **`Platform.bound` means baseline membership**, not "has rules": read by every build, rules in every build.
+  Whether a platform is recognized is decided by the rules that loaded; the loader enumerates `assets/rules/`
+  without reading `bound`, and the load-time "screen rules need a sensitive rule" check (#432) groups by the
+  registry-resolved platform, so it holds the unbound scope to the same bar with no production change.
+- **Proof.** `AccessibilityPackageParityTest`: baseline rule platforms == `Platform.boundPlatforms`; unbound rule
+  platforms are registry platforms with a package that are not bound; the scopes do not intersect; per build, the
+  bundled set is the baseline plus the unbound scope when the row reads it, within what the build reads (debug
+  still reads Walmart Spark, which has no rules). `:app:verify<Variant>BundledRules` checks each variant's MERGED
+  assets (`SingleArtifact.ASSETS`), shadow paths included, and PR CI runs `:app:verifyBundledRules`; the release
+  workflow checks the three APKs' `assets/rules/instacart.json` entries.
+- **The full test corpus.** `:core:pipeline:rulesTestCorpus` writes baseline + unbound to
+  `core/pipeline/build/generated/rules-test-corpus/rules/`. `TestRulesetFactory.rulesDir` and the `:core:pipeline`
+  whole-corpus readers (`RuleCorpusCompileBudgetTest`, `BundledGenerationTest`, `FeedRulesPayloadBoundsTest`,
+  `LiveMatchBenchmarkTest`, `RuleAuthoringVocabularyGuardTest`) read it; `CaptureRedactionCorpusTest`'s exhaustive
+  unit-number scan lists that directory instead of naming two files. `reviewRuleWords` and its
+  `ReviewWordCoverPropertyTest` read the baseline only, so the unbound scope's words never widen the review list.
+
+**The first Instacart ruleset (#1712).** `instacart.screen.online` claims `modeHint: online` on the
+`eyebrow_title` "Looking for batches..." or on "Looking for a batch" (the first frames after a Go online tap), and
+rejects the "Offline — Unable to look for batches" eyebrow, which claims no mode. `instacart.screen.offline` claims
+`modeHint: offline` on positive evidence only (#857): `lfw_go_online_button` plus a Button whose text matches
+`^\s*Go online\s*$` (padded with spaces in the render), rejecting both online anchors because the button stays
+drawn for about a second after the tap. `instacart.click.go_online` is the shopper's own tap (an id-less padded
+Button, `screenIs: offline`); it records intent and moves no mode. There is no go_offline click: the go-offline
+control is a slider that emits no click, so the offline screen ends the shift through the default graced offline
+edge (no `GraceConfig` entry; `InstacartShiftEdgeReplayTest` covers the go-online race and a stray online frame
+inside the go-offline sequence). The sensitive rules are conservative text anchors that are all
+`SensitiveTextMarkers` keywords, since no Instacart payout or banking frame has been captured; `selfie_check_view`
+(on every Shop frame, holding one invisible child) and the physical-card promo are not anchors. No batch offer,
+store or customer field is parsed yet.
 
 ## Drafting from the census (#1188)
 

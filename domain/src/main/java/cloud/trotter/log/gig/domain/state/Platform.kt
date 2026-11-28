@@ -20,14 +20,17 @@ import java.util.Locale
  * sensor layer then admits that platform's large system-layer windows as snapshot candidates (by
  * size + package). Adding an overlay platform is flipping this one flag (principle 8).
  *
- * [bound] (#170) declares that gig.log ships a ruleset for the platform. Which apps a build reads is
- * [readable]: the bound platforms, or, in the one build that reads the unbound ones too (the debug build, so a
- * tester's unrecognized screens from those apps reach the census; the build table's `readsUnboundPlatforms`),
- * every platform with a package. The service subscription, the enabled-platform preference, the platform settings
- * list and the permission card's app names all derive from [readable]. In every other build a platform with no
- * ruleset stays a registry entry (other code keys on it) but is never read, whatever a saved preference says.
+ * [bound] (#170, redefined by #1712) declares that the platform is in the BASELINE set: every build reads it, and its
+ * ruleset (`matchers/rules/`) ships in every build. Which apps a build reads is [readable]: the bound platforms, or,
+ * in the one build that reads the unbound ones too (the debug build, so a tester's unrecognized screens from those
+ * apps reach the census; the build table's `readsUnboundPlatforms`), every platform with a package. The service
+ * subscription, the enabled-platform preference, the platform settings list and the permission card's app names all
+ * derive from [readable]. In every other build an unbound platform stays a registry entry (other code keys on it) but
+ * is never read, whatever a saved preference says. An unbound platform may still have a ruleset, in the unbound scope
+ * (`matchers/rules-unbound/`), which only a build that reads the unbound platforms bundles. Whether a platform is
+ * RECOGNIZED is decided by the rules that loaded, never by this flag.
  * `AccessibilityPackageParityTest` pins, per build, the readable set to the service config's `packageNames` and the
- * manifest's `<queries>`, and the bound set to the generated rules assets.
+ * manifest's `<queries>`, the bound set to the baseline rules, and the unbound rules to unbound platforms.
  *
  * [wire] values are assumed **non-empty and dot-free** — they are used as the
  * platform namespace prefix of rule ids (`<wire>.<section>.<name>`), so a wire
@@ -99,7 +102,7 @@ enum class Platform(
 
         /**
          * THE answer to "which platforms does this build read" (#170), in registry order; each has a package. The
-         * bound platforms ([bound]: they ship a ruleset), or every platform with a package when [includeUnbound]
+         * bound platforms ([bound]: the baseline set), or every platform with a package when [includeUnbound]
          * (the build table's `readsUnboundPlatforms`, injected as `@ReadsUnboundPlatforms`).
          */
         fun readable(includeUnbound: Boolean): List<Platform> =
@@ -109,7 +112,7 @@ enum class Platform(
         fun readablePackages(includeUnbound: Boolean): Set<String> =
             readable(includeUnbound).mapNotNull { it.packageName }.toSet()
 
-        /** The platforms that ship a ruleset: [readable] without the unbound ones. */
+        /** The baseline platforms, read by every build with their rules in every build: [readable] without the unbound ones. */
         val boundPlatforms: List<Platform> = readable(includeUnbound = false)
 
         /** The bound platforms' package names: the subscription of every build that reads only those. */

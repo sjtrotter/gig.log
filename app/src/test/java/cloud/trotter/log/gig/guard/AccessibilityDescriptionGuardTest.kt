@@ -80,7 +80,7 @@ class AccessibilityDescriptionGuardTest {
         val play = effective("release")
         assertEquals("the Play build uses main's copy", main.getValue(KEY), play)
         assertEquals("sideload is main's plus the Screen events sentence", play, effective("sideload").without(SCREEN_EVENTS))
-        // Debug also names the platforms with no ruleset; past the names it is main's up to the sharing sentences.
+        // Debug also names the platforms outside the baseline set; past the names it is main's up to the sharing sentences.
         val debug = effective("debug").without(SCREEN_EVENTS).substringAfter(", when you turn them on in gig.log.")
         assertTrue(
             "debug is main's up to the sharing sentences",
