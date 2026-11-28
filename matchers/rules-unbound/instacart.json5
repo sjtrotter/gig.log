@@ -27,7 +27,7 @@
       // each one a `SensitiveTextMarkers` keyword (SensitiveMarkerAssetCoverageTest), and none of
       // them appears on any online, offline or Account frame in the corpus.
       //
-      // Two Shop-frame traps are deliberately NOT anchors:
+      // Two Shop-frame traps are not anchors:
       //  - `selfie_check_view` is a FrameLayout on EVERY Shop frame, holding one invisible child,
       //    so neither the bare id nor the id with children marks the selfie check itself. The
       //    selfie/ID check is a document-capture surface and gets a branch once a capture shows
