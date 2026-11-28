@@ -1,3 +1,4 @@
+import com.android.build.api.artifact.SingleArtifact
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.util.Properties
 
@@ -80,15 +81,17 @@ fun versionNameFor(base: String): String = "$base+$gitSha" + if (gitDirty) ".dir
 //   their `release` variant, so captures and census bind their no-op sinks) whose only differences from Play
 //   are the two below. Android 14+ shows Uber's offer pop-up only to a service that declares the flag true.
 // - `debug` is the developer's test build; it keeps its application ID, signing key and versionCode. It is the one
-//   build that also reads the registry platforms with no ruleset (Instacart Shopper, Walmart Spark), so a tester who
-//   drives them feeds their unrecognized screens to the census (#170, dev 2026-11-09).
+//   build that also reads the registry platforms outside the baseline set (Instacart Shopper, Walmart Spark), so a
+//   tester who drives them feeds their unrecognized screens to the census (#170, dev 2026-11-09), and the one build
+//   that bundles the unbound rules scope (`matchers/rules-unbound/`, Instacart's first ruleset, #1712).
 //
 // Every per-build fact below derives from this table. `AccessibilityToolFlagGuardTest` pins its rows.
 // ---------------------------------------------------------------------------
 
 /**
  * What one build declares: the accessibility-tool flag, whether it offers Screen events, and whether it reads the
- * registry platforms that ship no ruleset (`Platform.readable`).
+ * registry platforms outside the baseline set (`Platform.readable`, `Platform.bound = false`). A build that reads
+ * them also bundles the unbound rules scope (#1712, below); every other build bundles the baseline rules only.
  */
 data class Distribution(val accessibilityTool: Boolean, val wideEventReceipt: Boolean, val readsUnboundPlatforms: Boolean)
 
@@ -343,6 +346,112 @@ android {
     }
 }
 
+// ---------------------------------------------------------------------------
+// #1712: which rules each build bundles. `:core:pipeline` adds the BASELINE rules (matchers/rules/) to every
+// variant's assets. This module adds the UNBOUND scope (matchers/rules-unbound/, platforms outside the baseline
+// set) only to the builds whose `distribution` row reads the unbound platforms: the table decides, never a build
+// type name. `verify<Variant>BundledRules` then reads each variant's MERGED assets (the input to packaging) and
+// requires its `rules/` tree to be exactly that set, shadow files included; `verifyBundledRules` runs all three
+// and PR CI runs it. Release CI also checks the built APKs' entries (.github/workflows/release.yml).
+// ---------------------------------------------------------------------------
+val pipelineBuildDir: DirectoryProperty = project(":core:pipeline").layout.buildDirectory
+
+/** Copies `:core:pipeline`'s import of the unbound scope into this module's generated assets (`rules/`). */
+abstract class UnboundRulesAssets : DefaultTask() {
+    @get:InputDirectory
+    abstract val source: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val outDir: DirectoryProperty
+
+    @TaskAction
+    fun run() {
+        val out = outDir.get().asFile
+        out.deleteRecursively()
+        source.get().asFile.copyRecursively(out)
+    }
+}
+
+val unboundRulesAssets = tasks.register<UnboundRulesAssets>("unboundRulesAssets") {
+    group = "matchers"
+    description = "The unbound rules scope as generated assets, for the builds that read the unbound platforms."
+    dependsOn(":core:pipeline:importUnboundMatchersRules")
+    source.set(pipelineBuildDir.map { it.dir("generated/rules-unbound") })
+}
+
+/** Fails unless a variant's merged `rules/` assets are exactly the baseline, plus the unbound scope when it reads it. */
+abstract class VerifyBundledRules : DefaultTask() {
+    @get:InputDirectory
+    abstract val mergedAssets: DirectoryProperty
+
+    @get:InputDirectory
+    abstract val baseline: DirectoryProperty
+
+    @get:Optional
+    @get:InputDirectory
+    abstract val unbound: DirectoryProperty
+
+    @get:Input
+    abstract val variantName: Property<String>
+
+    @get:OutputFile
+    abstract val receipt: RegularFileProperty
+
+    private fun rulesTree(root: File): Map<String, ByteArray> {
+        val rules = File(root, "rules")
+        return rules.walkTopDown().filter { it.isFile }
+            .associate { it.relativeTo(rules).invariantSeparatorsPath to it.readBytes() }
+    }
+
+    @TaskAction
+    fun run() {
+        val expected = LinkedHashMap(rulesTree(baseline.get().asFile))
+        unbound.orNull?.let { dir ->
+            rulesTree(dir.asFile).forEach { (path, bytes) ->
+                if (expected.put(path, bytes) != null) throw GradleException("rules/$path is in both rules scopes")
+            }
+        }
+        val merged = rulesTree(mergedAssets.get().asFile)
+        val missing = expected.keys - merged.keys
+        val extra = merged.keys - expected.keys
+        val changed = (expected.keys intersect merged.keys).filterNot { expected.getValue(it).contentEquals(merged.getValue(it)) }
+        if (missing.isNotEmpty() || extra.isNotEmpty() || changed.isNotEmpty()) {
+            throw GradleException(
+                "${variantName.get()}: merged assets rules/ is not the scoped rule set " +
+                    "(missing $missing, unexpected $extra, different $changed)",
+            )
+        }
+        val listing = merged.keys.sorted().joinToString("\n", postfix = "\n")
+        receipt.get().asFile.apply { parentFile.mkdirs() }.writeText(listing)
+        logger.lifecycle("${variantName.get()}: bundled rules = ${merged.keys.sorted()}")
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val readsUnbound = distribution.getValue(requireNotNull(variant.buildType)).readsUnboundPlatforms
+        if (readsUnbound) {
+            variant.sources.assets?.addGeneratedSourceDirectory(unboundRulesAssets, UnboundRulesAssets::outDir)
+        }
+        tasks.register<VerifyBundledRules>("verify${variant.name.replaceFirstChar { it.uppercase() }}BundledRules") {
+            group = "verification"
+            description = "Checks that the ${variant.name} build's merged assets carry exactly its scoped rules (#1712)."
+            dependsOn(":core:pipeline:importMatchersRules")
+            mergedAssets.set(variant.artifacts.get(SingleArtifact.ASSETS))
+            baseline.set(pipelineBuildDir.map { it.dir("generated/assets/importMatchersRules") })
+            if (readsUnbound) unbound.set(unboundRulesAssets.flatMap { it.outDir })
+            variantName.set(variant.name)
+            receipt.set(layout.buildDirectory.file("bundled-rules/${variant.name}.txt"))
+        }
+    }
+}
+
+tasks.register("verifyBundledRules") {
+    group = "verification"
+    description = "Checks every build's merged rules assets against its distribution row (#1712)."
+    dependsOn(distribution.keys.map { "verify${it.replaceFirstChar { c -> c.uppercase() }}BundledRules" })
+}
+
 // #1415: a tag's release run passes the version it read from the tag. The code rule
 // (major*1_000_000 + minor*1_000 + patch) and its bounds live in .github/workflows/release.yml;
 // this only applies the result, to the Play and sideload builds. The debug build is never
@@ -474,6 +583,8 @@ ksp {
 // be absent/stale on a clean build and TestRulesetFactory would fail fast.
 tasks.withType<Test>().configureEach {
     dependsOn(":core:pipeline:importMatchersRules")
+    // #1712: `TestRulesetFactory.rulesDir` is the full test corpus (baseline + unbound scopes).
+    dependsOn(":core:pipeline:rulesTestCorpus")
 }
 // #1160 review AK4 — the census framework-class inventory is generated from the RELEASE runtime classpath
 // (plus the compileSdk boot classpath, i.e. android.jar), never the debug one: debug-only artifacts

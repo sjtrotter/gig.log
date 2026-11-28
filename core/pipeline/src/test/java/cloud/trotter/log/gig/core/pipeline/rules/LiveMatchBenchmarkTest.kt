@@ -35,7 +35,7 @@ class LiveMatchBenchmarkTest {
 
         /** Every live screen rule of the generated assets, with its file's platform id. */
         val screenRuleObjects: List<Pair<String, JsonObject>> by lazy {
-            File(repoRoot, "core/pipeline/build/generated/assets/importMatchersRules/rules")
+            File(repoRoot, "core/pipeline/build/generated/rules-test-corpus/rules")
                 .listFiles { f -> f.extension == "json" }!!.sortedBy { it.name }
                 .flatMap { file ->
                     val root = Json.parseToJsonElement(file.readText()).jsonObject

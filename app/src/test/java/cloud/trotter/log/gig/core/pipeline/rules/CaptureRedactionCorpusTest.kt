@@ -1599,7 +1599,7 @@ class CaptureRedactionCorpusTest {
      *
      * The enumerated lists say "these known rules are fixed"; #986 existed precisely because an
      * enumeration missed a 9th surface whose prefix happened to be spelled differently. So this
-     * scans EVERY screen rule's redact block across BOTH generated platform assets and requires
+     * scans EVERY screen rule's redact block across EVERY generated platform asset and requires
      * `plainMask` on any entry that can mask a bare unit number — identified structurally, by the
      * entry's own predicate/keepPrefix strings mentioning `Apt` or a `subpremise_line` id, never
      * by a rule list. A new surface that copies the address block in gets covered the day it
@@ -1614,7 +1614,10 @@ class CaptureRedactionCorpusTest {
     fun `no redact entry can mask a bare unit number with a brute-forceable hash (#986, #934)`() {
         val offenders = mutableListOf<String>()
         var found = 0
-        for (platformFile in listOf("doordash.json", "uber.json")) {
+        // Every live platform asset in the full test corpus (both rules scopes, #1712), never a hardcoded list.
+        val platformFiles = rulesDir.listFiles { f -> f.isFile && f.extension == "json" }.orEmpty().map { it.name }.sorted()
+        assertTrue("no generated rules assets in $rulesDir", platformFiles.isNotEmpty())
+        for (platformFile in platformFiles) {
             val screens = Json.parseToJsonElement(File(rulesDir, platformFile).readText())
                 .jsonObject["screens"]!!.jsonArray
             for (screen in screens) {

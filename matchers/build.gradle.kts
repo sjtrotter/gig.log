@@ -364,42 +364,98 @@ fun schemaRequiredKeys(): List<String> {
     } ?: listOf("format_version", "platform_id")
 }
 
-val canonicalRulesDir: Provider<Directory> = layout.buildDirectory.dir("canonical/rules")
+// ---------------------------------------------------------------------------
+// #1712: two source scopes, one canonicalizer. `rules/` is the BASELINE: every build bundles it
+// (`:core:pipeline` imports it for every variant). `rules-unbound/` holds rulesets for registry
+// platforms outside the baseline set (`Platform.bound = false`); only a build whose `distribution`
+// row says `readsUnboundPlatforms` bundles them (`:app` routes that import, never the library).
+// A sibling root, not `rules/unbound/`: a subdirectory of `rules/` is a platform directory and
+// needs a `_manifest.json5`. Both scopes run through the same canonicalize, schema, shadow and
+// collision code below, and a platform may sit in one scope only, so an unbound file can never
+// shadow or replace a baseline one in the merged assets.
+// ---------------------------------------------------------------------------
+
+/** One rule-source scope: its source root under this build and its canonical output dir. */
+class RuleScope(val name: String, val sourceDir: String, val outDir: String, val mayBeEmpty: Boolean)
+
+val RULE_SCOPES: List<RuleScope> = listOf(
+    RuleScope("baseline", "rules", "canonical/rules", mayBeEmpty = false),
+    RuleScope("unbound", "rules-unbound", "canonical/rules-unbound", mayBeEmpty = true),
+)
+
+/** The platform entries (flat files + platform dirs) of one scope, sorted; fails on an empty baseline. */
+fun scopeEntries(scope: RuleScope): List<File> {
+    val src = layout.projectDirectory.dir(scope.sourceDir).asFile
+    val entries = src.listFiles { f -> f.isDirectory || f.extension == "json5" }?.sortedBy { it.name } ?: emptyList()
+    if (entries.isEmpty() && !scope.mayBeEmpty) {
+        throw GradleException(
+            "no rules sources (${scope.sourceDir}/*.json5 files or ${scope.sourceDir}/<platform>/ directories) found",
+        )
+    }
+    return entries
+}
+
+/**
+ * Cross-scope collision reject (#1712). A platform present in two scopes would put two
+ * `<platform>.json` files into one merged asset tree, and AGP would keep one of them silently.
+ * Takes scope name -> (platform, sourceLabel) pairs so it is pure and testable.
+ */
+fun crossScopeCollisionErrors(byScope: Map<String, List<Pair<String, String>>>): List<String> {
+    val owners = LinkedHashMap<String, MutableList<String>>()
+    byScope.forEach { (scope, sources) ->
+        sources.map { it.first }.distinct().forEach { owners.getOrPut(it) { mutableListOf() } += scope }
+    }
+    return owners.filterValues { it.size > 1 }.map { (platform, scopes) ->
+        "platform '$platform' has sources in more than one rules scope (${scopes.joinToString(", ")}): " +
+            "a platform belongs to exactly one scope"
+    }
+}
+
+/** Every per-scope and cross-scope source check, before any output is written. */
+fun sourceErrors(entriesByScope: Map<RuleScope, List<File>>): List<String> {
+    val sources = entriesByScope.mapKeys { it.key.name }.mapValues { platformSources(it.value) }
+    return sources.values.flatMap { platformCollisionErrors(it) + reservedNameErrors(it) } +
+        crossScopeCollisionErrors(sources)
+}
+
+val canonicalRulesDir: Provider<Directory> = layout.buildDirectory.dir(RULE_SCOPES[0].outDir)
+val canonicalUnboundRulesDir: Provider<Directory> = layout.buildDirectory.dir(RULE_SCOPES[1].outDir)
 
 val canonicalizeRules = tasks.register("canonicalizeRules") {
     group = "matchers"
-    description = "Canonicalize rules/*.json5 files + rules/<platform>/ directories -> build/canonical/rules/*.json (streamlined JSON the app consumes)."
-    val srcDir = layout.projectDirectory.dir("rules")
-    val outDir = canonicalRulesDir
+    description = "Canonicalize each scope's *.json5 files + <platform>/ directories (rules/, rules-unbound/) -> build/canonical/<scope>/*.json (streamlined JSON the app consumes)."
     // inputs.dir tracks the whole tree recursively, so sub-files under a
-    // <platform>/ directory participate in up-to-date checks.
-    inputs.dir(srcDir).withPropertyName("json5Source")
-    outputs.dir(outDir).withPropertyName("canonicalOut")
+    // <platform>/ directory participate in up-to-date checks. A scope's source root
+    // may be absent (an empty unbound scope), so the inputs are file trees, not dirs.
+    RULE_SCOPES.forEach { scope ->
+        inputs.files(fileTree(layout.projectDirectory.dir(scope.sourceDir))).withPropertyName("json5Source_${scope.name}")
+    }
+    outputs.dir(canonicalRulesDir).withPropertyName("canonicalOut")
+    outputs.dir(canonicalUnboundRulesDir).withPropertyName("canonicalUnboundOut")
     doLast {
-        val out = outDir.get().asFile
-        out.mkdirs()
-        out.listFiles()?.forEach { it.delete() }
         // Each entry is a platform: a flat `<platform>.json5` file OR a
         // `<platform>/` directory of surface sub-files (#639). Both emit one
         // canonical `<platform>.json`.
-        val entries = srcDir.asFile.listFiles { f -> f.isDirectory || f.extension == "json5" }
-            ?.sortedBy { it.name } ?: emptyList()
-        if (entries.isEmpty()) {
-            throw GradleException("no rules sources (rules/*.json5 files or rules/<platform>/ directories) found")
-        }
-        // Platform file/dir collision reject (#647): fail before any output is
-        // written, so a colliding flat file can't silently clobber a merged dir.
-        (platformCollisionErrors(platformSources(entries)) + reservedNameErrors(platformSources(entries))).let {
+        val entriesByScope = RULE_SCOPES.associateWith(::scopeEntries)
+        // Platform file/dir collision (#647) and cross-scope collision (#1712) rejects: fail
+        // before any output is written, so a colliding source can't silently clobber another.
+        sourceErrors(entriesByScope).let {
             if (it.isNotEmpty()) throw GradleException(it.joinToString("; "))
         }
-        entries.forEach { entry ->
-            val canon = canonicalizePlatform(entry)
-            val platform = canon.platform
-            File(out, "$platform.json").writeText(canon.live, Charsets.UTF_8)
-            logger.lifecycle("canonicalized ${entry.name} -> $platform.json (${canon.live.toByteArray().size} bytes)")
-            canon.shadow?.let {
-                File(out, "$platform$SHADOW_SUFFIX.json").writeText(it, Charsets.UTF_8)
-                logger.lifecycle("canonicalized ${entry.name} -> $platform$SHADOW_SUFFIX.json (${it.toByteArray().size} bytes)")
+        entriesByScope.forEach { (scope, entries) ->
+            val out = layout.buildDirectory.dir(scope.outDir).get().asFile
+            // Stale outputs go first: a source removed from a scope must not linger in its output.
+            out.deleteRecursively()
+            out.mkdirs()
+            entries.forEach { entry ->
+                val canon = canonicalizePlatform(entry)
+                val platform = canon.platform
+                File(out, "$platform.json").writeText(canon.live, Charsets.UTF_8)
+                logger.lifecycle("canonicalized ${scope.sourceDir}/${entry.name} -> ${scope.outDir}/$platform.json (${canon.live.toByteArray().size} bytes)")
+                canon.shadow?.let {
+                    File(out, "$platform$SHADOW_SUFFIX.json").writeText(it, Charsets.UTF_8)
+                    logger.lifecycle("canonicalized ${scope.sourceDir}/${entry.name} -> ${scope.outDir}/$platform$SHADOW_SUFFIX.json (${it.toByteArray().size} bytes)")
+                }
             }
         }
     }
@@ -411,22 +467,22 @@ val canonicalizeRules = tasks.register("canonicalizeRules") {
 // the committed JSON5 source + the deterministic committed canonicalizer + the
 // app's ParseOutputGoldenTest. This task asserts the canonicalizer is a fixed
 // point (canonicalize(canonicalize(x)) == canonicalize(x)) and each output has
-// the schema's required top-level keys.
+// the schema's required top-level keys, in every scope (#1712).
 tasks.register("verifyMatchersCanonical") {
     group = "matchers"
-    description = "PROOF: canonicalize is idempotent + each platform (flat file OR merged directory) canonicalizes to schema-valid, dup-id-free JSON."
-    val srcDir = layout.projectDirectory.dir("rules")
-    inputs.dir(srcDir).withPropertyName("json5Source")
+    description = "PROOF: canonicalize is idempotent + each platform (flat file OR merged directory) in every scope canonicalizes to schema-valid, dup-id-free JSON."
+    RULE_SCOPES.forEach { scope ->
+        inputs.files(fileTree(layout.projectDirectory.dir(scope.sourceDir))).withPropertyName("json5Source_${scope.name}")
+    }
     doLast {
         val required = schemaRequiredKeys()
-        val entries = srcDir.asFile.listFiles { f -> f.isDirectory || f.extension == "json5" }
-            ?.sortedBy { it.name } ?: emptyList()
-        if (entries.isEmpty()) throw GradleException("no rules sources found to verify")
-        // Platform file/dir collision reject (#647).
-        (platformCollisionErrors(platformSources(entries)) + reservedNameErrors(platformSources(entries))).let {
+        val entriesByScope = RULE_SCOPES.associateWith(::scopeEntries)
+        if (entriesByScope.values.all { it.isEmpty() }) throw GradleException("no rules sources found to verify")
+        // Platform file/dir collision (#647) and cross-scope collision (#1712).
+        sourceErrors(entriesByScope).let {
             if (it.isNotEmpty()) throw GradleException(it.joinToString("; "))
         }
-        entries.forEach { entry ->
+        entriesByScope.forEach { (scope, entries) -> entries.forEach { entry ->
             val canon = canonicalizePlatform(entry)
             val outputs = listOf("${canon.platform}.json" to canon.live) +
                 listOfNotNull(canon.shadow?.let { "${canon.platform}$SHADOW_SUFFIX.json" to it })
@@ -436,16 +492,16 @@ tasks.register("verifyMatchersCanonical") {
                 val twice = canonicalizeJson5(once)
                 if (once != twice) {
                     throw GradleException(
-                        "canonicalize is NOT idempotent for $name " +
+                        "canonicalize is NOT idempotent for ${scope.name} $name " +
                             "(${once.toByteArray().size} vs ${twice.toByteArray().size} bytes) — not a fixed point.",
                     )
                 }
                 structuralReject(once, required)?.let { reason ->
-                    throw GradleException("canonical $name fails schema check: $reason")
+                    throw GradleException("canonical ${scope.name} $name fails schema check: $reason")
                 }
-                logger.lifecycle("PROOF OK: ${entry.name} canonicalizes idempotently to schema-valid, dup-id-free $name (${once.toByteArray().size} bytes).")
+                logger.lifecycle("PROOF OK: ${scope.sourceDir}/${entry.name} canonicalizes idempotently to schema-valid, dup-id-free $name (${once.toByteArray().size} bytes).")
             }
-        }
+        } }
     }
 }
 
@@ -456,7 +512,7 @@ tasks.register("verifyMatchersCanonical") {
 // negative test the build-script has no unit-test source set to host otherwise.
 tasks.register("verifyMatchersHardening") {
     group = "matchers"
-    description = "PROOF (#647, #1630): the unknown-top-level-key, platform file/dir collision and shadow-routing guards fire on bad inputs and pass clean inputs."
+    description = "PROOF (#647, #1630, #1712): the unknown-top-level-key, platform file/dir collision, cross-scope collision and shadow-routing guards fire on bad inputs and pass clean inputs."
     doLast {
         val parser = canonicalParser()
         fun require(cond: Boolean, msg: String) {
@@ -516,6 +572,25 @@ tasks.register("verifyMatchersHardening") {
             "distinct platforms wrongly flagged as colliding",
         )
 
+        // #1712 — cross-scope collision.
+        val crossScope = crossScopeCollisionErrors(
+            mapOf(
+                "baseline" to listOf("uber" to "uber.json5", "doordash" to "doordash/"),
+                "unbound" to listOf("uber" to "uber.json5", "instacart" to "instacart.json5"),
+            ),
+        )
+        require(
+            crossScope.size == 1 && crossScope.single().contains("'uber'") &&
+                crossScope.single().contains("baseline") && crossScope.single().contains("unbound"),
+            "a platform in two rules scopes not detected: $crossScope",
+        )
+        require(
+            crossScopeCollisionErrors(
+                mapOf("baseline" to listOf("uber" to "uber.json5"), "unbound" to listOf("instacart" to "instacart.json5")),
+            ).isEmpty(),
+            "distinct platforms in two scopes wrongly flagged as colliding",
+        )
+
         // #1630 — shadow routing.
         val live = """{ "id": "p.screen.a", "priority": 1 }"""
         val candidate = """{ "id": "p.screen.a", "priority": 2, "shadow": true }"""
@@ -555,6 +630,7 @@ tasks.register("verifyMatchersHardening") {
 
         logger.lifecycle("PROOF OK (#647): unknown-key + collision guards fire on bad inputs and pass clean inputs.")
         logger.lifecycle("PROOF OK (#1630): shadow rules route to <platform>_shadow only, live sources pass through unchanged.")
+        logger.lifecycle("PROOF OK (#1712): a platform with sources in two rules scopes is refused.")
     }
 }
 
@@ -566,8 +642,21 @@ val rulesElements: Configuration by configurations.creating {
         attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category::class.java, "matchers-rules"))
     }
 }
+// #1712: the unbound scope's canonical output, published separately so only `:app` (for a build
+// whose row reads the unbound platforms) and the test corpus consume it; the baseline artifact above
+// stays exactly what every variant bundles.
+val rulesUnboundElements: Configuration by configurations.creating {
+    isCanBeConsumed = true
+    isCanBeResolved = false
+    attributes {
+        attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category::class.java, "matchers-rules-unbound"))
+    }
+}
 artifacts {
     add(rulesElements.name, canonicalRulesDir) {
+        builtBy(canonicalizeRules)
+    }
+    add(rulesUnboundElements.name, canonicalUnboundRulesDir) {
         builtBy(canonicalizeRules)
     }
 }

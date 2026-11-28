@@ -4,6 +4,8 @@ import java.util.Locale
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputDirectory
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.OutputDirectory
@@ -86,10 +88,11 @@ dependencies {
 }
 
 // ===========================================================================
-// #192 / N1 (#635) — rule-distribution: matchers/rules/*.json5 is the SOLE rule
-// source. The included `matchers` build canonicalizes it; this module imports
-// the canonical output as GENERATED assets/rules/, consumed by BOTH the APK
-// (via the AGP Variant API asset-merge wiring below) and the unit tests (which
+// #192 / N1 (#635) — rule-distribution: the matchers build's JSON5 is the SOLE rule
+// source, in two scopes (#1712): the baseline matchers/rules/ and the unbound
+// matchers/rules-unbound/. The included `matchers` build canonicalizes both; this
+// module imports the BASELINE as GENERATED assets/rules/ for every variant, consumed
+// by BOTH the APK (via the AGP Variant API asset-merge wiring below) and the unit tests (which
 // skip asset merge — see :app testDebugUnitTest dependsOn importMatchersRules).
 // There are NO committed assets/rules/*.json anymore. Off-by-default guarding is
 // gone: the composite build is the production default.
@@ -108,8 +111,20 @@ val matchersRules: Configuration by configurations.creating {
         attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category::class.java, "matchers-rules"))
     }
 }
+// #1712: the UNBOUND scope (matchers/rules-unbound/: rulesets for registry platforms outside the
+// baseline set) is a separate artifact. This module never bundles it in any variant: `:app` adds it
+// to the builds whose `distribution` row reads the unbound platforms, and the full test corpus
+// below holds it beside the baseline.
+val matchersUnboundRules: Configuration by configurations.creating {
+    isCanBeResolved = true
+    isCanBeConsumed = false
+    attributes {
+        attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category::class.java, "matchers-rules-unbound"))
+    }
+}
 dependencies {
     add(matchersRules.name, "cloud.trotter.matchers:matchers:0.0.0-local")
+    add(matchersUnboundRules.name, "cloud.trotter.matchers:matchers:0.0.0-local")
 }
 
 // Custom task (DirectoryProperty output — required so the AGP Variant API can
@@ -122,6 +137,14 @@ abstract class ImportMatchersRules : DefaultTask() {
 
     @get:OutputDirectory
     abstract val outDir: DirectoryProperty
+
+    /** #1712: an empty import is an error for the baseline (no rules at all); the unbound scope may be empty. */
+    @get:Input
+    abstract val allowEmpty: Property<Boolean>
+
+    init {
+        allowEmpty.convention(false)
+    }
 
     @TaskAction
     fun run() {
@@ -141,7 +164,7 @@ abstract class ImportMatchersRules : DefaultTask() {
                 f.isFile && f.extension == "json" -> copy(f)
             }
         }
-        if (count == 0) {
+        if (count == 0 && !allowEmpty.get()) {
             throw GradleException(
                 "importMatchersRules resolved no rules/*.json from the matchers build " +
                     "(source: ${source.files}). The generated assets/rules/ would be empty.",
@@ -155,6 +178,57 @@ val importMatchersRules = tasks.register<ImportMatchersRules>("importMatchersRul
     group = "matchers"
     description = "Import canonicalized rules from the matchers build into generated assets/rules/."
     source.from(matchersRules)
+}
+
+// #1712: the unbound scope's canonical rules, imported with the same shadow routing. Registered as no
+// variant's assets here; `:app` copies this output into the assets of the builds whose row reads the
+// unbound platforms.
+val importUnboundMatchersRules = tasks.register<ImportMatchersRules>("importUnboundMatchersRules") {
+    group = "matchers"
+    description = "Import the unbound scope's canonicalized rules (matchers/rules-unbound/) for the builds that read those platforms."
+    source.from(matchersUnboundRules)
+    outDir.set(layout.buildDirectory.dir("generated/rules-unbound"))
+    allowEmpty.set(true)
+}
+
+// #1712: the FULL test corpus, baseline plus unbound, in one explicitly named dir. Every whole-corpus
+// test reader (this module's and `:app`'s `TestRulesetFactory.rulesDir`) reads this, so a rule in either
+// scope is compiled, budgeted and scanned by the same tests. A file name present in both inputs fails
+// here, as the matchers build's cross-scope check fails on the source.
+abstract class RulesTestCorpus : DefaultTask() {
+    @get:InputDirectory
+    abstract val baseline: DirectoryProperty
+
+    @get:InputDirectory
+    abstract val unbound: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val outDir: DirectoryProperty
+
+    @TaskAction
+    fun run() {
+        val rulesOut = outDir.get().dir("rules").asFile
+        rulesOut.deleteRecursively()
+        rulesOut.mkdirs()
+        val seen = mutableSetOf<String>()
+        listOf(baseline, unbound).forEach { input ->
+            val rules = input.get().dir("rules").asFile
+            rules.walkTopDown().filter { it.isFile }.forEach { file ->
+                val relative = file.relativeTo(rules).invariantSeparatorsPath
+                if (!seen.add(relative)) throw GradleException("rulesTestCorpus: '$relative' is in both rules scopes")
+                file.copyTo(File(rulesOut, relative))
+            }
+        }
+        logger.lifecycle("rulesTestCorpus: ${seen.size} rule file(s) -> ${rulesOut.absolutePath}")
+    }
+}
+
+val rulesTestCorpus = tasks.register<RulesTestCorpus>("rulesTestCorpus") {
+    group = "matchers"
+    description = "Assemble the full test rules corpus (baseline + unbound scopes) that the unit tests read."
+    baseline.set(importMatchersRules.flatMap { it.outDir })
+    unbound.set(importUnboundMatchersRules.flatMap { it.outDir })
+    outDir.set(layout.buildDirectory.dir("generated/rules-test-corpus"))
 }
 
 // #1626 (ADR-0011 §15): every letter run of every string literal in the bundled rules, lowercased, as a classpath
@@ -225,6 +299,8 @@ val reviewRuleWords = tasks.register<ReviewRuleWords>("reviewRuleWords") {
 // carries the same wiring for the same reason).
 tasks.withType<Test>().configureEach {
     dependsOn(importMatchersRules)
+    // #1712: the whole-corpus readers read the full test corpus (baseline + unbound).
+    dependsOn(rulesTestCorpus)
 }
 
 // APK path: register the generated dir as an assets source for every variant so

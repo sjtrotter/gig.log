@@ -19,8 +19,14 @@ import javax.xml.parsers.DocumentBuilderFactory
  * #170 — per build, one set in three places: `Platform.readablePackages(row.readsUnboundPlatforms)`, the
  * `packageNames` of the service config that build merges, and its merged `<queries>` (main's plus the build type's
  * manifest). Release and sideload read the bound platforms; debug reads every registry platform with a package.
- * The bound platforms are exactly the platforms with a generated rules asset, so adding or removing a ruleset
- * without the registry and the configs fails here.
+ *
+ * #1712 — the rules come in two source scopes. The BASELINE scope (`matchers/rules/`) is exactly the bound
+ * platforms, so adding or removing a baseline ruleset without the registry and the configs fails here. The UNBOUND
+ * scope (`matchers/rules-unbound/`) holds rulesets for registry platforms that have a package and are not bound, and
+ * no platform sits in both. Per build, the bundled set is the baseline plus, when its row reads the unbound
+ * platforms, the unbound scope, and it never names a platform that build does not read (debug may still read a
+ * platform with no rules, such as Walmart Spark). `:app:verifyBundledRules` checks the same set on each build's
+ * merged assets.
  */
 class AccessibilityPackageParityTest {
 
@@ -63,16 +69,49 @@ class AccessibilityPackageParityTest {
     }
 
     @Test
-    fun `the bound platforms are exactly the platforms with a generated rules asset`() {
-        val assets = File(TestRulesetFactory.rulesDir).listFiles { f -> f.extension == "json" }.orEmpty()
-        assertTrue("no generated rules assets in ${TestRulesetFactory.rulesDir}", assets.isNotEmpty())
-        val withRules = assets.map { file ->
+    fun `the baseline rule platforms are exactly the bound platforms`() {
+        val baseline = rulePlatforms(TestRulesetFactory.baselineRulesDir)
+        assertTrue("no baseline rules assets in ${TestRulesetFactory.baselineRulesDir}", baseline.isNotEmpty())
+        assertEquals(Platform.boundPlatforms.toSet(), baseline)
+        assertEquals(baseline.mapNotNull { it.packageName }.toSet(), Platform.watchedPackages)
+    }
+
+    @Test
+    fun `the unbound rule platforms are registry platforms with a package that are not bound`() {
+        val unbound = rulePlatforms(TestRulesetFactory.unboundRulesDir)
+        val eligible = Platform.entries.filter { it.packageName != null && !it.bound }.toSet()
+        assertTrue("unbound rules for ${unbound - eligible}, which are bound or have no package", unbound.all { it in eligible })
+        assertTrue("no unbound rules assets in ${TestRulesetFactory.unboundRulesDir}", unbound.isNotEmpty())
+    }
+
+    @Test
+    fun `no platform has rules in both scopes`() {
+        val both = rulePlatforms(TestRulesetFactory.baselineRulesDir) intersect rulePlatforms(TestRulesetFactory.unboundRulesDir)
+        assertTrue("platforms with rules in both scopes: $both", both.isEmpty())
+    }
+
+    @Test
+    fun `each build bundles the baseline, plus the unbound scope only when it reads the unbound platforms`() {
+        val baseline = rulePlatforms(TestRulesetFactory.baselineRulesDir)
+        val unbound = rulePlatforms(TestRulesetFactory.unboundRulesDir)
+        for ((build, row) in builds) {
+            val bundled = baseline + if (row.readsUnboundPlatforms) unbound else emptySet()
+            val readable = Platform.readable(row.readsUnboundPlatforms).toSet()
+            assertTrue("$build bundles rules for platforms it does not read: ${bundled - readable}", readable.containsAll(bundled))
+            if (!row.readsUnboundPlatforms) assertEquals("$build bundles exactly the bound platforms", readable, bundled)
+        }
+        // The full test corpus is the union of the two scopes, so every whole-corpus test sees both.
+        assertEquals(baseline + unbound, rulePlatforms(TestRulesetFactory.rulesDir))
+    }
+
+    /** The registry platform of each live `<wire>.json` rules file in [dir] (shadow files sit under `shadow/`). */
+    private fun rulePlatforms(dir: String): Set<Platform> {
+        val assets = File(dir).listFiles { f -> f.isFile && f.extension == "json" }.orEmpty()
+        return assets.map { file ->
             val platform = Platform.fromWire(file.nameWithoutExtension)
-            assertNotNull("rules asset ${file.name} names no registry platform", platform)
+            assertNotNull("rules asset ${file.name} in $dir names no registry platform", platform)
             platform!!
         }.toSet()
-        assertEquals(withRules, Platform.boundPlatforms.toSet())
-        assertEquals(withRules.mapNotNull { it.packageName }.toSet(), Platform.watchedPackages)
     }
 
     /** The `<queries>` packages of a manifest; none when the file or the block is absent. */

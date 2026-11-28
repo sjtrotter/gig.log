@@ -218,6 +218,18 @@ jobs:
           check app/build/outputs/apk/sideload/app-sideload.apk true "$CODE"
           check app/build/outputs/apk/debug/app-debug.apk true 1
 
+      # #1712: the unbound rules scope (Instacart) ships in the debug build only. Read each APK's entries.
+      - name: Verify which builds carry the unbound rules
+        shell: bash
+        run: |
+          has() { unzip -Z1 "$1" | grep -qx 'assets/rules/instacart.json'; }
+          release=(app/build/outputs/apk/release/*.apk)
+          for apk in "${release[0]}" app/build/outputs/apk/sideload/app-sideload.apk; do
+            if has "$apk"; then echo "::error::$apk carries assets/rules/instacart.json"; exit 1; fi
+          done
+          has app/build/outputs/apk/debug/app-debug.apk || { echo '::error::app-debug.apk has no assets/rules/instacart.json'; exit 1; }
+          echo "instacart.json: debug only"
+
       - name: Collect the APKs
         env:
           NAME: ${{ steps.version.outputs.name }}
