@@ -63,14 +63,14 @@ class RuleCorpusCompileBudgetTest {
      * cannot reach across the module boundary for a helper.
      */
     private val rulesDir: File by lazy {
-        val relative = "core/pipeline/build/generated/assets/importMatchersRules/rules"
+        val relative = "core/pipeline/build/generated/rules-test-corpus/rules"
         var dir = File(".").absoluteFile.normalize()
         while (!File(dir, "settings.gradle.kts").isFile) {
             dir = dir.parentFile ?: error("could not locate the repo root")
         }
         File(dir, relative).also {
             check(it.isDirectory) {
-                "generated rules dir missing at ${it.path} — :core:pipeline:importMatchersRules " +
+                "generated rules dir missing at ${it.path} — :core:pipeline:rulesTestCorpus " +
                     "must run before this test (wired in core/pipeline/build.gradle.kts)"
             }
         }

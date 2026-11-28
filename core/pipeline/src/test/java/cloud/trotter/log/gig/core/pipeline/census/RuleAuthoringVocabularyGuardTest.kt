@@ -235,7 +235,7 @@ class RuleAuthoringVocabularyGuardTest {
             assertEquals(listOf(Vocabulary.DEFAULT_SHAPE_BY_CLASS.getValue(flow), "none").distinct(), Vocabulary.LEGAL_SHAPES_BY_CLASS[flow])
         }
         for (special in listOf("sensitive", "noise")) assertEquals(listOf(special), Vocabulary.LEGAL_SHAPES_BY_CLASS[special])
-        val dir = File(repoRoot, "core/pipeline/build/generated/assets/importMatchersRules/rules")
+        val dir = File(repoRoot, "core/pipeline/build/generated/rules-test-corpus/rules")
         val files = requireNotNull(dir.listFiles { f -> f.extension == "json" })
         assertTrue("generated rules must exist", files.isNotEmpty())
         var checked = 0

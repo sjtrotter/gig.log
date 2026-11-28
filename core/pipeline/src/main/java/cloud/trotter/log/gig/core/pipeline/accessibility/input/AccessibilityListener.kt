@@ -65,7 +65,7 @@ class AccessibilityListener : AccessibilityService() {
     var wideEventReceiptOffered: Boolean = false
 
     /**
-     * #170 — whether this build also reads the registry platforms that ship no ruleset (the debug build only).
+     * #170 — whether this build also reads the registry platforms outside the baseline set (the debug build only).
      * Selects the filtered footprint, `Platform.readablePackages`. Starts false, the bound set, until Hilt injects
      * it in `onCreate`.
      */

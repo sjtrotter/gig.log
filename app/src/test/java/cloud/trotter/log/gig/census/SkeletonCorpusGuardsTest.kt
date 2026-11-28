@@ -71,6 +71,13 @@ class SkeletonCorpusGuardsTest : SkeletonCorpusTestBase() {
                 "PRIMARY_BUTTON_5e4a93b4-1c58-4a11-ab75-bac006f84776",
                 "PRIMARY_BUTTON_8699d5c1-6471-41bf-8d47-2137e8b51bb1",
                 "SECONDARY_BUTTON_23ff862f-9605-4c18-9c83-0f8d5a615fd2",
+                // #1712: Instacart Shopper renders a batch card's store logo with the logo's URL as its view id (a
+                // retailer's logo on the platform's CDN, not a person); the per-asset UUID makes it dynamic.
+                "https://d2lnr5mha7bycj.cloudfront.net/warehouse/logo/1425/841f212e-4938-4245-9a31-62f61dd99d6b.jpg",
+                "https://d2lnr5mha7bycj.cloudfront.net/warehouse/logo/147/9de0cf78-89b2-43e4-822e-d5490d093a66.png",
+                "https://d2lnr5mha7bycj.cloudfront.net/warehouse/logo/279/d32b62ca-80e7-416f-8f2a-9068b68393c5.webp",
+                "https://d2lnr5mha7bycj.cloudfront.net/warehouse/logo/45/d10d0f4b-1fca-4b84-bc19-bbf492c040da.png",
+                "https://d2lnr5mha7bycj.cloudfront.net/warehouse/logo/648/25d6c55a-67f5-4689-a8b2-9e349d80a04a.png",
             ),
             rejected,
         )

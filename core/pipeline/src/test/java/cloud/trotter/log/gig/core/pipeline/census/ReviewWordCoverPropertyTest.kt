@@ -215,7 +215,10 @@ class ReviewWordCoverPropertyTest : SkeletonBuilderTestBase() {
 
     private val WORDS_ONLY = Regex("""[\p{L}]+( [\p{L}]+)*""")
 
-    /** Every `hasText` literal of the generated rules, read off disk like the corpus tests. */
+    /**
+     * Every `hasText` literal of the generated rules, read off disk like the corpus tests. The BASELINE scope only
+     * (#1712): `reviewRuleWords` reads that same import, so the unbound scope's words never widen the review list.
+     */
     private fun ruleLiterals(): List<String> {
         var dir = java.io.File(".").absoluteFile.normalize()
         while (!java.io.File(dir, "settings.gradle.kts").isFile) dir = dir.parentFile ?: error("no repo root")

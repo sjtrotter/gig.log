@@ -18,7 +18,7 @@ import kotlin.concurrent.thread
 
 /**
  * Shared test helper that loads and compiles all production rule files
- * from the `:core:pipeline` module's generated assets without a device.
+ * (both source scopes, #1712) from the `:core:pipeline` module's generated output without a device.
  *
  * Replaces the deleted TestMatcherFactory / TestParserFactory — JSON rules
  * are now the single source of truth.
@@ -26,29 +26,39 @@ import kotlin.concurrent.thread
 object TestRulesetFactory {
 
     /**
-     * Resolved at first access relative to the Gradle working directory.
+     * The FULL test corpus (#1712): every rule file in both source scopes, the baseline
+     * (`matchers/rules/`, bundled by every build) and the unbound scope (`matchers/rules-unbound/`,
+     * bundled only by a build whose `distribution` row reads the unbound platforms). Every
+     * whole-corpus scan reads this, so a rule in either scope is compiled and checked by the same tests.
      *
-     * The rules are no longer committed under `assets/rules/` — they are
-     * GENERATED (#635) by `:core:pipeline:importMatchersRules`, which
-     * canonicalizes the matchers JSON5 rule sources into the module's build
-     * output. Unit tests do NOT run AGP asset merge, so `:app:testDebugUnitTest`
-     * declares `dependsOn(":core:pipeline:importMatchersRules")` (see
-     * app/build.gradle.kts) to make sure this directory is populated first.
-     * `addGeneratedSourceDirectory` names the output dir after the task, so the
-     * path below is the stable AGP location for that generated assets root.
+     * The rules are GENERATED (#635), never committed: `:core:pipeline:rulesTestCorpus` assembles
+     * this dir from the two imports. Unit tests do NOT run AGP asset merge, so `:app`'s test tasks
+     * depend on it (app/build.gradle.kts). Which rules a BUILD bundles is pinned per build by
+     * `AccessibilityPackageParityTest` and, on the merged assets, `:app:verifyBundledRules`.
      */
-    val rulesDir: String by lazy {
-        val generated = "core/pipeline/build/generated/assets/importMatchersRules/rules"
+    val rulesDir: String by lazy { generatedDir("core/pipeline/build/generated/rules-test-corpus/rules", "rulesTestCorpus") }
+
+    /** The baseline scope only: what every build bundles (`:core:pipeline:importMatchersRules`). */
+    val baselineRulesDir: String by lazy {
+        generatedDir("core/pipeline/build/generated/assets/importMatchersRules/rules", "importMatchersRules")
+    }
+
+    /** The unbound scope only (`:core:pipeline:importUnboundMatchersRules`). */
+    val unboundRulesDir: String by lazy {
+        generatedDir("core/pipeline/build/generated/rules-unbound/rules", "importUnboundMatchersRules")
+    }
+
+    /** Resolved at first access relative to the Gradle working directory (app/, or the repo root). */
+    private fun generatedDir(generated: String, task: String): String {
         val candidates = listOf(
             "../$generated", // from app/ (the unit-test working dir)
             generated,       // from repo root
         )
-        candidates.firstOrNull { File(it).isDirectory }
+        return candidates.firstOrNull { File(it).isDirectory }
             ?: error(
                 "Cannot find GENERATED rules directory. Working dir: ${File(".").absolutePath}\n" +
                     "Searched: ${candidates.joinToString { File(it).absolutePath }}\n" +
-                    "Run ':core:pipeline:importMatchersRules' first (canonicalizes matchers/rules/*.json5); " +
-                    "':app:testDebugUnitTest' declares this as a dependency."
+                    "Run ':core:pipeline:$task' first; ':app:testDebugUnitTest' declares it as a dependency."
             )
     }
 

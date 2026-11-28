@@ -21,7 +21,7 @@ import java.io.File
 class FeedRulesPayloadBoundsTest {
 
     private val files: List<File> by lazy {
-        val relative = "core/pipeline/build/generated/assets/importMatchersRules/rules"
+        val relative = "core/pipeline/build/generated/rules-test-corpus/rules"
         var dir = File(".").absoluteFile.normalize()
         while (!File(dir, "settings.gradle.kts").isFile) {
             dir = dir.parentFile ?: error("could not locate the repo root")

@@ -66,7 +66,7 @@ class DebugDisclosureOverrideTest {
             assertFalse("$key (debug) is about screens; notifications belong to their own card", "notification" in debug.lowercase())
         }
         // #170: the debug build offers Screen events and main (the Play build) does not, so the debug copy adds
-        // that one sentence, and it names the platforms with no ruleset too; AccessibilityDescriptionGuardTest pins
+        // that one sentence, and it names the platforms outside the baseline set too; AccessibilityDescriptionGuardTest pins
         // both per build. Past the names, it is the main text with its sharing sentences replaced.
         val afterNames = ", when you turn them on in gig.log."
         assertTrue(

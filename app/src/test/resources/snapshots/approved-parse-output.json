@@ -4242,6 +4242,48 @@
         "shape": null,
         "fields": {}
     },
+    "offline/2026-11-22_09-53-22-372__instacart__accessibility.window__UNKNOWN__c34557.json": {
+        "ruleId": "instacart.screen.offline",
+        "intent": "offline",
+        "shape": null,
+        "fields": {}
+    },
+    "offline/2026-11-22_09-53-30-106__instacart__accessibility.window__UNKNOWN__55cfad.json": {
+        "ruleId": "instacart.screen.offline",
+        "intent": "offline",
+        "shape": null,
+        "fields": {}
+    },
+    "offline/2026-11-22_12-22-58-724__instacart__accessibility.window__UNKNOWN__318ea6.json": {
+        "ruleId": "instacart.screen.offline",
+        "intent": "offline",
+        "shape": null,
+        "fields": {}
+    },
+    "offline/2026-11-23_10-00-57-548__instacart__accessibility.window__UNKNOWN__de8f66.json": {
+        "ruleId": "instacart.screen.offline",
+        "intent": "offline",
+        "shape": null,
+        "fields": {}
+    },
+    "offline/2026-11-24_18-03-59-191__instacart__accessibility.window__UNKNOWN__158173.json": {
+        "ruleId": "instacart.screen.offline",
+        "intent": "offline",
+        "shape": null,
+        "fields": {}
+    },
+    "offline/2026-11-25_10-47-42-472__instacart__accessibility.window__UNKNOWN__7b82fd.json": {
+        "ruleId": "instacart.screen.offline",
+        "intent": "offline",
+        "shape": null,
+        "fields": {}
+    },
+    "offline/2026-11-25_13-32-51-868__instacart__accessibility.window__UNKNOWN__acac52.json": {
+        "ruleId": "instacart.screen.offline",
+        "intent": "offline",
+        "shape": null,
+        "fields": {}
+    },
     "on_dash_map/2026-02-14_20-42-34__MAIN_MAP_ON_DASH__fe8439a3.json": {
         "ruleId": "doordash.screen.on_dash_map",
         "intent": "on_dash_map",
@@ -4335,6 +4377,66 @@
     "on_dash_map/2026-11-06_06-59-46-730__doordash__accessibility.window__on_dash_map__39a14b.json": {
         "ruleId": "doordash.screen.on_dash_map",
         "intent": "on_dash_map",
+        "shape": null,
+        "fields": {}
+    },
+    "online/2026-11-22_09-32-09-898__instacart__accessibility.window__UNKNOWN__f09216.json": {
+        "ruleId": "instacart.screen.online",
+        "intent": "online",
+        "shape": null,
+        "fields": {}
+    },
+    "online/2026-11-22_09-53-30-898__instacart__accessibility.window__UNKNOWN__3e1dd9.json": {
+        "ruleId": "instacart.screen.online",
+        "intent": "online",
+        "shape": null,
+        "fields": {}
+    },
+    "online/2026-11-23_02-02-51-911__instacart__accessibility.window__UNKNOWN__70174b.json": {
+        "ruleId": "instacart.screen.online",
+        "intent": "online",
+        "shape": null,
+        "fields": {}
+    },
+    "online/2026-11-23_09-59-33-974__instacart__accessibility.window__UNKNOWN__06ea19.json": {
+        "ruleId": "instacart.screen.online",
+        "intent": "online",
+        "shape": null,
+        "fields": {}
+    },
+    "online/2026-11-24_18-01-55-788__instacart__accessibility.window__UNKNOWN__0c64a6.json": {
+        "ruleId": "instacart.screen.online",
+        "intent": "online",
+        "shape": null,
+        "fields": {}
+    },
+    "online/2026-11-24_18-02-11-665__instacart__accessibility.window__UNKNOWN__e9281c.json": {
+        "ruleId": "instacart.screen.online",
+        "intent": "online",
+        "shape": null,
+        "fields": {}
+    },
+    "online/2026-11-24_18-02-34-143__instacart__accessibility.window__UNKNOWN__d3280f.json": {
+        "ruleId": "instacart.screen.online",
+        "intent": "online",
+        "shape": null,
+        "fields": {}
+    },
+    "online/2026-11-25_10-57-08-446__instacart__accessibility.window__UNKNOWN__5ec89b.json": {
+        "ruleId": "instacart.screen.online",
+        "intent": "online",
+        "shape": null,
+        "fields": {}
+    },
+    "online/2026-11-25_11-27-06-245__instacart__accessibility.window__UNKNOWN__fc63ec.json": {
+        "ruleId": "instacart.screen.online",
+        "intent": "online",
+        "shape": null,
+        "fields": {}
+    },
+    "online/2026-11-25_13-32-51-409__instacart__accessibility.window__UNKNOWN__e508d7.json": {
+        "ruleId": "instacart.screen.online",
+        "intent": "online",
         "shape": null,
         "fields": {}
     },

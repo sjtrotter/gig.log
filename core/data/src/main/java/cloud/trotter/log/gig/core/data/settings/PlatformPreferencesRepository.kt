@@ -23,7 +23,7 @@ class PlatformPreferencesRepository @Inject constructor(
     private val dataSource: PlatformPreferencesDataSource,
     @param:ApplicationContext private val context: Context,
     @ApplicationScope scope: CoroutineScope,
-    /** #170 — this build also reads the platforms with no ruleset (debug only); see [Platform.readable]. */
+    /** #170 — this build also reads the platforms outside the baseline set (debug only); see [Platform.readable]. */
     @param:ReadsUnboundPlatforms private val readsUnboundPlatforms: Boolean,
 ) : PlatformPreferences {
     private val packageManager: PackageManager = context.packageManager
@@ -35,7 +35,7 @@ class PlatformPreferencesRepository @Inject constructor(
      * holding a private cache. Defaults to installed apps if nothing saved.
      *
      * Only the platforms this build reads ([Platform.readable]) can be enabled (#170): outside the debug build, a
-     * saved wire for a platform gig.log has no ruleset for (an older install's Instacart or Walmart Spark) is
+     * saved wire for a platform outside the baseline set (an older install's Instacart or Walmart Spark) is
      * ignored, so no listener, filter or pipeline reads that app.
      */
     override val enabledPlatforms: StateFlow<Set<Platform>> = dataSource.enabledPlatforms

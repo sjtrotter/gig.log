@@ -1,0 +1,42 @@
+{
+    "captureId": "00000000-0000-4000-8000-000000000000",
+    "pipelineId": "accessibility.click",
+    "schemaId": "click_context.v1",
+    "timestamp": 1795362810061,
+    "platform": "instacart",
+    "ruleId": null,
+    "classificationName": "UNKNOWN",
+    "metadata": {
+        "engineVersion": 1,
+        "rulesetFormatVersion": 2,
+        "rulesetReleaseTag": "dev",
+        "pipelineVersions": {
+            "accessibility": 1,
+            "accessibility.window": 1,
+            "accessibility.click": 1,
+            "accessibility.long_click": 1,
+            "accessibility.scroll": 1,
+            "accessibility.focus": 1,
+            "notification": 1
+        },
+        "stateMachineApiVersion": "1.0",
+        "appVersion": "0.233.1+919f9e91",
+        "deviceFingerprint": "vendor/device/device:16/BUILD.000000.000/1:user/release-keys",
+        "platformAppVersion": "4.506.5-p"
+    },
+    "payload": {
+        "node": {
+            "text": "          Go online          ",
+            "class": "android.widget.Button",
+            "isClickable": true,
+            "isEnabled": true,
+            "clickAction": true,
+            "bounds": {
+                "left": 270,
+                "top": 1587,
+                "right": 809,
+                "bottom": 1711
+            }
+        }
+    }
+}

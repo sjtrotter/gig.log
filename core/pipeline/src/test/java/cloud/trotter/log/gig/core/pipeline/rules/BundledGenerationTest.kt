@@ -14,12 +14,13 @@ import java.io.File
  * #1568: the shipped rules through the batch loader. A bundled file that fails to compile, or a
  * bundled rule the compiler isolates, rejects the whole bundled generation, and with nothing older
  * to fall back to the app would recognize nothing, so CI holds the shipped set to zero of either.
- * The corpus suites in `:app` read this same path through `TestRulesetFactory`.
+ * The corpus suites in `:app` read this same path through `TestRulesetFactory`: the full test corpus, both
+ * source scopes (#1712), so a debug-only ruleset is held to the same bar.
  */
 class BundledGenerationTest {
 
     private val rulesDir: File by lazy {
-        val relative = "core/pipeline/build/generated/assets/importMatchersRules/rules"
+        val relative = "core/pipeline/build/generated/rules-test-corpus/rules"
         var dir = File(".").absoluteFile.normalize()
         while (!File(dir, "settings.gradle.kts").isFile) {
             dir = dir.parentFile ?: error("could not locate the repo root")

@@ -461,8 +461,11 @@ frames the pipeline ever sees*:
   section on `offered` directly. The stored decision is never rewritten. Debug-only behaviour (event types, the
   self-disable, capture sharing) stays keyed on `BuildConfig.DEBUG`, never on `offered`; the census runs in every
   build (#1620).
-  **Bound and readable platforms (#170, #1413):** `Platform.bound` says the platform ships a ruleset (DoorDash,
-  Uber). Which platforms a build READS is `Platform.readable(includeUnbound)`, keyed by the build table's
+  **Bound and readable platforms (#170, #1413):** `Platform.bound` says the platform is in the baseline set (DoorDash,
+  Uber): read by every build, its ruleset in every build. An unbound platform may still have rules in the unbound
+  scope (`matchers/rules-unbound/`, Instacart since #1712), bundled only where the build reads unbound platforms
+  (§2 "Rule source scopes"); recognition follows the rules that loaded, never `bound`. Which platforms a build
+  READS is `Platform.readable(includeUnbound)`, keyed by the build table's
   `readsUnboundPlatforms` (`BuildConfig.READS_UNBOUND_PLATFORMS`, injected as `@ReadsUnboundPlatforms`): false in the
   Play and sideload builds (the bound two), true in debug only (every registry platform with a package, so a tester
   driving Instacart Shopper or Walmart Spark feeds their UNKNOWN screens to the census). The listener's filtered

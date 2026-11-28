@@ -19,7 +19,7 @@ import org.robolectric.Shadows.shadowOf
 
 /**
  * #170 — a build reads only [Platform.readable]: the platforms it ships rules for, plus, in the debug build only
- * (`readsUnboundPlatforms`), the registry platforms with no ruleset. Outside debug, a saved preference from an
+ * (`readsUnboundPlatforms`), the registry platforms outside the baseline set. Outside debug, a saved preference from an
  * older install that still enables Instacart or Walmart Spark must not make the listeners, filters or pipelines
  * read them, and installed-app detection offers only bound platforms. In debug both are readable.
  */

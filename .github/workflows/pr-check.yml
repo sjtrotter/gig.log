@@ -146,6 +146,8 @@ jobs:
         # #1173 review: :domain:test covers the census-contract and feed-contract tests; the aliases are harmless.
         # #907 — lintVitalRelease: PR CI once built/tested only the debug variant, so a release-only
         # break (16 ExtraTranslation errors from the #98 :feature:setup extraction) shipped invisibly.
+        # #1712 — :app:verifyBundledRules reads each build's MERGED assets (no compile, no signing) and fails unless
+        # its rules/ tree is the baseline, plus the unbound scope (Instacart) only where the build table says so.
         shell: bash
         env:
           # #1469: only the step that signs, and only for trusted code (see "Debug signing key").
@@ -154,6 +156,7 @@ jobs:
         run: |
           lint=''; if [ "$FULL_GATE" = 'true' ]; then lint=':app:lintVitalRelease'; fi
           ./gradlew $GRADLE_CI_FLAGS --continue :app:assembleDebug testDebugUnitTest :domain:test censusContractTest feedContractTest \
+            :app:verifyBundledRules \
             $lint 2>&1 | tee gate.log
 
       - name: Accessibility-tool flag (the debug APK declares true)

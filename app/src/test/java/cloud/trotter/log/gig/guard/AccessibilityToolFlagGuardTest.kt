@@ -18,7 +18,7 @@ import javax.xml.parsers.DocumentBuilderFactory
  * - main's `accessibility_service_config.xml` says false (a build left out of the wiring fails toward Play's
  *   posture), the `accessibilityTool` overlay says true, and the two agree on every other attribute;
  * - #170: the debug build's own copy (`src/debug/res/xml`) says true and differs from the overlay only in
- *   `packageNames` (it reads the platforms with no ruleset too; `AccessibilityPackageParityTest` pins the list);
+ *   `packageNames` (it reads the platforms outside the baseline set too; `AccessibilityPackageParityTest` pins the list);
  *   the overlay goes only to builds that declare the flag and read the bound set, so each build merges ONE copy,
  *   and every build that declares the flag merges a copy that says true;
  * - the build table in `app/build.gradle.kts` holds the three rows, the sideload build is a release build
