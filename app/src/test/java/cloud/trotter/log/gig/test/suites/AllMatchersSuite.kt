@@ -12,6 +12,7 @@ import cloud.trotter.log.gig.core.pipeline.recognition.matchers.PickupNoCustomer
 import cloud.trotter.log.gig.core.pipeline.recognition.matchers.PickupPreArrivalStoreNameTest
 import cloud.trotter.log.gig.core.pipeline.recognition.matchers.SensitiveSurfaceBlockTest
 import cloud.trotter.log.gig.core.pipeline.rules.CaptureRedactionCorpusTest
+import cloud.trotter.log.gig.core.pipeline.rules.InstacartOnlineOfflineRecognitionTest
 import cloud.trotter.log.gig.core.pipeline.rules.UberTripRadarBoardRedactTest
 import cloud.trotter.log.gig.core.pipeline.rules.CurrencyShapePinTest
 import cloud.trotter.log.gig.core.pipeline.rules.DashSummaryReanchorTest
@@ -118,6 +119,9 @@ import org.junit.runners.Suite
  * - [UberOfflineSheetAndSessionSummaryTest] — #1699: the Uber 4.606 offline status sheet
  *   without an offline label is `idle_map` + offline, its online neighbours are not, and the
  *   "Your session" sheet is `session_summary`.
+ * - [InstacartOnlineOfflineRecognitionTest] — #1712: Instacart's first ruleset (debug build only): the
+ *   online and offline Shop screens with their mode, the Go online tap, the no-mode negatives, and the
+ *   Shop-frame sensitive traps (selfie-check container, physical-card promo) left unblocked.
  * - [UberOfferExpiryOverlayTest] — #858: real captures of Uber's expiry overlay
  *   ("This request is no longer available", rendered OVER the dimmed card inside
  *   `primary_touch_area`) must classify UNKNOWN, so a dead request can never mint an
@@ -204,6 +208,7 @@ import org.junit.runners.Suite
     UberIdleMapOfflineEvidenceTest::class,
     UberHomeDashboardOfflineEvidenceTest::class,
     UberOfflineSheetAndSessionSummaryTest::class,
+    InstacartOnlineOfflineRecognitionTest::class,
     UberOfferExpiryOverlayTest::class,
     DefaultRulesIntegrationTest::class,
     NotificationClassifierTest::class,

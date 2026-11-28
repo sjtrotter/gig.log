@@ -1,0 +1,275 @@
+{
+  // gig.log matchers JSON5 source for Instacart Shopper (com.instacart.shopper), #1712.
+  //
+  // UNBOUND scope (matchers/rules-unbound/): Instacart is a registry platform outside the baseline
+  // set (`Platform.bound = false`). Only a build whose `distribution` row reads the unbound
+  // platforms (the debug build) bundles this file; release and sideload neither bundle it nor read
+  // the app. See matchers/README.md § Source scopes.
+  //
+  // Scope of this first ruleset: the shopper's availability only. It recognizes the online
+  // ("Looking for batches") and offline (Go online button) Shop screens and the shopper's own
+  // Go online tap. It parses no batch, store or customer field, and it never actuates: the
+  // go_online click rule records a tap the shopper made. Batch offers are a later rule.
+  //
+  // Evidence: Instacart Shopper 4.506.5-p and 4.507.5-p, sanitized fixtures in the snapshot corpus
+  // (`snapshots/online/`, `snapshots/offline/`, `snapshots/UNKNOWN/negative/`, `clicks/instacart/`)
+  // and InstacartOnlineOfflineRecognitionTest.
+  "$schema": "../../docs/rules.schema.json",
+  "format_version": 2,
+  "platform_id": "instacart.shopper",
+  "screens": [
+    {
+      // The shopper's payout, card and banking surfaces, blocked at the matcher layer and never
+      // parsed or stored (the Pledge). NO such frame has been captured yet: a sweep of every text
+      // in the fielded Instacart captures found only the Account menu's labels ("Payout options",
+      // "Instacart payment card"), which are a menu, not a payout screen, and must not be blocked.
+      // So these branches are conservative text anchors mirroring `uber.screen.sensitive.known`,
+      // each one a `SensitiveTextMarkers` keyword (SensitiveMarkerAssetCoverageTest), and none of
+      // them appears on any online, offline or Account frame in the corpus.
+      //
+      // Two Shop-frame traps are deliberately NOT anchors:
+      //  - `selfie_check_view` is a FrameLayout on EVERY Shop frame, holding one invisible child,
+      //    so neither the bare id nor the id with children marks the selfie check itself. The
+      //    selfie/ID check is a document-capture surface and gets a branch once a capture shows
+      //    what that surface carries beyond the idle container.
+      //  - The promo row "Unlock more batches when you activate your physical card." sits on most
+      //    Shop frames; "card" alone is never an anchor here.
+      // "Instant Cashout" and "Debit card" are not anchors yet: neither is a SensitiveTextMarkers
+      // keyword, so an anchor on them would have no backstop behind it in the capture path.
+      "id": "instacart.screen.sensitive.known",
+      "priority": 0,
+      "overrideable": false,
+      "parse": {
+        "as": "sensitive"
+      },
+      "branches": [
+        {
+          "intent": "sensitive.cashout",
+          "require": {
+            "exists": {
+              "any": [
+                {
+                  "hasTextContaining": "Cash out"
+                },
+                {
+                  "hasTextContaining": "Transfer to bank"
+                },
+                {
+                  "hasTextContaining": "Available balance"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "intent": "sensitive.bank",
+          "require": {
+            "exists": {
+              "any": [
+                {
+                  "hasTextContaining": "Bank account"
+                },
+                {
+                  "hasTextContaining": "Routing number"
+                },
+                {
+                  "hasTextContaining": "Direct deposit"
+                },
+                {
+                  "hasTextContaining": "Card number"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "intent": "sensitive.identity",
+          "require": {
+            "exists": {
+              "any": [
+                {
+                  "hasTextContaining": "Social Security"
+                },
+                {
+                  "hasTextContaining": "Tax information"
+                },
+                {
+                  "hasTextContaining": "Driver's License"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "instacart.screen.sensitive.catchall",
+      "priority": 998,
+      // Low-confidence, last-resort banking-term backstop (priority 998 = evaluated last), the
+      // same net as `uber.screen.sensitive.catchall`. `overrideable: true` on purpose (#419):
+      // specific recognition wins over this broad net. The structurally protected block is
+      // `sensitive.known` above (priority 0, overrideable: false).
+      "overrideable": true,
+      "parse": {
+        "as": "sensitive"
+      },
+      "require": {
+        "allTextContainsAny": [
+          "routing number",
+          "social security",
+          "bank account",
+          "available balance",
+          "instant pay",
+          "cash out",
+          "tax form",
+          "direct deposit",
+          "card number",
+          "cvv",
+          "expiry"
+        ]
+      }
+    },
+    {
+      // The Shop tab while the shopper is online. Two positive anchors:
+      //  - the sheet's eyebrow `eyebrow_title` reading "Looking for batches..." (57 + 61 online
+      //    frames over the two pulls, 0 offline), with or without batch cards below it;
+      //  - "Looking for a batch" ("Trying to find one for you now..."), the first frames after a
+      //    Go online tap, which draw no eyebrow yet (and may still draw the Go online button).
+      // The eyebrow's other fielded value, "Offline — Unable to look for batches", is drawn while
+      // the slider still shows (likely a connectivity notice, not a shift end). It matches
+      // neither anchor, and the reject below keeps a frame carrying it out of this rule even when
+      // "Looking for a batch" co-renders: such a frame claims no mode.
+      "id": "instacart.screen.online",
+      "priority": 110,
+      "state": {
+        "flow": "idle",
+        "modeHint": "online"
+      },
+      "reject": [
+        {
+          "exists": {
+            "all": [
+              {
+                "hasIdSuffix": "eyebrow_title"
+              },
+              {
+                "hasTextStartsWith": "Offline"
+              }
+            ]
+          }
+        }
+      ],
+      "require": {
+        "exists": {
+          "any": [
+            {
+              "all": [
+                {
+                  "hasIdSuffix": "eyebrow_title"
+                },
+                {
+                  "hasTextStartsWith": "Looking for batches"
+                }
+              ]
+            },
+            {
+              "hasText": "Looking for a batch"
+            }
+          ]
+        }
+      }
+    },
+    {
+      // The Shop tab while the shopper is offline: the Go online button. Its label is an id-less
+      // Button whose text is padded with ten spaces each side ("          Go online          "),
+      // so the anchor is a trimmed-shape regex, not an exact `hasText`. Its parent FrameLayout
+      // carries `lfw_go_online_button`, which must also be present. A cold-start shell draws
+      // `lfw_go_online_button_layout` invisible with no Button, and matches nothing here.
+      //
+      // #857: this rule claims `modeHint: offline`, so it is built on positive evidence only,
+      // never on the absence of online text. And the button outlives the tap: it stays drawn for
+      // about a second after Go online, beside the eyebrow or "Looking for a batch". So both
+      // online anchors are rejects: a frame carrying either is never offline (the online rule
+      // claims it first anyway). A frame drawn in that second with neither online anchor still
+      // reads offline; the region is already offline then, so it confirms the mode and changes
+      // nothing, and the next online frame starts the shift.
+      //
+      // There is no go_offline click rule: Instacart's go-offline control is a swipe slider
+      // (`Go offline` SeekBar) that emits no click. This screen is what ends the shift, through
+      // the platform's graced offline edge.
+      "id": "instacart.screen.offline",
+      "priority": 130,
+      "state": {
+        "flow": "idle",
+        "modeHint": "offline"
+      },
+      "reject": [
+        {
+          "exists": {
+            "hasIdSuffix": "eyebrow_title"
+          }
+        },
+        {
+          "exists": {
+            "hasText": "Looking for a batch"
+          }
+        }
+      ],
+      "require": {
+        "all": [
+          {
+            "exists": {
+              "hasIdSuffix": "lfw_go_online_button"
+            }
+          },
+          {
+            "exists": {
+              "all": [
+                {
+                  "hasClassName": "android.widget.Button"
+                },
+                {
+                  "hasTextMatchesRegex": "^\\s*Go online\\s*$"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "clicks": [
+    {
+      // The shopper's own Go online tap. The tapped node is the id-less padded Button; the id
+      // `lfw_go_online_button` sits on its parent FrameLayout, not on the clicked node, so the
+      // anchor is the node's class and trimmed label. Scoped to the offline screen, as the Uber
+      // and DoorDash click rules are scoped to the screen the tap lands on. A click records
+      // intent and does not drive mode (PlatformRegionStepper); the online screen that follows
+      // starts the shift. Recognize-only: gig.log never taps this button.
+      "id": "instacart.click.go_online",
+      "priority": 10,
+      "screenIs": "offline",
+      "intent": "go_online",
+      "state": {
+        "modeHint": "online"
+      },
+      "require": {
+        "all": [
+          {
+            "isClickable": true
+          },
+          {
+            "hasNoId": true
+          },
+          {
+            "hasClassName": "android.widget.Button"
+          },
+          {
+            "hasTextMatchesRegex": "^\\s*Go online\\s*$"
+          }
+        ]
+      }
+    }
+  ],
+  "notifications": []
+}

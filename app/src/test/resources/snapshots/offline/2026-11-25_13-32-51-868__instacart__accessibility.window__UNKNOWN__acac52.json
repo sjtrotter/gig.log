@@ -1,0 +1,1196 @@
+{
+    "captureId": "00000000-0000-4000-8000-000000000000",
+    "pipelineId": "accessibility.window",
+    "schemaId": "uinode.v1",
+    "timestamp": 1795635171864,
+    "platform": "instacart",
+    "ruleId": null,
+    "classificationName": "UNKNOWN",
+    "metadata": {
+        "engineVersion": 1,
+        "rulesetFormatVersion": 2,
+        "rulesetReleaseTag": "dev",
+        "pipelineVersions": {
+            "accessibility": 1,
+            "accessibility.window": 1,
+            "accessibility.click": 1,
+            "accessibility.long_click": 1,
+            "accessibility.scroll": 1,
+            "accessibility.focus": 1,
+            "notification": 1
+        },
+        "stateMachineApiVersion": "1.0",
+        "appVersion": "0.233.1+919f9e91",
+        "deviceFingerprint": "vendor/device/device:16/BUILD.000000.000/1:user/release-keys",
+        "platformAppVersion": "4.507.5-p"
+    },
+    "payload": {
+        "class": "android.widget.FrameLayout",
+        "isEnabled": true,
+        "bounds": {
+            "left": 18,
+            "top": 32,
+            "right": 1062,
+            "bottom": 2353
+        },
+        "children": [
+            {
+                "class": "android.widget.LinearLayout",
+                "isEnabled": true,
+                "bounds": {
+                    "left": 18,
+                    "top": 32,
+                    "right": 1062,
+                    "bottom": 2353
+                },
+                "children": [
+                    {
+                        "class": "android.widget.FrameLayout",
+                        "isEnabled": true,
+                        "bounds": {
+                            "left": 18,
+                            "top": 32,
+                            "right": 1062,
+                            "bottom": 2353
+                        },
+                        "children": [
+                            {
+                                "id": "com.instacart.shopper:id/action_bar_root",
+                                "class": "android.widget.LinearLayout",
+                                "isEnabled": true,
+                                "bounds": {
+                                    "left": 18,
+                                    "top": 32,
+                                    "right": 1062,
+                                    "bottom": 2353
+                                },
+                                "children": [
+                                    {
+                                        "id": "android:id/content",
+                                        "class": "android.widget.FrameLayout",
+                                        "isEnabled": true,
+                                        "bounds": {
+                                            "left": 18,
+                                            "top": 32,
+                                            "right": 1062,
+                                            "bottom": 2353
+                                        },
+                                        "children": [
+                                            {
+                                                "class": "android.view.ViewGroup",
+                                                "isEnabled": true,
+                                                "bounds": {
+                                                    "left": 18,
+                                                    "top": 32,
+                                                    "right": 1062,
+                                                    "bottom": 2353
+                                                },
+                                                "children": [
+                                                    {
+                                                        "id": "com.instacart.shopper:id/fragment_container",
+                                                        "class": "android.widget.FrameLayout",
+                                                        "isEnabled": true,
+                                                        "bounds": {
+                                                            "left": 18,
+                                                            "top": 32,
+                                                            "right": 1062,
+                                                            "bottom": 2181
+                                                        },
+                                                        "children": [
+                                                            {
+                                                                "class": "android.view.ViewGroup",
+                                                                "isEnabled": true,
+                                                                "bounds": {
+                                                                    "left": 18,
+                                                                    "top": 32,
+                                                                    "right": 1062,
+                                                                    "bottom": 2181
+                                                                },
+                                                                "children": [
+                                                                    {
+                                                                        "id": "com.instacart.shopper:id/lfw_map",
+                                                                        "class": "android.widget.FrameLayout",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                            "left": 18,
+                                                                            "top": 32,
+                                                                            "right": 1062,
+                                                                            "bottom": 2181
+                                                                        },
+                                                                        "children": [
+                                                                            {
+                                                                                "class": "android.widget.FrameLayout",
+                                                                                "isClickable": true,
+                                                                                "isEnabled": true,
+                                                                                "clickAction": true,
+                                                                                "focusable": true,
+                                                                                "bounds": {
+                                                                                    "left": 18,
+                                                                                    "top": 32,
+                                                                                    "right": 1062,
+                                                                                    "bottom": 2181
+                                                                                },
+                                                                                "children": [
+                                                                                    {
+                                                                                        "class": "android.widget.FrameLayout",
+                                                                                        "isEnabled": true,
+                                                                                        "bounds": {
+                                                                                            "left": 18,
+                                                                                            "top": 32,
+                                                                                            "right": 1062,
+                                                                                            "bottom": 2181
+                                                                                        },
+                                                                                        "children": [
+                                                                                            {
+                                                                                                "desc": "Google Map",
+                                                                                                "class": "android.view.TextureView",
+                                                                                                "isClickable": true,
+                                                                                                "isEnabled": true,
+                                                                                                "clickAction": true,
+                                                                                                "focusable": true,
+                                                                                                "bounds": {
+                                                                                                    "left": 18,
+                                                                                                    "top": 32,
+                                                                                                    "right": 1062,
+                                                                                                    "bottom": 2181
+                                                                                                },
+                                                                                                "children": [
+                                                                                                    {
+                                                                                                        "desc": "Map Marker",
+                                                                                                        "class": "android.view.View",
+                                                                                                        "isClickable": true,
+                                                                                                        "isEnabled": true,
+                                                                                                        "focusable": true,
+                                                                                                        "bounds": {
+                                                                                                            "left": 37,
+                                                                                                            "top": 1286,
+                                                                                                            "right": 243,
+                                                                                                            "bottom": 1492
+                                                                                                        }
+                                                                                                    },
+                                                                                                    {
+                                                                                                        "desc": "H-E-B",
+                                                                                                        "class": "android.view.View",
+                                                                                                        "isClickable": true,
+                                                                                                        "isEnabled": true,
+                                                                                                        "focusable": true,
+                                                                                                        "bounds": {
+                                                                                                            "left": 694,
+                                                                                                            "top": 437,
+                                                                                                            "right": 797,
+                                                                                                            "bottom": 540
+                                                                                                        }
+                                                                                                    },
+                                                                                                    {
+                                                                                                        "desc": "Target",
+                                                                                                        "class": "android.view.View",
+                                                                                                        "isClickable": true,
+                                                                                                        "isEnabled": true,
+                                                                                                        "focusable": true,
+                                                                                                        "bounds": {
+                                                                                                            "left": 969,
+                                                                                                            "top": 324,
+                                                                                                            "right": 1062,
+                                                                                                            "bottom": 427
+                                                                                                        }
+                                                                                                    },
+                                                                                                    {
+                                                                                                        "desc": "Spec's",
+                                                                                                        "class": "android.view.View",
+                                                                                                        "isClickable": true,
+                                                                                                        "isEnabled": true,
+                                                                                                        "focusable": true,
+                                                                                                        "bounds": {
+                                                                                                            "left": 655,
+                                                                                                            "top": 128,
+                                                                                                            "right": 759,
+                                                                                                            "bottom": 232
+                                                                                                        }
+                                                                                                    }
+                                                                                                ]
+                                                                                            },
+                                                                                            {
+                                                                                                "class": "android.widget.RelativeLayout",
+                                                                                                "isEnabled": true,
+                                                                                                "bounds": {
+                                                                                                    "left": 18,
+                                                                                                    "top": 32,
+                                                                                                    "right": 1062,
+                                                                                                    "bottom": 2181
+                                                                                                },
+                                                                                                "children": [
+                                                                                                    {
+                                                                                                        "class": "android.widget.RelativeLayout",
+                                                                                                        "isEnabled": true,
+                                                                                                        "visible": false,
+                                                                                                        "bounds": {
+                                                                                                            "left": 1041,
+                                                                                                            "top": 54,
+                                                                                                            "right": 1041,
+                                                                                                            "bottom": 1483
+                                                                                                        }
+                                                                                                    }
+                                                                                                ]
+                                                                                            },
+                                                                                            {
+                                                                                                "class": "android.widget.RelativeLayout",
+                                                                                                "isEnabled": true,
+                                                                                                "bounds": {
+                                                                                                    "left": 18,
+                                                                                                    "top": 32,
+                                                                                                    "right": 1062,
+                                                                                                    "bottom": 2181
+                                                                                                },
+                                                                                                "children": [
+                                                                                                    {
+                                                                                                        "class": "android.widget.ImageView",
+                                                                                                        "isEnabled": true,
+                                                                                                        "bounds": {
+                                                                                                            "left": 28,
+                                                                                                            "top": 1446,
+                                                                                                            "right": 158,
+                                                                                                            "bottom": 1494
+                                                                                                        }
+                                                                                                    }
+                                                                                                ]
+                                                                                            }
+                                                                                        ]
+                                                                                    }
+                                                                                ]
+                                                                            }
+                                                                        ]
+                                                                    },
+                                                                    {
+                                                                        "id": "com.instacart.shopper:id/batch_list_sheet",
+                                                                        "class": "android.view.ViewGroup",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                            "left": 18,
+                                                                            "top": 32,
+                                                                            "right": 1062,
+                                                                            "bottom": 2181
+                                                                        },
+                                                                        "children": [
+                                                                            {
+                                                                                "id": "com.instacart.shopper:id/lfw_go_online_button_layout",
+                                                                                "class": "android.widget.FrameLayout",
+                                                                                "isEnabled": true,
+                                                                                "bounds": {
+                                                                                    "left": 209,
+                                                                                    "top": 1324,
+                                                                                    "right": 870,
+                                                                                    "bottom": 1469
+                                                                                },
+                                                                                "children": [
+                                                                                    {
+                                                                                        "id": "com.instacart.shopper:id/lfw_go_online_button",
+                                                                                        "class": "android.widget.FrameLayout",
+                                                                                        "isEnabled": true,
+                                                                                        "bounds": {
+                                                                                            "left": 209,
+                                                                                            "top": 1324,
+                                                                                            "right": 870,
+                                                                                            "bottom": 1469
+                                                                                        },
+                                                                                        "children": [
+                                                                                            {
+                                                                                                "text": "          Go online          ",
+                                                                                                "class": "android.widget.Button",
+                                                                                                "isClickable": true,
+                                                                                                "isEnabled": true,
+                                                                                                "clickAction": true,
+                                                                                                "focusable": true,
+                                                                                                "bounds": {
+                                                                                                    "left": 279,
+                                                                                                    "top": 1337,
+                                                                                                    "right": 800,
+                                                                                                    "bottom": 1457
+                                                                                                }
+                                                                                            }
+                                                                                        ]
+                                                                                    }
+                                                                                ]
+                                                                            },
+                                                                            {
+                                                                                "id": "com.instacart.shopper:id/expanding_sheet",
+                                                                                "class": "android.view.ViewGroup",
+                                                                                "isEnabled": true,
+                                                                                "bounds": {
+                                                                                    "left": 18,
+                                                                                    "top": 1504,
+                                                                                    "right": 1062,
+                                                                                    "bottom": 2181
+                                                                                },
+                                                                                "children": [
+                                                                                    {
+                                                                                        "id": "com.instacart.shopper:id/pull",
+                                                                                        "class": "android.widget.ImageView",
+                                                                                        "isEnabled": true,
+                                                                                        "bounds": {
+                                                                                            "left": 18,
+                                                                                            "top": 1504,
+                                                                                            "right": 1062,
+                                                                                            "bottom": 1551
+                                                                                        }
+                                                                                    },
+                                                                                    {
+                                                                                        "class": "android.widget.LinearLayout",
+                                                                                        "isEnabled": true,
+                                                                                        "bounds": {
+                                                                                            "left": 18,
+                                                                                            "top": 1551,
+                                                                                            "right": 1062,
+                                                                                            "bottom": 2181
+                                                                                        },
+                                                                                        "children": [
+                                                                                            {
+                                                                                                "id": "com.instacart.shopper:id/sheet_top",
+                                                                                                "class": "android.view.ViewGroup",
+                                                                                                "isEnabled": true,
+                                                                                                "bounds": {
+                                                                                                    "left": 18,
+                                                                                                    "top": 1551,
+                                                                                                    "right": 1062,
+                                                                                                    "bottom": 1781
+                                                                                                },
+                                                                                                "children": [
+                                                                                                    {
+                                                                                                        "id": "com.instacart.shopper:id/sheet_top_compose_view",
+                                                                                                        "class": "android.widget.FrameLayout",
+                                                                                                        "isEnabled": true,
+                                                                                                        "bounds": {
+                                                                                                            "left": 53,
+                                                                                                            "top": 1585,
+                                                                                                            "right": 1027,
+                                                                                                            "bottom": 1746
+                                                                                                        },
+                                                                                                        "children": [
+                                                                                                            {
+                                                                                                                "id": "com.instacart.shopper:id/shopper_compose_view",
+                                                                                                                "class": "androidx.compose.ui.platform.ComposeView",
+                                                                                                                "isEnabled": true,
+                                                                                                                "bounds": {
+                                                                                                                    "left": 53,
+                                                                                                                    "top": 1585,
+                                                                                                                    "right": 1027,
+                                                                                                                    "bottom": 1746
+                                                                                                                },
+                                                                                                                "children": [
+                                                                                                                    {
+                                                                                                                        "class": "android.view.View",
+                                                                                                                        "isEnabled": true,
+                                                                                                                        "bounds": {
+                                                                                                                            "left": 53,
+                                                                                                                            "top": 1585,
+                                                                                                                            "right": 1027,
+                                                                                                                            "bottom": 1746
+                                                                                                                        },
+                                                                                                                        "children": [
+                                                                                                                            {
+                                                                                                                                "text": "Move to recommended stores 🚗",
+                                                                                                                                "class": "android.widget.TextView",
+                                                                                                                                "isEnabled": true,
+                                                                                                                                "srFocusable": true,
+                                                                                                                                "bounds": {
+                                                                                                                                    "left": 53,
+                                                                                                                                    "top": 1585,
+                                                                                                                                    "right": 801,
+                                                                                                                                    "bottom": 1638
+                                                                                                                                }
+                                                                                                                            },
+                                                                                                                            {
+                                                                                                                                "text": "Estimated time to get a batch starts when you arrive at the store.",
+                                                                                                                                "class": "android.widget.TextView",
+                                                                                                                                "isEnabled": true,
+                                                                                                                                "srFocusable": true,
+                                                                                                                                "bounds": {
+                                                                                                                                    "left": 53,
+                                                                                                                                    "top": 1638,
+                                                                                                                                    "right": 914,
+                                                                                                                                    "bottom": 1746
+                                                                                                                                }
+                                                                                                                            },
+                                                                                                                            {
+                                                                                                                                "class": "android.view.View",
+                                                                                                                                "isClickable": true,
+                                                                                                                                "isEnabled": true,
+                                                                                                                                "clickAction": true,
+                                                                                                                                "focusable": true,
+                                                                                                                                "srFocusable": true,
+                                                                                                                                "bounds": {
+                                                                                                                                    "left": 954,
+                                                                                                                                    "top": 1585,
+                                                                                                                                    "right": 1027,
+                                                                                                                                    "bottom": 1659
+                                                                                                                                },
+                                                                                                                                "children": [
+                                                                                                                                    {
+                                                                                                                                        "class": "android.view.View",
+                                                                                                                                        "isEnabled": true,
+                                                                                                                                        "bounds": {
+                                                                                                                                            "left": 954,
+                                                                                                                                            "top": 1585,
+                                                                                                                                            "right": 1027,
+                                                                                                                                            "bottom": 1659
+                                                                                                                                        }
+                                                                                                                                    }
+                                                                                                                                ]
+                                                                                                                            }
+                                                                                                                        ]
+                                                                                                                    }
+                                                                                                                ]
+                                                                                                            }
+                                                                                                        ]
+                                                                                                    }
+                                                                                                ]
+                                                                                            },
+                                                                                            {
+                                                                                                "id": "com.instacart.shopper:id/sheet_content",
+                                                                                                "class": "android.view.ViewGroup",
+                                                                                                "isEnabled": true,
+                                                                                                "bounds": {
+                                                                                                    "left": 18,
+                                                                                                    "top": 1781,
+                                                                                                    "right": 1062,
+                                                                                                    "bottom": 2181
+                                                                                                },
+                                                                                                "children": [
+                                                                                                    {
+                                                                                                        "id": "com.instacart.shopper:id/lfw_dashboard",
+                                                                                                        "class": "android.widget.FrameLayout",
+                                                                                                        "isEnabled": true,
+                                                                                                        "bounds": {
+                                                                                                            "left": 18,
+                                                                                                            "top": 1781,
+                                                                                                            "right": 1062,
+                                                                                                            "bottom": 2181
+                                                                                                        },
+                                                                                                        "children": [
+                                                                                                            {
+                                                                                                                "id": "com.instacart.shopper:id/lfw_list_compose",
+                                                                                                                "class": "android.widget.FrameLayout",
+                                                                                                                "isEnabled": true,
+                                                                                                                "bounds": {
+                                                                                                                    "left": 18,
+                                                                                                                    "top": 1781,
+                                                                                                                    "right": 1062,
+                                                                                                                    "bottom": 2181
+                                                                                                                },
+                                                                                                                "children": [
+                                                                                                                    {
+                                                                                                                        "id": "com.instacart.shopper:id/shopper_compose_view",
+                                                                                                                        "class": "androidx.compose.ui.platform.ComposeView",
+                                                                                                                        "isEnabled": true,
+                                                                                                                        "bounds": {
+                                                                                                                            "left": 18,
+                                                                                                                            "top": 1781,
+                                                                                                                            "right": 1062,
+                                                                                                                            "bottom": 2181
+                                                                                                                        },
+                                                                                                                        "children": [
+                                                                                                                            {
+                                                                                                                                "class": "android.view.View",
+                                                                                                                                "isEnabled": true,
+                                                                                                                                "bounds": {
+                                                                                                                                    "left": 18,
+                                                                                                                                    "top": 1781,
+                                                                                                                                    "right": 1062,
+                                                                                                                                    "bottom": 2181
+                                                                                                                                },
+                                                                                                                                "children": [
+                                                                                                                                    {
+                                                                                                                                        "class": "android.view.View",
+                                                                                                                                        "isEnabled": true,
+                                                                                                                                        "collRows": 2,
+                                                                                                                                        "collCols": 1,
+                                                                                                                                        "bounds": {
+                                                                                                                                            "left": 18,
+                                                                                                                                            "top": 1781,
+                                                                                                                                            "right": 1062,
+                                                                                                                                            "bottom": 2181
+                                                                                                                                        },
+                                                                                                                                        "children": [
+                                                                                                                                            {
+                                                                                                                                                "class": "android.view.View",
+                                                                                                                                                "isClickable": true,
+                                                                                                                                                "srFocusable": true,
+                                                                                                                                                "bounds": {
+                                                                                                                                                    "left": 18,
+                                                                                                                                                    "top": 1807,
+                                                                                                                                                    "right": 1062,
+                                                                                                                                                    "bottom": 1913
+                                                                                                                                                },
+                                                                                                                                                "children": [
+                                                                                                                                                    {
+                                                                                                                                                        "class": "android.view.View",
+                                                                                                                                                        "isEnabled": true,
+                                                                                                                                                        "srFocusable": true,
+                                                                                                                                                        "bounds": {
+                                                                                                                                                            "left": 18,
+                                                                                                                                                            "top": 1807,
+                                                                                                                                                            "right": 1062,
+                                                                                                                                                            "bottom": 1913
+                                                                                                                                                        },
+                                                                                                                                                        "children": [
+                                                                                                                                                            {
+                                                                                                                                                                "text": "Good Afternoon, Sam",
+                                                                                                                                                                "class": "android.widget.TextView",
+                                                                                                                                                                "isEnabled": true,
+                                                                                                                                                                "bounds": {
+                                                                                                                                                                    "left": 53,
+                                                                                                                                                                    "top": 1833,
+                                                                                                                                                                    "right": 563,
+                                                                                                                                                                    "bottom": 1887
+                                                                                                                                                                }
+                                                                                                                                                            }
+                                                                                                                                                        ]
+                                                                                                                                                    }
+                                                                                                                                                ]
+                                                                                                                                            },
+                                                                                                                                            {
+                                                                                                                                                "class": "android.view.View",
+                                                                                                                                                "isEnabled": true,
+                                                                                                                                                "collRows": 1,
+                                                                                                                                                "collCols": 2,
+                                                                                                                                                "bounds": {
+                                                                                                                                                    "left": 18,
+                                                                                                                                                    "top": 1931,
+                                                                                                                                                    "right": 1062,
+                                                                                                                                                    "bottom": 2130
+                                                                                                                                                },
+                                                                                                                                                "children": [
+                                                                                                                                                    {
+                                                                                                                                                        "class": "android.view.View",
+                                                                                                                                                        "isClickable": true,
+                                                                                                                                                        "isEnabled": true,
+                                                                                                                                                        "clickAction": true,
+                                                                                                                                                        "focusable": true,
+                                                                                                                                                        "srFocusable": true,
+                                                                                                                                                        "bounds": {
+                                                                                                                                                            "left": 53,
+                                                                                                                                                            "top": 1931,
+                                                                                                                                                            "right": 888,
+                                                                                                                                                            "bottom": 2130
+                                                                                                                                                        },
+                                                                                                                                                        "children": [
+                                                                                                                                                            {
+                                                                                                                                                                "class": "android.view.View",
+                                                                                                                                                                "isEnabled": true,
+                                                                                                                                                                "bounds": {
+                                                                                                                                                                    "left": 53,
+                                                                                                                                                                    "top": 1979,
+                                                                                                                                                                    "right": 147,
+                                                                                                                                                                    "bottom": 2083
+                                                                                                                                                                }
+                                                                                                                                                            },
+                                                                                                                                                            {
+                                                                                                                                                                "text": "Guaranteed earnings: $130",
+                                                                                                                                                                "class": "android.widget.TextView",
+                                                                                                                                                                "isEnabled": true,
+                                                                                                                                                                "bounds": {
+                                                                                                                                                                    "left": 147,
+                                                                                                                                                                    "top": 1948,
+                                                                                                                                                                    "right": 683,
+                                                                                                                                                                    "bottom": 2002
+                                                                                                                                                                }
+                                                                                                                                                            },
+                                                                                                                                                            {
+                                                                                                                                                                "text": "Complete 7 batches by 12/1 in Sample City",
+                                                                                                                                                                "class": "android.widget.TextView",
+                                                                                                                                                                "isEnabled": true,
+                                                                                                                                                                "bounds": {
+                                                                                                                                                                    "left": 147,
+                                                                                                                                                                    "top": 2002,
+                                                                                                                                                                    "right": 793,
+                                                                                                                                                                    "bottom": 2112
+                                                                                                                                                                }
+                                                                                                                                                            },
+                                                                                                                                                            {
+                                                                                                                                                                "class": "android.view.View",
+                                                                                                                                                                "isEnabled": true,
+                                                                                                                                                                "bounds": {
+                                                                                                                                                                    "left": 785,
+                                                                                                                                                                    "top": 1979,
+                                                                                                                                                                    "right": 888,
+                                                                                                                                                                    "bottom": 2083
+                                                                                                                                                                }
+                                                                                                                                                            }
+                                                                                                                                                        ]
+                                                                                                                                                    },
+                                                                                                                                                    {
+                                                                                                                                                        "class": "android.view.View",
+                                                                                                                                                        "isClickable": true,
+                                                                                                                                                        "isEnabled": true,
+                                                                                                                                                        "clickAction": true,
+                                                                                                                                                        "focusable": true,
+                                                                                                                                                        "srFocusable": true,
+                                                                                                                                                        "bounds": {
+                                                                                                                                                            "left": 914,
+                                                                                                                                                            "top": 1931,
+                                                                                                                                                            "right": 1062,
+                                                                                                                                                            "bottom": 2130
+                                                                                                                                                        },
+                                                                                                                                                        "children": [
+                                                                                                                                                            {
+                                                                                                                                                                "class": "android.view.View",
+                                                                                                                                                                "isEnabled": true,
+                                                                                                                                                                "bounds": {
+                                                                                                                                                                    "left": 914,
+                                                                                                                                                                    "top": 1979,
+                                                                                                                                                                    "right": 1009,
+                                                                                                                                                                    "bottom": 2083
+                                                                                                                                                                }
+                                                                                                                                                            },
+                                                                                                                                                            {
+                                                                                                                                                                "text": "Earn $8 extra per batch",
+                                                                                                                                                                "class": "android.widget.TextView",
+                                                                                                                                                                "isEnabled": true,
+                                                                                                                                                                "bounds": {
+                                                                                                                                                                    "left": 1009,
+                                                                                                                                                                    "top": 1948,
+                                                                                                                                                                    "right": 1062,
+                                                                                                                                                                    "bottom": 2002
+                                                                                                                                                                }
+                                                                                                                                                            },
+                                                                                                                                                            {
+                                                                                                                                                                "text": "Valid until 12/1, 12am in Sample City",
+                                                                                                                                                                "class": "android.widget.TextView",
+                                                                                                                                                                "isEnabled": true,
+                                                                                                                                                                "bounds": {
+                                                                                                                                                                    "left": 1009,
+                                                                                                                                                                    "top": 2002,
+                                                                                                                                                                    "right": 1062,
+                                                                                                                                                                    "bottom": 2112
+                                                                                                                                                                }
+                                                                                                                                                            }
+                                                                                                                                                        ]
+                                                                                                                                                    }
+                                                                                                                                                ]
+                                                                                                                                            }
+                                                                                                                                        ]
+                                                                                                                                    }
+                                                                                                                                ]
+                                                                                                                            }
+                                                                                                                        ]
+                                                                                                                    }
+                                                                                                                ]
+                                                                                                            }
+                                                                                                        ]
+                                                                                                    }
+                                                                                                ]
+                                                                                            }
+                                                                                        ]
+                                                                                    }
+                                                                                ]
+                                                                            },
+                                                                            {
+                                                                                "id": "com.instacart.shopper:id/toast_container",
+                                                                                "class": "android.widget.FrameLayout",
+                                                                                "isEnabled": true,
+                                                                                "visible": false,
+                                                                                "bounds": {
+                                                                                    "left": 18,
+                                                                                    "top": 2181,
+                                                                                    "right": 1062,
+                                                                                    "bottom": 2181
+                                                                                }
+                                                                            }
+                                                                        ]
+                                                                    },
+                                                                    {
+                                                                        "id": "com.instacart.shopper:id/map_top_bar",
+                                                                        "class": "android.widget.FrameLayout",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                            "left": 18,
+                                                                            "top": 32,
+                                                                            "right": 1062,
+                                                                            "bottom": 423
+                                                                        },
+                                                                        "children": [
+                                                                            {
+                                                                                "id": "com.instacart.shopper:id/shopper_compose_view",
+                                                                                "class": "androidx.compose.ui.platform.ComposeView",
+                                                                                "isEnabled": true,
+                                                                                "bounds": {
+                                                                                    "left": 18,
+                                                                                    "top": 32,
+                                                                                    "right": 1062,
+                                                                                    "bottom": 423
+                                                                                },
+                                                                                "children": [
+                                                                                    {
+                                                                                        "class": "android.view.View",
+                                                                                        "isEnabled": true,
+                                                                                        "bounds": {
+                                                                                            "left": 18,
+                                                                                            "top": 32,
+                                                                                            "right": 1062,
+                                                                                            "bottom": 423
+                                                                                        },
+                                                                                        "children": [
+                                                                                            {
+                                                                                                "class": "android.view.View",
+                                                                                                "isClickable": true,
+                                                                                                "isEnabled": true,
+                                                                                                "clickAction": true,
+                                                                                                "focusable": true,
+                                                                                                "srFocusable": true,
+                                                                                                "bounds": {
+                                                                                                    "left": 53,
+                                                                                                    "top": 151,
+                                                                                                    "right": 200,
+                                                                                                    "bottom": 254
+                                                                                                },
+                                                                                                "children": [
+                                                                                                    {
+                                                                                                        "text": "$8",
+                                                                                                        "class": "android.widget.TextView",
+                                                                                                        "isEnabled": true,
+                                                                                                        "bounds": {
+                                                                                                            "left": 121,
+                                                                                                            "top": 176,
+                                                                                                            "right": 174,
+                                                                                                            "bottom": 230
+                                                                                                        }
+                                                                                                    }
+                                                                                                ]
+                                                                                            },
+                                                                                            {
+                                                                                                "class": "android.view.View",
+                                                                                                "isClickable": true,
+                                                                                                "isEnabled": true,
+                                                                                                "clickAction": true,
+                                                                                                "focusable": true,
+                                                                                                "srFocusable": true,
+                                                                                                "bounds": {
+                                                                                                    "left": 843,
+                                                                                                    "top": 151,
+                                                                                                    "right": 937,
+                                                                                                    "bottom": 254
+                                                                                                },
+                                                                                                "children": [
+                                                                                                    {
+                                                                                                        "class": "android.view.View",
+                                                                                                        "isEnabled": true,
+                                                                                                        "bounds": {
+                                                                                                            "left": 843,
+                                                                                                            "top": 151,
+                                                                                                            "right": 937,
+                                                                                                            "bottom": 254
+                                                                                                        },
+                                                                                                        "children": [
+                                                                                                            {
+                                                                                                                "class": "android.view.View",
+                                                                                                                "isEnabled": true,
+                                                                                                                "bounds": {
+                                                                                                                    "left": 843,
+                                                                                                                    "top": 151,
+                                                                                                                    "right": 937,
+                                                                                                                    "bottom": 254
+                                                                                                                }
+                                                                                                            }
+                                                                                                        ]
+                                                                                                    }
+                                                                                                ]
+                                                                                            },
+                                                                                            {
+                                                                                                "class": "android.view.View",
+                                                                                                "isClickable": true,
+                                                                                                "isEnabled": true,
+                                                                                                "clickAction": true,
+                                                                                                "focusable": true,
+                                                                                                "srFocusable": true,
+                                                                                                "bounds": {
+                                                                                                    "left": 937,
+                                                                                                    "top": 151,
+                                                                                                    "right": 1040,
+                                                                                                    "bottom": 246
+                                                                                                },
+                                                                                                "children": [
+                                                                                                    {
+                                                                                                        "class": "android.view.View",
+                                                                                                        "isEnabled": true,
+                                                                                                        "bounds": {
+                                                                                                            "left": 937,
+                                                                                                            "top": 151,
+                                                                                                            "right": 1040,
+                                                                                                            "bottom": 246
+                                                                                                        },
+                                                                                                        "children": [
+                                                                                                            {
+                                                                                                                "class": "android.view.View",
+                                                                                                                "isEnabled": true,
+                                                                                                                "bounds": {
+                                                                                                                    "left": 937,
+                                                                                                                    "top": 151,
+                                                                                                                    "right": 1040,
+                                                                                                                    "bottom": 246
+                                                                                                                }
+                                                                                                            }
+                                                                                                        ]
+                                                                                                    }
+                                                                                                ]
+                                                                                            },
+                                                                                            {
+                                                                                                "class": "android.view.View",
+                                                                                                "isClickable": true,
+                                                                                                "isEnabled": true,
+                                                                                                "clickAction": true,
+                                                                                                "focusable": true,
+                                                                                                "srFocusable": true,
+                                                                                                "bounds": {
+                                                                                                    "left": 936,
+                                                                                                    "top": 246,
+                                                                                                    "right": 1040,
+                                                                                                    "bottom": 350
+                                                                                                },
+                                                                                                "children": [
+                                                                                                    {
+                                                                                                        "class": "android.view.View",
+                                                                                                        "isEnabled": true,
+                                                                                                        "bounds": {
+                                                                                                            "left": 898,
+                                                                                                            "top": 207,
+                                                                                                            "right": 1000,
+                                                                                                            "bottom": 310
+                                                                                                        }
+                                                                                                    },
+                                                                                                    {
+                                                                                                        "class": "android.view.View",
+                                                                                                        "isClickable": true,
+                                                                                                        "isEnabled": true,
+                                                                                                        "clickAction": true,
+                                                                                                        "focusable": true,
+                                                                                                        "srFocusable": true,
+                                                                                                        "bounds": {
+                                                                                                            "left": 936,
+                                                                                                            "top": 246,
+                                                                                                            "right": 1040,
+                                                                                                            "bottom": 350
+                                                                                                        },
+                                                                                                        "children": [
+                                                                                                            {
+                                                                                                                "desc": "Stores more likely to have a batch soon",
+                                                                                                                "class": "android.view.View",
+                                                                                                                "isEnabled": true,
+                                                                                                                "bounds": {
+                                                                                                                    "left": 965,
+                                                                                                                    "top": 274,
+                                                                                                                    "right": 1012,
+                                                                                                                    "bottom": 322
+                                                                                                                }
+                                                                                                            },
+                                                                                                            {
+                                                                                                                "class": "android.widget.Button",
+                                                                                                                "isEnabled": true,
+                                                                                                                "bounds": {
+                                                                                                                    "left": 949,
+                                                                                                                    "top": 259,
+                                                                                                                    "right": 1027,
+                                                                                                                    "bottom": 337
+                                                                                                                }
+                                                                                                            }
+                                                                                                        ]
+                                                                                                    },
+                                                                                                    {
+                                                                                                        "class": "android.widget.Button",
+                                                                                                        "isEnabled": true,
+                                                                                                        "bounds": {
+                                                                                                            "left": 949,
+                                                                                                            "top": 259,
+                                                                                                            "right": 1027,
+                                                                                                            "bottom": 337
+                                                                                                        }
+                                                                                                    }
+                                                                                                ]
+                                                                                            }
+                                                                                        ]
+                                                                                    }
+                                                                                ]
+                                                                            }
+                                                                        ]
+                                                                    },
+                                                                    {
+                                                                        "id": "com.instacart.shopper:id/selfie_check_view",
+                                                                        "class": "android.widget.FrameLayout",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                            "left": 18,
+                                                                            "top": 2179,
+                                                                            "right": 1062,
+                                                                            "bottom": 2181
+                                                                        },
+                                                                        "children": [
+                                                                            {
+                                                                                "class": "android.widget.FrameLayout",
+                                                                                "isEnabled": true,
+                                                                                "visible": false,
+                                                                                "bounds": {
+                                                                                    "left": 18,
+                                                                                    "top": 2179,
+                                                                                    "right": 1062,
+                                                                                    "bottom": 2179
+                                                                                }
+                                                                            }
+                                                                        ]
+                                                                    }
+                                                                ]
+                                                            }
+                                                        ]
+                                                    },
+                                                    {
+                                                        "id": "com.instacart.shopper:id/toast_container",
+                                                        "class": "android.widget.FrameLayout",
+                                                        "isEnabled": true,
+                                                        "visible": false,
+                                                        "bounds": {
+                                                            "left": 18,
+                                                            "top": 2181,
+                                                            "right": 1062,
+                                                            "bottom": 2181
+                                                        }
+                                                    },
+                                                    {
+                                                        "id": "com.instacart.shopper:id/bottom_navigation_compose",
+                                                        "class": "androidx.compose.ui.platform.ComposeView",
+                                                        "isEnabled": true,
+                                                        "bounds": {
+                                                            "left": 18,
+                                                            "top": 2181,
+                                                            "right": 1062,
+                                                            "bottom": 2353
+                                                        },
+                                                        "children": [
+                                                            {
+                                                                "class": "android.view.View",
+                                                                "isEnabled": true,
+                                                                "bounds": {
+                                                                    "left": 18,
+                                                                    "top": 2181,
+                                                                    "right": 1062,
+                                                                    "bottom": 2353
+                                                                },
+                                                                "children": [
+                                                                    {
+                                                                        "class": "android.view.View",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                            "left": 18,
+                                                                            "top": 2181,
+                                                                            "right": 1062,
+                                                                            "bottom": 2353
+                                                                        },
+                                                                        "children": [
+                                                                            {
+                                                                                "class": "android.view.View",
+                                                                                "isEnabled": true,
+                                                                                "collRows": 1,
+                                                                                "collCols": 5,
+                                                                                "bounds": {
+                                                                                    "left": 53,
+                                                                                    "top": 2181,
+                                                                                    "right": 1027,
+                                                                                    "bottom": 2302
+                                                                                },
+                                                                                "children": [
+                                                                                    {
+                                                                                        "class": "android.view.View",
+                                                                                        "isEnabled": true,
+                                                                                        "focusable": true,
+                                                                                        "srFocusable": true,
+                                                                                        "selected": true,
+                                                                                        "itemRow": 0,
+                                                                                        "itemCol": 0,
+                                                                                        "bounds": {
+                                                                                            "left": 53,
+                                                                                            "top": 2181,
+                                                                                            "right": 241,
+                                                                                            "bottom": 2302
+                                                                                        },
+                                                                                        "children": [
+                                                                                            {
+                                                                                                "desc": "Shop",
+                                                                                                "class": "android.view.View",
+                                                                                                "isEnabled": true,
+                                                                                                "bounds": {
+                                                                                                    "left": 53,
+                                                                                                    "top": 2181,
+                                                                                                    "right": 241,
+                                                                                                    "bottom": 2302
+                                                                                                }
+                                                                                            },
+                                                                                            {
+                                                                                                "class": "android.view.View",
+                                                                                                "isEnabled": true,
+                                                                                                "bounds": {
+                                                                                                    "left": 95,
+                                                                                                    "top": 2190,
+                                                                                                    "right": 199,
+                                                                                                    "bottom": 2293
+                                                                                                }
+                                                                                            },
+                                                                                            {
+                                                                                                "class": "android.view.View",
+                                                                                                "isEnabled": true,
+                                                                                                "bounds": {
+                                                                                                    "left": 53,
+                                                                                                    "top": 2181,
+                                                                                                    "right": 241,
+                                                                                                    "bottom": 2302
+                                                                                                }
+                                                                                            }
+                                                                                        ]
+                                                                                    },
+                                                                                    {
+                                                                                        "class": "android.view.View",
+                                                                                        "isClickable": true,
+                                                                                        "isEnabled": true,
+                                                                                        "clickAction": true,
+                                                                                        "focusable": true,
+                                                                                        "srFocusable": true,
+                                                                                        "itemRow": 0,
+                                                                                        "itemCol": 1,
+                                                                                        "bounds": {
+                                                                                            "left": 250,
+                                                                                            "top": 2181,
+                                                                                            "right": 438,
+                                                                                            "bottom": 2302
+                                                                                        },
+                                                                                        "children": [
+                                                                                            {
+                                                                                                "desc": "Earnings",
+                                                                                                "class": "android.view.View",
+                                                                                                "isEnabled": true,
+                                                                                                "bounds": {
+                                                                                                    "left": 250,
+                                                                                                    "top": 2181,
+                                                                                                    "right": 438,
+                                                                                                    "bottom": 2302
+                                                                                                }
+                                                                                            },
+                                                                                            {
+                                                                                                "class": "android.view.View",
+                                                                                                "isEnabled": true,
+                                                                                                "bounds": {
+                                                                                                    "left": 292,
+                                                                                                    "top": 2190,
+                                                                                                    "right": 396,
+                                                                                                    "bottom": 2293
+                                                                                                }
+                                                                                            },
+                                                                                            {
+                                                                                                "class": "android.view.View",
+                                                                                                "isEnabled": true,
+                                                                                                "bounds": {
+                                                                                                    "left": 250,
+                                                                                                    "top": 2181,
+                                                                                                    "right": 438,
+                                                                                                    "bottom": 2302
+                                                                                                }
+                                                                                            }
+                                                                                        ]
+                                                                                    },
+                                                                                    {
+                                                                                        "class": "android.view.View",
+                                                                                        "isClickable": true,
+                                                                                        "isEnabled": true,
+                                                                                        "clickAction": true,
+                                                                                        "nullKids": 1,
+                                                                                        "focusable": true,
+                                                                                        "srFocusable": true,
+                                                                                        "itemRow": 0,
+                                                                                        "itemCol": 2,
+                                                                                        "bounds": {
+                                                                                            "left": 447,
+                                                                                            "top": 2181,
+                                                                                            "right": 635,
+                                                                                            "bottom": 2302
+                                                                                        },
+                                                                                        "children": [
+                                                                                            {
+                                                                                                "desc": "Ratings",
+                                                                                                "class": "android.view.View",
+                                                                                                "isEnabled": true,
+                                                                                                "bounds": {
+                                                                                                    "left": 447,
+                                                                                                    "top": 2181,
+                                                                                                    "right": 635,
+                                                                                                    "bottom": 2302
+                                                                                                }
+                                                                                            },
+                                                                                            {
+                                                                                                "class": "android.view.View",
+                                                                                                "isEnabled": true,
+                                                                                                "bounds": {
+                                                                                                    "left": 490,
+                                                                                                    "top": 2190,
+                                                                                                    "right": 593,
+                                                                                                    "bottom": 2293
+                                                                                                }
+                                                                                            }
+                                                                                        ]
+                                                                                    },
+                                                                                    {
+                                                                                        "class": "android.view.View",
+                                                                                        "isClickable": true,
+                                                                                        "isEnabled": true,
+                                                                                        "clickAction": true,
+                                                                                        "nullKids": 3,
+                                                                                        "focusable": true,
+                                                                                        "srFocusable": true,
+                                                                                        "itemRow": 0,
+                                                                                        "itemCol": 3,
+                                                                                        "bounds": {
+                                                                                            "left": 643,
+                                                                                            "top": 2181,
+                                                                                            "right": 831,
+                                                                                            "bottom": 2302
+                                                                                        }
+                                                                                    },
+                                                                                    {
+                                                                                        "class": "android.view.View",
+                                                                                        "isClickable": true,
+                                                                                        "isEnabled": true,
+                                                                                        "clickAction": true,
+                                                                                        "nullKids": 3,
+                                                                                        "focusable": true,
+                                                                                        "srFocusable": true,
+                                                                                        "itemRow": 0,
+                                                                                        "itemCol": 4,
+                                                                                        "bounds": {
+                                                                                            "left": 840,
+                                                                                            "top": 2181,
+                                                                                            "right": 1027,
+                                                                                            "bottom": 2302
+                                                                                        }
+                                                                                    }
+                                                                                ]
+                                                                            }
+                                                                        ]
+                                                                    }
+                                                                ]
+                                                            }
+                                                        ]
+                                                    }
+                                                ]
+                                            }
+                                        ]
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            }
+        ]
+    },
+    "windowContext": {
+        "windowId": 29854,
+        "windowType": 1,
+        "windowLayer": 1,
+        "isActive": false,
+        "isFocused": false,
+        "totalWindowCount": 5
+    }
+}

@@ -155,6 +155,33 @@ class DefaultRulesIntegrationTest {
     }
 
     @Test
+    fun `the unbound Instacart ruleset loads whole through the production loader (#1712)`() {
+        // The real JsonRuleInterpreter over the full test corpus: a whole-file reject, an isolated rule or the
+        // load-time "screen rules need a sensitive rule" check (#432) would drop these ids.
+        val generation = TestRulesetFactory.generation
+        for (id in listOf(
+            "instacart.screen.sensitive.known",
+            "instacart.screen.sensitive.catchall",
+            "instacart.screen.online",
+            "instacart.screen.offline",
+        )) {
+            assertNotNull("$id did not load", generation.screens.ruleById(id))
+        }
+        assertNotNull("instacart.click.go_online did not load", generation.clicks.ruleById("instacart.click.go_online"))
+        val known = generation.screens.ruleById("instacart.screen.sensitive.known")!!
+        assertEquals("sensitive.known must sit in the guard partition", false, known.overrideable)
+        assertEquals(0, known.priority)
+        val instacartScreens = File(TestRulesetFactory.rulesDir, "instacart.json").readText()
+            .let { Json.parseToJsonElement(it).jsonObject["screens"]!!.jsonArray }
+            .let { RuleCompiler.compileRules<UiNode>(it, RuleContext.SCREEN) }
+        assertTrue("instacart ships screen rules", instacartScreens.isNotEmpty())
+        assertTrue(
+            "instacart screen rules without a sensitive rule: ${missingSensitivePlatforms(instacartScreens)}",
+            missingSensitivePlatforms(instacartScreens).isEmpty(),
+        )
+    }
+
+    @Test
     fun `uber wallet and cashout screens classify as sensitive`() {
         val wallet = UiNode(children = listOf(UiNode(text = "Available balance"), UiNode(text = "Set up Instant Pay")))
             .restoreParents()
