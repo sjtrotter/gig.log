@@ -510,6 +510,15 @@ class RuleDraftTest {
     }
 
     @Test
+    fun `offer draft without a platform time is accepted`() {
+        val result = ok(base.copy(screenClass = "offer:presented", shape = "offer", offerSurface = "card",
+            fields = listOf(FieldAssignment(root, "payAmount"), FieldAssignment(child, "distance"))),
+            node(text = "$8.30", children = listOf(node(id = "distance", text = "3.0 mi"))))
+        assertTrue("payAmount" in result.fields() && "distance" in result.fields())
+        assertFalse("timeToCompleteMinutes" in result.fields() || "deliveryTimeText" in result.fields())
+    }
+
+    @Test
     fun `resource boundaries and compiler suffix semantics define peers`() {
         val boundary = node(id = "container", children = listOf(node(id = "bottom_navigation_container")))
         // Round 3 refinement: :id/ makes this suffix collision impossible in the compiler too.
