@@ -20,6 +20,9 @@ object RuleEngineConstants {
      * compiler accepts. A rules manifest whose contract this app does not support is refused and
      * the last good rules stay. `RulesContractPinTest` (`:core:pipeline`) fails when the
      * vocabulary changes, so a change bumps this number or re-pins it on purpose.
+     *
+     * 2: an `offer` parse block no longer has to declare the platform's time (#1712). A rule that
+     * omits it loads here and fails on an app built for contract 1.
      */
-    const val RULES_CONTRACT = 1
+    const val RULES_CONTRACT = 2
 }

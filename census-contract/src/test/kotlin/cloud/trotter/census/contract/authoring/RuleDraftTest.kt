@@ -168,8 +168,8 @@ class RuleDraftTest {
     @Test
     fun `required fields cannot be supplied through dynamic constants`() {
         val offer = base.copy(screenClass = "offer:presented", shape = "offer", offerSurface = "card")
-        assertEquals(listOf("missing required field payAmount", "missing required field distance",
-            "missing one of: deliveryTimeText, timeToCompleteMinutes"), errors(offer))
+        // Rules contract 2 (#1712): the platform's time is optional; pay and distance stay required.
+        assertEquals(listOf("missing required field payAmount", "missing required field distance"), errors(offer))
         val complete = offer.copy(constants = listOf(
             Constant("payAmount", JsonPrimitive(8.5)), Constant("distance", JsonPrimitive(2.1)),
             Constant("timeToCompleteMinutes", JsonPrimitive(12)),
