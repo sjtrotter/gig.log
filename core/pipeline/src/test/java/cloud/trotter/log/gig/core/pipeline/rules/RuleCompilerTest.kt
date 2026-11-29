@@ -1115,11 +1115,29 @@ class RuleCompilerTest {
         )
     }
 
-    @Test(expected = RuleCompileException::class)
-    fun `offer without time field throws RuleCompileException`() {
+    // Rules contract 2 (#1712): the platform's time is optional. The evaluator estimates minutes
+    // from distance and handling, so a card that shows no time (Instacart's batch) is a whole offer.
+    @Test
+    fun `offer without a time field passes validation`() {
         ParsedFieldsFactory.validateShapeFields(
             "offer", setOf("payAmount", "distance"), "test.rule",
         )
+    }
+
+    @Test
+    fun `a timeless offer rule compiles and one missing pay or distance is rejected`() {
+        val pay = """"payAmount":{"literal":12.05}"""
+        val miles = """"distance":{"literal":3.4}"""
+        for ((fields, expected) in listOf("$pay,$miles" to 1, pay to 0, miles to 0)) {
+            val parse = """"parse":{"as":"offer","fields":{$fields}}"""
+            for (body in listOf("$parse,\"branches\":[{}]", "\"branches\":[{$parse}]")) {
+                val rules = RuleCompiler.compileRules<UiNode>(
+                    parseJson("""[{"id":"test.screen.offer","priority":10,$body}]""").jsonArray,
+                    RuleContext.SCREEN,
+                )
+                assertEquals(fields, expected, rules.size)
+            }
+        }
     }
 
     @Test

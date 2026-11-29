@@ -30,6 +30,8 @@ class RulesContractPinTest {
     private val pinned = mapOf(
         // #1601 re-pinned under 1: a rule declaring `receiptTotalScope` still loads on an older app (it ignores the field).
         1 to "12344cc146b43e0f44513f72ef3419317cd0b6f03c51dd0d86acdd340e1c40a7",
+        // #1712: an offer's platform time became optional; a timeless offer rule fails to load on a contract-1 app.
+        2 to "9d884facc3b3cc82a0f2bca1d23158f43e2077b52d5c6cc4d9ed58192f81428b",
     )
 
     @Test

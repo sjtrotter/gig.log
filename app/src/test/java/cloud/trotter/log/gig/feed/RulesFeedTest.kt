@@ -33,6 +33,7 @@ import cloud.trotter.log.gig.core.pipeline.rules.JsonRuleInterpreter
 import cloud.trotter.log.gig.core.pipeline.rules.TestRulesFeed
 import cloud.trotter.log.gig.domain.action.RuleAction
 import cloud.trotter.log.gig.domain.model.accessibility.UiNode
+import cloud.trotter.log.gig.domain.pipeline.RuleEngineConstants
 import cloud.trotter.log.gig.domain.state.Platform
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -210,6 +211,23 @@ class RulesFeedTest {
         assertEquals(RulesCheckOutcome.FAILED, phone.feed.checkNow())
         assertEquals(FeedError.Refused(FeedRefusal.WrongSource), phone.repository.state.value.lastError)
         assertNull(phone.recognizes("MarkerA"))
+    }
+
+    @Test fun `a generation at a contract this build does not support keeps the last good generation`() = runBlocking {
+        val phone = boot()
+        publish(TestRulesFeed.NOW, remote("MarkerA"))
+        assertEquals(RulesCheckOutcome.UPDATED, phone.feed.checkNow())
+        // Contract 1 is the vocabulary before an offer's platform time became optional (#1712); this build reads 2.
+        for (contract in listOf(RuleEngineConstants.RULES_CONTRACT - 1L, RuleEngineConstants.RULES_CONTRACT + 1L)) {
+            val file = TestRulesFeed.File("doordash", remote("MarkerB$contract"))
+            val manifest = TestRulesFeed.manifest(listOf(file), TestRulesFeed.NOW + contract, contract = contract)
+            site.publish(TestRulesFeed.envelope(manifest), file)
+            assertEquals(RulesCheckOutcome.FAILED, phone.feed.checkNow())
+            assertEquals(FeedError.Refused(FeedRefusal.UnsupportedContract), phone.repository.state.value.lastError)
+            assertNull(phone.recognizes("MarkerB$contract"))
+        }
+        assertEquals("doordash.screen.marker_MarkerA", phone.recognizes("MarkerA"))
+        assertEquals(TestRulesFeed.NOW, phone.feed.status.value.liveIssuedAt)
     }
 
     @Test fun `a generation the batch loader rejects keeps the rules in use`() = runBlocking {

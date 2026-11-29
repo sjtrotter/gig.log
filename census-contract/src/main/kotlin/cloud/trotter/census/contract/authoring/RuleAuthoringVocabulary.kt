@@ -157,9 +157,8 @@ object RuleAuthoringVocabulary {
         "post_task" to listOf("totalPay"),
         "session_ended" to listOf("totalEarnings"),
     )
-    val REQUIRED_ONE_OF_BY_SHAPE: Map<String, List<List<String>>> = mapOf(
-        "offer" to listOf(listOf("deliveryTimeText", "timeToCompleteMinutes")),
-    )
+    // Empty since rules contract 2: an offer's platform time is optional (the factory's table, ParsedFieldsFactory).
+    val REQUIRED_ONE_OF_BY_SHAPE: Map<String, List<List<String>>> = emptyMap()
     val BIND_TARGETS: Map<String, String> = mapOf(
         "acceptButton" to "accept_offer", "declineButton" to "decline_offer",
         "confirmDeclineButton" to "confirm_decline", "expandButton" to "expand_earnings",

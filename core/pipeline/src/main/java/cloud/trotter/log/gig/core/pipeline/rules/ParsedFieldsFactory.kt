@@ -64,11 +64,15 @@ object ParsedFieldsFactory {
     /**
      * "At least one of" constraints per shape. Each entry is a set of field names
      * where at least one must be present. Platforms may use different field names
-     * for the same concept (e.g. DoorDash: deliveryTimeText, Uber: timeToCompleteMinutes).
+     * for the same concept.
+     *
+     * Empty since rules contract 2 (#1712): an `offer` no longer has to declare the platform's time
+     * (`deliveryTimeText` / `timeToCompleteMinutes`). The evaluator estimates minutes itself from
+     * distance and handling and never reads the platform's figure, so an offer card that shows no
+     * time is still a whole offer. The bundled rules that show one keep declaring it
+     * (`OfferTimeDeclarationGuardTest`, `:app`).
      */
-    val REQUIRED_ONE_OF_BY_SHAPE: Map<String, List<Set<String>>> = mapOf(
-        "offer" to listOf(setOf("deliveryTimeText", "timeToCompleteMinutes")),
-    )
+    val REQUIRED_ONE_OF_BY_SHAPE: Map<String, List<Set<String>>> = emptyMap()
 
     /**
      * Validate that a parse block declares all required fields for its shape.

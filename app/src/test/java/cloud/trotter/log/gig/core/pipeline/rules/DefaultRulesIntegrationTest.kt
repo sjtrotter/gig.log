@@ -164,6 +164,7 @@ class DefaultRulesIntegrationTest {
             "instacart.screen.sensitive.catchall",
             "instacart.screen.online",
             "instacart.screen.offline",
+            "instacart.screen.batch_offer",
         )) {
             assertNotNull("$id did not load", generation.screens.ruleById(id))
         }

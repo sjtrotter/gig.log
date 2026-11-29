@@ -460,11 +460,7 @@
             "required": ["fields"],
             "properties": {
               "fields": {
-                "required": ["payAmount", "distance"],
-                "anyOf": [
-                  { "required": ["deliveryTimeText"] },
-                  { "required": ["timeToCompleteMinutes"] }
-                ]
+                "required": ["payAmount", "distance"]
               }
             }
           }
@@ -520,11 +516,7 @@
             "required": ["fields"],
             "properties": {
               "fields": {
-                "required": ["payAmount", "distance"],
-                "anyOf": [
-                  { "required": ["deliveryTimeText"] },
-                  { "required": ["timeToCompleteMinutes"] }
-                ]
+                "required": ["payAmount", "distance"]
               }
             }
           }

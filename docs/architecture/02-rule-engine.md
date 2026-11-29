@@ -449,8 +449,34 @@ control is a slider that emits no click, so the offline screen ends the shift th
 edge (no `GraceConfig` entry; `InstacartShiftEdgeReplayTest` covers the go-online race and a stray online frame
 inside the go-offline sequence). The sensitive rules are conservative text anchors that are all
 `SensitiveTextMarkers` keywords, since no Instacart payout or banking frame has been captured; `selfie_check_view`
-(on every Shop frame, holding one invisible child) and the physical-card promo are not anchors. No batch offer,
-store or customer field is parsed yet.
+(on every Shop frame, holding one invisible child) and the physical-card promo are not anchors.
+
+**The Instacart batch offer (#1712).** `instacart.screen.batch_offer` (`offer:presented`, `modeHint: online`,
+`offerSurface: card`) is a batch's detail sheet: `batch_acceptance_sheet` with "Accept" inside it, because the empty
+sheet container outlives the visit on later list and offline frames. Every parse field reads from the bound sheet:
+pay is the first id-less TextView in `CurrencyShape.RULE_PATTERN` (the total; the "Extra Earnings: +$N" badge is
+inside it and is never parsed), distance is `N mi`, and each type row is one order (`Shop & deliver` →
+`SHOP_FOR_ITEMS` with the leading items number of `7 items (13 units)`, `Deliver only` → `PICKUP` with no count).
+It parses no time, no store and no customer field, binds no target and enables nothing (Accept emits no click), so
+an accepted batch still ends the shift `OFFER_NOT_TAKEN` until a work-edge rule exists. Identity is the economics
+default (null `presentationKey`), with a rule-declared `offerHash` (`join` + `sha256`) of total, miles, type text and
+size text, so a visit's first and settled frames are one offer and a pay rise replaces and re-evaluates.
+`redact: [{find: {hasDescContaining: ""}}]` masks every description, the map marker's store street included. Two
+id-only `sensitive.known` branches block the payment card page (`payment_cards_page_topBar`) and the Transaction
+History payout ledger (`transaction_history_nav` / `transaction_history_recyclerView`); id-only branches are exempt
+from the marker-keyword rule. `InstacartBatchOfferRecognitionTest`, `InstacartBatchOfferReplayTest`.
+
+**An offer's platform time is optional (rules contract 2, #1712).** The `offer` shape required one of
+`deliveryTimeText` / `timeToCompleteMinutes` (`ParsedFieldsFactory.REQUIRED_ONE_OF_BY_SHAPE`, the authoring
+vocabulary and both schema `offer` blocks). The evaluator never read it (it estimates minutes from distance and
+handling, `04-side-effect-engine.md`), and Instacart's batch shows none, so the requirement only blocked a whole
+offer. It is gone; `payAmount` and `distance` stay required. A timeless rule now loads where a contract-1 compiler
+rejects it, so `RuleEngineConstants.RULES_CONTRACT` is 2 and the rules feed's stager accepts contract 2 only (a
+contract-1 or contract-3 generation keeps the last good one, `RulesFeedTest`). A feed rule may now omit both time
+fields, which can drop a deadline and the time input of the default offer hash; it could already declare a time
+selector that never resolves (the compiler checks names, not extraction), and the sensitive, customer-hash and
+action gates are unchanged. `OfferTimeDeclarationGuardTest` keeps the bundled baseline rules declaring a time on every
+effective offer parse and extracting it on every corpus offer frame.
 
 ## Drafting from the census (#1188)
 

@@ -125,6 +125,14 @@ dragged toward a fabricated 0). The #659 fuel/non-fuel split was already guarded
 (`distanceMiles > 0.0` → null split → 3-step waterfall), so no NaN can reach a frozen economics
 column and no `PROJECTOR_VERSION` bump was needed (historical evaluations froze the fabricated 1.0
 mile, so a refold reproduces them byte-identically).
+**The evaluator's minutes are its own (#1712).** `OfferEvaluator` times an offer as drive (miles ×
+`effectiveAvgMinutesPerMile`) plus handling (shop items at the learned pace, else the base pickup allowance per
+order) and never reads the platform's `timeToCompleteMinutes` or deadline; for a TOTAL-basis offer `OfferStories`
+shows `evaluation.estimatedTimeMinutes`, and the voice and the bubble card render that story. So a card that shows
+no time is still fully evaluated: an Instacart batch (`instacart.screen.batch_offer`, debug build) carries no time
+at all, the evaluator's estimate is the only time it has, and its `dueBy` stays null. `Missing.ESTIMATE` means the
+evaluation has not landed, never that the platform showed no time. Rules contract 2 made the platform's time an
+optional offer field (`02-rule-engine.md` § Rule source scopes).
 **Dedupe granularity is the rule's to declare (#859).** The durable `effects_fired` row is "at most
 once per 48h"; a rule effect that declares its own `throttleMs` opts OUT of it and into that
 declared window (the engine's wall-clock throttle, keyed by the same `effectKey`) — one declared

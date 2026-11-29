@@ -131,6 +131,70 @@
         "shape": null,
         "fields": {}
     },
+    "batch_offer/2026-11-24_18-02-04-950__instacart__accessibility.window__UNKNOWN__108b17.json": {
+        "ruleId": "instacart.screen.batch_offer",
+        "intent": "batch_offer",
+        "shape": "offer",
+        "fields": {
+            "parsedOffer": "ParsedOffer(offerHash=f7039f5222fdd823b5ab297896c406f69eceb6267adf0ff7a67bf7856f54a99c, presentationKey=null, assignmentIdHash=null, itemCount=2, itemCountIsUnits=false, payAmount=12.05, payTextRaw=null, distanceMiles=3.4, distanceTextRaw=null, dueByTimeText=null, dueByTimeMillis=null, timeToCompleteMinutes=null, stopCount=null, dropoffCount=null, badges=[], initialCountdownSeconds=null, orders=[ParsedOrder(orderIndex=0, orderType=SHOP_FOR_ITEMS, storeName=, itemCount=2, isItemCountEstimated=false, badges=[], countUnit=ITEMS)], offerKind=null, displayStoreName=null, rawExtractedTexts=null, quoteBasis=TOTAL, offerScope=STANDALONE)"
+        }
+    },
+    "batch_offer/2026-11-24_18-02-05-196__instacart__accessibility.window__UNKNOWN__e9fe03.json": {
+        "ruleId": "instacart.screen.batch_offer",
+        "intent": "batch_offer",
+        "shape": "offer",
+        "fields": {
+            "parsedOffer": "ParsedOffer(offerHash=f7039f5222fdd823b5ab297896c406f69eceb6267adf0ff7a67bf7856f54a99c, presentationKey=null, assignmentIdHash=null, itemCount=2, itemCountIsUnits=false, payAmount=12.05, payTextRaw=null, distanceMiles=3.4, distanceTextRaw=null, dueByTimeText=null, dueByTimeMillis=null, timeToCompleteMinutes=null, stopCount=null, dropoffCount=null, badges=[], initialCountdownSeconds=null, orders=[ParsedOrder(orderIndex=0, orderType=SHOP_FOR_ITEMS, storeName=, itemCount=2, isItemCountEstimated=false, badges=[], countUnit=ITEMS)], offerKind=null, displayStoreName=null, rawExtractedTexts=null, quoteBasis=TOTAL, offerScope=STANDALONE)"
+        }
+    },
+    "batch_offer/2026-11-25_10-49-11-731__instacart__accessibility.window__UNKNOWN__1a0b83.json": {
+        "ruleId": "instacart.screen.batch_offer",
+        "intent": "batch_offer",
+        "shape": "offer",
+        "fields": {
+            "parsedOffer": "ParsedOffer(offerHash=d7430d1042b6726ba5560b81dc5a540a894aa95cf8dbb2a43648d08e0088945e, presentationKey=null, assignmentIdHash=null, itemCount=7, itemCountIsUnits=false, payAmount=22.37, payTextRaw=null, distanceMiles=13.7, distanceTextRaw=null, dueByTimeText=null, dueByTimeMillis=null, timeToCompleteMinutes=null, stopCount=null, dropoffCount=null, badges=[], initialCountdownSeconds=null, orders=[ParsedOrder(orderIndex=0, orderType=SHOP_FOR_ITEMS, storeName=, itemCount=7, isItemCountEstimated=false, badges=[], countUnit=ITEMS)], offerKind=null, displayStoreName=null, rawExtractedTexts=null, quoteBasis=TOTAL, offerScope=STANDALONE)"
+        }
+    },
+    "batch_offer/2026-11-25_10-49-12-135__instacart__accessibility.window__UNKNOWN__f49cfd.json": {
+        "ruleId": "instacart.screen.batch_offer",
+        "intent": "batch_offer",
+        "shape": "offer",
+        "fields": {
+            "parsedOffer": "ParsedOffer(offerHash=d7430d1042b6726ba5560b81dc5a540a894aa95cf8dbb2a43648d08e0088945e, presentationKey=null, assignmentIdHash=null, itemCount=7, itemCountIsUnits=false, payAmount=22.37, payTextRaw=null, distanceMiles=13.7, distanceTextRaw=null, dueByTimeText=null, dueByTimeMillis=null, timeToCompleteMinutes=null, stopCount=null, dropoffCount=null, badges=[], initialCountdownSeconds=null, orders=[ParsedOrder(orderIndex=0, orderType=SHOP_FOR_ITEMS, storeName=, itemCount=7, isItemCountEstimated=false, badges=[], countUnit=ITEMS)], offerKind=null, displayStoreName=null, rawExtractedTexts=null, quoteBasis=TOTAL, offerScope=STANDALONE)"
+        }
+    },
+    "batch_offer/2026-11-25_10-57-21-585__instacart__accessibility.window__UNKNOWN__53df40.json": {
+        "ruleId": "instacart.screen.batch_offer",
+        "intent": "batch_offer",
+        "shape": "offer",
+        "fields": {
+            "parsedOffer": "ParsedOffer(offerHash=5fa5f7324b00d421b535ffbb00b6c712b677c71513e77c83dd1184fba9f9baa2, presentationKey=null, assignmentIdHash=null, itemCount=1, itemCountIsUnits=false, payAmount=12.05, payTextRaw=null, distanceMiles=2.6, distanceTextRaw=null, dueByTimeText=null, dueByTimeMillis=null, timeToCompleteMinutes=null, stopCount=null, dropoffCount=null, badges=[], initialCountdownSeconds=null, orders=[ParsedOrder(orderIndex=0, orderType=SHOP_FOR_ITEMS, storeName=, itemCount=1, isItemCountEstimated=false, badges=[], countUnit=ITEMS)], offerKind=null, displayStoreName=null, rawExtractedTexts=null, quoteBasis=TOTAL, offerScope=STANDALONE)"
+        }
+    },
+    "batch_offer/2026-11-25_11-10-37-776__instacart__accessibility.window__UNKNOWN__ae6580.json": {
+        "ruleId": "instacart.screen.batch_offer",
+        "intent": "batch_offer",
+        "shape": "offer",
+        "fields": {
+            "parsedOffer": "ParsedOffer(offerHash=7cdecff56b1cd606885e26e8f580ddd8e3b353fd34c1657e2f81f3a93a7cb27b, presentationKey=null, assignmentIdHash=null, itemCount=3, itemCountIsUnits=false, payAmount=14.1, payTextRaw=null, distanceMiles=1.9, distanceTextRaw=null, dueByTimeText=null, dueByTimeMillis=null, timeToCompleteMinutes=null, stopCount=null, dropoffCount=null, badges=[], initialCountdownSeconds=null, orders=[ParsedOrder(orderIndex=0, orderType=SHOP_FOR_ITEMS, storeName=, itemCount=3, isItemCountEstimated=false, badges=[], countUnit=ITEMS)], offerKind=null, displayStoreName=null, rawExtractedTexts=null, quoteBasis=TOTAL, offerScope=STANDALONE)"
+        }
+    },
+    "batch_offer/2026-11-25_11-10-47-416__instacart__accessibility.window__UNKNOWN__ecf93d.json": {
+        "ruleId": "instacart.screen.batch_offer",
+        "intent": "batch_offer",
+        "shape": "offer",
+        "fields": {
+            "parsedOffer": "ParsedOffer(offerHash=4022551a8b9d206d05501153aa23890979bc3e57cd1e01913ca2f77e5e3a90eb, presentationKey=null, assignmentIdHash=null, itemCount=0, itemCountIsUnits=false, payAmount=18.73, payTextRaw=null, distanceMiles=13.9, distanceTextRaw=null, dueByTimeText=null, dueByTimeMillis=null, timeToCompleteMinutes=null, stopCount=null, dropoffCount=null, badges=[], initialCountdownSeconds=null, orders=[ParsedOrder(orderIndex=0, orderType=PICKUP, storeName=, itemCount=1, isItemCountEstimated=true, badges=[], countUnit=ITEMS)], offerKind=null, displayStoreName=null, rawExtractedTexts=null, quoteBasis=TOTAL, offerScope=STANDALONE)"
+        }
+    },
+    "batch_offer/2026-11-25_11-10-47-661__instacart__accessibility.window__UNKNOWN__1d06bd.json": {
+        "ruleId": "instacart.screen.batch_offer",
+        "intent": "batch_offer",
+        "shape": "offer",
+        "fields": {
+            "parsedOffer": "ParsedOffer(offerHash=4022551a8b9d206d05501153aa23890979bc3e57cd1e01913ca2f77e5e3a90eb, presentationKey=null, assignmentIdHash=null, itemCount=0, itemCountIsUnits=false, payAmount=18.73, payTextRaw=null, distanceMiles=13.9, distanceTextRaw=null, dueByTimeText=null, dueByTimeMillis=null, timeToCompleteMinutes=null, stopCount=null, dropoffCount=null, badges=[], initialCountdownSeconds=null, orders=[ParsedOrder(orderIndex=0, orderType=PICKUP, storeName=, itemCount=1, isItemCountEstimated=true, badges=[], countUnit=ITEMS)], offerKind=null, displayStoreName=null, rawExtractedTexts=null, quoteBasis=TOTAL, offerScope=STANDALONE)"
+        }
+    },
     "camera_capture/2026-04-03_20-19-00__UNKNOWN__6348cf8.json": {
         "ruleId": "doordash.screen.camera_capture",
         "intent": "camera_capture",
