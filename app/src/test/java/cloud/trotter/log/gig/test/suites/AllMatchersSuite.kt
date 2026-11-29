@@ -12,7 +12,9 @@ import cloud.trotter.log.gig.core.pipeline.recognition.matchers.PickupNoCustomer
 import cloud.trotter.log.gig.core.pipeline.recognition.matchers.PickupPreArrivalStoreNameTest
 import cloud.trotter.log.gig.core.pipeline.recognition.matchers.SensitiveSurfaceBlockTest
 import cloud.trotter.log.gig.core.pipeline.rules.CaptureRedactionCorpusTest
+import cloud.trotter.log.gig.core.pipeline.rules.InstacartBatchOfferRecognitionTest
 import cloud.trotter.log.gig.core.pipeline.rules.InstacartOnlineOfflineRecognitionTest
+import cloud.trotter.log.gig.core.pipeline.rules.OfferTimeDeclarationGuardTest
 import cloud.trotter.log.gig.core.pipeline.rules.UberTripRadarBoardRedactTest
 import cloud.trotter.log.gig.core.pipeline.rules.CurrencyShapePinTest
 import cloud.trotter.log.gig.core.pipeline.rules.DashSummaryReanchorTest
@@ -122,6 +124,11 @@ import org.junit.runners.Suite
  * - [InstacartOnlineOfflineRecognitionTest] — #1712: Instacart's first ruleset (debug build only): the
  *   online and offline Shop screens with their mode, the Go online tap, the no-mode negatives, and the
  *   Shop-frame sensitive traps (selfie-check container, physical-card promo) left unblocked.
+ * - [InstacartBatchOfferRecognitionTest] — #1712: the Instacart batch detail sheet as an offer (total,
+ *   miles, type, items; no platform time), its own offer hash, the description redact, and the payment
+ *   card and payout ledger pages blocked by view id.
+ * - [OfferTimeDeclarationGuardTest] — #1712: rules contract 2 made an offer's time optional, so every
+ *   baseline offer parse still declares one and every baseline offer frame still yields one.
  * - [UberOfferExpiryOverlayTest] — #858: real captures of Uber's expiry overlay
  *   ("This request is no longer available", rendered OVER the dimmed card inside
  *   `primary_touch_area`) must classify UNKNOWN, so a dead request can never mint an
@@ -209,6 +216,8 @@ import org.junit.runners.Suite
     UberHomeDashboardOfflineEvidenceTest::class,
     UberOfflineSheetAndSessionSummaryTest::class,
     InstacartOnlineOfflineRecognitionTest::class,
+    InstacartBatchOfferRecognitionTest::class,
+    OfferTimeDeclarationGuardTest::class,
     UberOfferExpiryOverlayTest::class,
     DefaultRulesIntegrationTest::class,
     NotificationClassifierTest::class,

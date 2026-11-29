@@ -55,11 +55,18 @@ enrols the install there at the next daily run. Nothing reaches a server before 
   (`com.walmart.spark`)** when the tester turns them on in Settings, so a tester who drives them feeds their screens
   to the census once its server accepts those apps (§6; build table `readsUnboundPlatforms`, its own `src/debug`
   service config and `<queries>`). **Only the debug build carries a first set of Instacart rules**
-  (`matchers/rules-unbound/instacart.json5`, #1712). They recognize three things: the Shop screen while the shopper is
-  online, the Shop screen while offline, and the shopper's own Go online tap. From these gig.log records when the
-  shopper is available: the start and end of a shift. It never taps Go online. It reads no batch, store, pay or
-  customer field from these screens. Like every platform's rules, they block the shopper's payout, card and banking
-  screens without saving them. Walmart Spark still has no rules. Every Instacart screen these rules do not recognize
+  (`matchers/rules-unbound/instacart.json5`, #1712). They recognize four things: the Shop screen while the shopper is
+  online, the Shop screen while offline, the shopper's own Go online tap, and a batch's detail screen. From the first
+  three gig.log records when the shopper is available: the start and end of a shift. It never taps Go online. From a
+  batch's detail screen it reads the batch total, the miles, the batch type (shop and deliver, or deliver only) and
+  its size (the items count), and evaluates the batch as an offer: the offer card and the spoken read, with gig.log's
+  own time estimate, because the screen shows none. It does not read the store, the tip split or the "Extra Earnings"
+  badge (that amount is already in the total), and it never taps Accept. The screen shows no customer. The map pin's
+  description names the store's street address; on a recognized batch screen every description is masked before a
+  capture keeps the screen. gig.log does not see Accept, so an accepted batch is still recorded as not taken when the
+  shift ends. Like every platform's rules, they block the shopper's payout, card and banking screens without saving
+  them; for Instacart these include the payment card page (the card's last four digits) and the Transaction History
+  payout list, which gig.log blocks and never reads earnings from. Walmart Spark still has no rules. Every Instacart screen these rules do not recognize
   is UNKNOWN, and so is every Walmart Spark screen. In that build such a screen is handled like any UNKNOWN screen:
   the sensitive-marker backstop first, then a capture envelope kept on the device (§3, §7) and, only with the census
   switches on, the census outline or capture text (§6). An unrecognized Instacart screen can show a batch's
@@ -709,6 +716,12 @@ under `core/pipeline/`, the consent model under `docs/design/rule-capability-con
 
 ## Revision history
 
+- **r35 (2026-11-29)** — §2.1: the debug build's Instacart Shopper rules also recognize a batch's detail screen
+  (#1712). From it gig.log reads the batch total, miles, type and items count and evaluates the batch as an offer,
+  with its own time estimate. It does not read the store, the tip split or the "Extra Earnings" badge, never taps
+  Accept, and masks every description on the screen (the map pin names the store's street) before a capture keeps
+  it. The rules also block the Instacart payment card page and the Transaction History payout list. The Privacy
+  page's test-build section (`privacy_test_builds_body`) says so. Receipts created under r34 retain that revision.
 - **r34 (2026-11-27)** — §2.1: the debug (tester) build carries a first set of Instacart Shopper rules (#1712). They
   recognize the online and offline Shop screens and the shopper's own Go online tap. gig.log records the shopper's
   availability (shift start and end) from them, never taps Go online, and reads no batch, store, pay or customer

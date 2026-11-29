@@ -6,26 +6,38 @@
   // platforms (the debug build) bundles this file; release and sideload neither bundle it nor read
   // the app. See matchers/README.md § Source scopes.
   //
-  // Scope of this first ruleset: the shopper's availability only. It recognizes the online
-  // ("Looking for batches") and offline (Go online button) Shop screens and the shopper's own
-  // Go online tap. It parses no batch, store or customer field, and it never actuates: the
-  // go_online click rule records a tap the shopper made. Batch offers are a later rule.
+  // Scope: the shopper's availability and the batch offer. It recognizes the online ("Looking for
+  // batches") and offline (Go online button) Shop screens, the shopper's own Go online tap, and a
+  // batch's detail sheet (the offer, evaluated from its total, miles, type and size). It parses no
+  // customer field, and it never actuates: the go_online click rule records a tap the shopper
+  // made, and the batch rule binds no Accept target. There is no accept or work-edge rule yet, so
+  // an accepted batch still ends the shift as not taken.
   //
   // Evidence: Instacart Shopper 4.506.5-p and 4.507.5-p, sanitized fixtures in the snapshot corpus
-  // (`snapshots/online/`, `snapshots/offline/`, `snapshots/UNKNOWN/negative/`, `clicks/instacart/`)
-  // and InstacartOnlineOfflineRecognitionTest.
+  // (`snapshots/online/`, `snapshots/offline/`, `snapshots/batch_offer/`, `snapshots/UNKNOWN/negative/`,
+  // `clicks/instacart/`), InstacartOnlineOfflineRecognitionTest and InstacartBatchOfferRecognitionTest.
   "$schema": "../../docs/rules.schema.json",
   "format_version": 2,
   "platform_id": "instacart.shopper",
   "screens": [
     {
       // The shopper's payout, card and banking surfaces, blocked at the matcher layer and never
-      // parsed or stored (the Pledge). NO such frame has been captured yet: a sweep of every text
-      // in the fielded Instacart captures found only the Account menu's labels ("Payout options",
-      // "Instacart payment card"), which are a menu, not a payout screen, and must not be blocked.
-      // So these branches are conservative text anchors mirroring `uber.screen.sensitive.known`,
-      // each one a `SensitiveTextMarkers` keyword (SensitiveMarkerAssetCoverageTest), and none of
-      // them appears on any online, offline or Account frame in the corpus.
+      // parsed or stored (the Pledge). The Account menu's labels ("Payout options", "Instacart
+      // payment card") are a menu, not a payout screen, and must not be blocked.
+      //
+      // Two pages behind that menu have been seen in the field and are blocked by view id alone
+      // (id-only branches carry no text keyword, so SensitiveMarkerAssetCoverageTest exempts
+      // them): the payment card page (`payment_cards_page_topBar`: the card's last four digits,
+      // its Google Pay state, report-lost and order-new actions) and the Transaction History
+      // payout ledger (`transaction_history_nav` / `transaction_history_recyclerView`: each payout
+      // with its date and amount). Over the fielded Instacart frames these ids sit on those two
+      // pages only. The ledger is blocked, not read: earnings come from the batch, never from it.
+      // Neither page is ever a fixture; InstacartBatchOfferRecognitionTest pins them on synthetic
+      // trees.
+      //
+      // The text branches are conservative anchors mirroring `uber.screen.sensitive.known`, each
+      // one a `SensitiveTextMarkers` keyword (SensitiveMarkerAssetCoverageTest), and none of them
+      // appears on any online, offline, batch or Account frame in the corpus.
       //
       // Two Shop-frame traps are not anchors:
       //  - `selfie_check_view` is a FrameLayout on EVERY Shop frame, holding one invisible child,
@@ -83,6 +95,29 @@
           }
         },
         {
+          "intent": "sensitive.card_details",
+          "require": {
+            "exists": {
+              "hasIdSuffix": "payment_cards_page_topBar"
+            }
+          }
+        },
+        {
+          "intent": "sensitive.statements",
+          "require": {
+            "exists": {
+              "any": [
+                {
+                  "hasIdSuffix": "transaction_history_nav"
+                },
+                {
+                  "hasIdSuffix": "transaction_history_recyclerView"
+                }
+              ]
+            }
+          }
+        },
+        {
           "intent": "sensitive.identity",
           "require": {
             "exists": {
@@ -128,6 +163,247 @@
           "expiry"
         ]
       }
+    },
+    {
+      // A batch's detail sheet: the offer. The shopper opens a batch from the list, and the sheet
+      // shows its total, miles, type and size above an Accept control. gig.log evaluates the batch
+      // here; Accept, back and Hide emit no click, so nothing here records a decision.
+      //
+      // Anchor: `batch_acceptance_sheet` with "Accept" inside it. The empty sheet container
+      // outlives the visit and stays drawn on later list and offline frames, so the id alone
+      // never matches; an "Accept" elsewhere on the page never matches either.
+      //
+      // What it reads, all from inside the sheet (the bound `batchSheet`):
+      //  - payAmount: the total, the first id-less TextView in the one currency shape
+      //    (CurrencyShape.RULE_PATTERN), e.g. "$22.37". Not the "$15.37 batch earnings + $7 tip"
+      //    split below it, and never the "Extra Earnings: +$N" badge: the paid breakdown shows
+      //    that amount is already inside the total, so adding it would count it twice.
+      //  - distance: "13.7 mi".
+      //  - one order per type row: "1 Shop & deliver" is SHOP_FOR_ITEMS with the items count from
+      //    "7 items (13 units)" (items, not units, read as the row's leading number); "1 Deliver
+      //    only" (the store shops, the shopper picks up and delivers) is PICKUP with no count.
+      //  - no time: the card shows none, and the evaluator estimates minutes from distance and
+      //    handling (rules contract 2 made an offer's platform time optional).
+      //
+      // Identity: no `presentationIdentity` and no assignment id (the card carries no batch id,
+      // and its pay can rise while it is listed), so a hash change replaces and re-evaluates. The
+      // rule declares its own `offerHash` from the total, miles, type and size text, so two
+      // batches with the same pay and miles but a different size are two offers. The badge, the
+      // map marker's store address and anything time-like stay out of it, so a visit's first
+      // frame and its settled frame (+250-400 ms: the marker desc, the item quantity badges) hash
+      // the same.
+      //
+      // Redact: every content description on the frame, which covers the map marker that names
+      // the store's street address. The economic TextViews carry text, not a description, and
+      // stay readable. No customer appears on this screen.
+      "id": "instacart.screen.batch_offer",
+      "priority": 15,
+      "state": {
+        "flow": "offer:presented",
+        "modeHint": "online",
+        "offerSurface": "card"
+      },
+      "bind": {
+        "batchSheet": {
+          "find": {
+            "all": [
+              {
+                "hasIdSuffix": "batch_acceptance_sheet"
+              },
+              {
+                "hasAnyText": "Accept"
+              }
+            ]
+          }
+        }
+      },
+      "require": {
+        "all": [
+          {
+            "exists": {
+              "all": [
+                {
+                  "hasIdSuffix": "batch_acceptance_sheet"
+                },
+                {
+                  "hasAnyText": "Accept"
+                }
+              ]
+            }
+          },
+          {
+            "exists": {
+              "all": [
+                {
+                  "hasIdSuffix": "sheet_content"
+                },
+                {
+                  "hasAnyText": "Accept"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "parse": {
+        "as": "offer",
+        "fields": {
+          "payAmount": {
+            "from": "batchSheet",
+            "find": {
+              "all": [
+                {
+                  "hasClassName": "android.widget.TextView"
+                },
+                {
+                  "hasNoId": true
+                },
+                {
+                  "hasTextMatchesRegex": "^\\$(?:0|[1-9]\\d{0,3}|[1-9],\\d{3})\\.\\d{2}$"
+                }
+              ]
+            },
+            "read": "text",
+            "transform": "parseCurrency"
+          },
+          "distance": {
+            "from": "batchSheet",
+            "find": {
+              "all": [
+                {
+                  "hasClassName": "android.widget.TextView"
+                },
+                {
+                  "hasTextMatchesRegex": "^\\d+(\\.\\d+)?\\s*mi$"
+                }
+              ]
+            },
+            "read": "text",
+            "transform": "parseDistance"
+          },
+          "orders": {
+            "from": "batchSheet",
+            "each": {
+              "all": [
+                {
+                  "hasClassName": "android.widget.TextView"
+                },
+                {
+                  "hasTextMatchesRegex": "^\\d+\\s+(Shop & deliver|Deliver only)$"
+                }
+              ]
+            },
+            "scope": "ancestor(1)",
+            "extract": {
+              "orderType": {
+                "conditionalEnum": [
+                  {
+                    "if": {
+                      "exists": {
+                        "hasTextMatchesRegex": "^\\d+\\s+Shop & deliver$"
+                      }
+                    },
+                    "then": "SHOP_FOR_ITEMS"
+                  },
+                  {
+                    "if": {
+                      "exists": {
+                        "hasTextMatchesRegex": "^\\d+\\s+Deliver only$"
+                      }
+                    },
+                    "then": "PICKUP"
+                  }
+                ]
+              },
+              // "7 items (13 units)" -> 7. The leading number is the items count; the units in
+              // brackets are not read. A deliver-only row shows units only ("25 units"), which
+              // this does not match, so it has no count.
+              "itemCount": {
+                "find": {
+                  "hasTextMatchesRegex": "^\\d+\\s+items?\\b"
+                },
+                "read": "text",
+                "transform": "parseLeadingInt"
+              }
+            }
+          },
+          "offerHash": {
+            "join": [
+              {
+                "from": "batchSheet",
+                "find": {
+                  "all": [
+                    {
+                      "hasClassName": "android.widget.TextView"
+                    },
+                    {
+                      "hasNoId": true
+                    },
+                    {
+                      "hasTextMatchesRegex": "^\\$(?:0|[1-9]\\d{0,3}|[1-9],\\d{3})\\.\\d{2}$"
+                    }
+                  ]
+                },
+                "read": "text",
+                "transform": "parseCurrency"
+              },
+              {
+                "from": "batchSheet",
+                "find": {
+                  "all": [
+                    {
+                      "hasClassName": "android.widget.TextView"
+                    },
+                    {
+                      "hasTextMatchesRegex": "^\\d+(\\.\\d+)?\\s*mi$"
+                    }
+                  ]
+                },
+                "read": "text",
+                "transform": "parseDistance"
+              },
+              {
+                "from": "batchSheet",
+                "find": {
+                  "all": [
+                    {
+                      "hasClassName": "android.widget.TextView"
+                    },
+                    {
+                      "hasTextMatchesRegex": "^\\d+\\s+(Shop & deliver|Deliver only)$"
+                    }
+                  ]
+                },
+                "read": "text"
+              },
+              {
+                "from": "batchSheet",
+                "find": {
+                  "all": [
+                    {
+                      "hasClassName": "android.widget.TextView"
+                    },
+                    {
+                      "hasTextMatchesRegex": "^\\d+\\s+(items?|units?)\\b"
+                    }
+                  ]
+                },
+                "read": "text"
+              }
+            ],
+            "separator": "|",
+            "skipNulls": false,
+            "transform": "sha256"
+          }
+        }
+      },
+      "redact": [
+        {
+          "find": {
+            "hasDescContaining": ""
+          }
+        }
+      ]
     },
     {
       // The Shop tab while the shopper is online. Two positive anchors:
