@@ -553,7 +553,9 @@ rows (row-level, bucketing-free — the driver's own records dumped, not session
 pure `CsvExporter` (`:core:data`, RFC-4180 + machine `Csv`/`IrsMileage` primitives in `:domain`) formats
 deliveries/sessions/summary CSVs; the SAF directory-write edge is a `:app` ViewModel (Settings → Data &
 Privacy → Export Data). Merchant/store names are exported (driver-owned); customer/address hashes are
-excluded; no network. **Driver corrections (#650/#688 phase A)** are append-only events written by
+excluded; no network. The mileage deduction prices each shift's miles at the IRS rate period its local
+start date falls in (`IrsMileage.deduction`, the one function the CSV and the mileage card read; #1506); a
+year with two rates lists each period in `summary.csv`. **Driver corrections (#650/#688 phase A)** are append-only events written by
 `CorrectionRepository` from the per-dash drill-down (`SessionDetailScreen`): `MANUAL_DELIVERY` (a
 driver-entered missed drop → `MANUAL`-basis row) and `DELIVERY_ADJUSTMENT` — one **Adjust delivery**
 dialog (store/pay/tip/cash-tip/miles/note) writing a single all-optional-fields event. The
