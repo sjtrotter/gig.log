@@ -29,19 +29,47 @@ class CashTipEntryStateTest {
             assertFalse(entry.open)
         }
     }
-    @Test fun `presets add or subtract and total floors at zero`() {
+    @Test fun `minus first then five dollars enters five dollars`() {
         val entry = entry()
         entry.show(9)
-        entry.add(500); entry.add(100); entry.add(100)
-        assertEquals(700L, entry.totalCents)
         entry.sign = CashTipSign.MINUS
         entry.add(500)
-        assertEquals(200L, entry.totalCents)
-        entry.add(2000)
-        assertEquals(0L, entry.totalCents)
-        entry.sign = CashTipSign.PLUS
+        assertEquals(500L, entry.totalCents)
+        assertEquals(CashTipSign.MINUS, entry.sign)
+    }
+    @Test fun `every amount button adds under either sign`() {
+        for (sign in CashTipSign.entries) for (cents in listOf(100L, 500L, 1000L, 2000L)) {
+            val entry = entry()
+            entry.show(9)
+            entry.sign = sign
+            entry.add(cents)
+            assertEquals("$sign first tap of $cents", cents, entry.totalCents)
+            entry.add(cents)
+            assertEquals("$sign second tap of $cents", 2 * cents, entry.totalCents)
+            assertEquals(sign, entry.sign)
+        }
+    }
+    @Test fun `flipping the sign keeps the entered amount`() {
+        val entry = entry()
+        entry.show(9)
+        entry.add(500); entry.add(100)
+        entry.sign = CashTipSign.MINUS
+        assertEquals(600L, entry.totalCents)
         entry.add(100)
-        assertEquals(100L, entry.totalCents)
+        entry.sign = CashTipSign.PLUS
+        assertEquals(700L, entry.totalCents)
+    }
+    @Test fun `Other enters its amount under either sign`() {
+        for (sign in CashTipSign.entries) {
+            val entry = entry()
+            entry.show(9)
+            entry.sign = sign
+            entry.other(); entry.digit(3); entry.point(); entry.digit(5); entry.doneOther()
+            assertEquals("$sign", 350L, entry.totalCents)
+            assertEquals(sign, entry.sign)
+            entry.add(100)
+            assertEquals("$sign then a button", 450L, entry.totalCents)
+        }
     }
     @Test fun `Other replaces fractional dollars exactly and limits cents to two digits`() {
         val entry = entry()
