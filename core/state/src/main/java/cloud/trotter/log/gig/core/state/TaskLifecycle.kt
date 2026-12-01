@@ -24,9 +24,9 @@ import cloud.trotter.log.gig.domain.state.UNKNOWN_STORE
  * implicit receiver, plus [PlatformRegionStepper.MAX_RECENT_TASKS] (explicitly qualified — an
  * extension cannot see companion scope).
  *
- * Everything else — the mode/grace/session/job arms, `mintId`, `completeActiveJob`,
- * `retireActiveTask`, `endSession` — deliberately stays in `PlatformRegionStepper.kt`; the lineage
- * family lives in the sibling `TaskLineage.kt`.
+ * `mintId` and the step itself stay in `PlatformRegionStepper.kt`; the mode arms live in
+ * `ModeTransitions.kt`, `completeActiveJob`, `retireActiveTask` and `endSession` in `JobTeardown.kt`,
+ * and the lineage family in the sibling `TaskLineage.kt`.
  */
 /**
  * #1698: an own phase-less task screen (`task:active`, Uber's on-job view) is work on screen, so it cancels a standing
