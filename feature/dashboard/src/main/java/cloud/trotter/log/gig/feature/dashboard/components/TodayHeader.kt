@@ -101,7 +101,7 @@ private fun HeaderLayout(modifier: Modifier = Modifier, content: @Composable () 
             val statusHeight = statusPlaceables.sumOf { it.height }
             val height = maxOf(datePlaceable.height, statusHeight)
             val layoutWidth = if (constraints.hasBoundedWidth) width else datePlaceable.width + statusColumn
-            layout(layoutWidth, height) {
+            layout(constraints.constrainWidth(layoutWidth), constraints.constrainHeight(height)) {
                 datePlaceable.placeRelative(0, (height - datePlaceable.height) / 2)
                 var y = (height - statusHeight) / 2
                 statusPlaceables.forEach { it.placeRelative(layoutWidth - it.width, y); y += it.height }
@@ -111,7 +111,7 @@ private fun HeaderLayout(modifier: Modifier = Modifier, content: @Composable () 
             val statusPlaceables = status.map { it.measure(loose) }
             val gap = STACK_GAP.roundToPx()
             val height = datePlaceable.height + gap + statusPlaceables.sumOf { it.height }
-            layout(width, height) {
+            layout(width, constraints.constrainHeight(height)) {
                 datePlaceable.placeRelative(0, 0)
                 var y = datePlaceable.height + gap
                 statusPlaceables.forEach { it.placeRelative(0, y); y += it.height }

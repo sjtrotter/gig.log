@@ -28,6 +28,8 @@ import cloud.trotter.log.gig.domain.format.Formats
 import cloud.trotter.log.gig.domain.format.formatDuration
 import cloud.trotter.log.gig.feature.dashboard.R
 import java.time.LocalDate
+import kotlin.math.roundToInt
+import kotlin.math.sign
 
 /**
  * **Today** (#1024 section D1) — ONE card for the whole day: what the day has kept so far, the four
@@ -214,20 +216,40 @@ private fun FigureGrid(modifier: Modifier = Modifier, content: @Composable () ->
         val count = measurables.size
         val need = measurables.maxOfOrNull { it.minIntrinsicWidth(Constraints.Infinity) } ?: 0
         val width = if (constraints.hasBoundedWidth) constraints.maxWidth else count * need + (count - 1).coerceAtLeast(0) * gap
-        fun columnWidth(columns: Int) = (width - gap * (columns - 1)) / columns
-        val columns = listOf(count, 2, 1).filter { it in 1..count }.firstOrNull { columnWidth(it) >= need } ?: 1
-        val cell = columnWidth(columns)
-        val placeables = measurables.map { it.measure(Constraints(minWidth = cell, maxWidth = cell)) }
+        val columns = listOf(count, 2, 1).filter { it in 1..count }
+            .firstOrNull { (width - gap * (it - 1)) / it >= need } ?: 1
+        val cells = columnWidths(width - gap * (columns - 1), columns)
+        val placeables = measurables.mapIndexed { i, m ->
+            val cell = cells[i % columns]
+            m.measure(Constraints(minWidth = cell, maxWidth = cell, maxHeight = constraints.maxHeight))
+        }
         val rows = placeables.chunked(columns)
         val rowGap = ROW_GAP.roundToPx()
         val height = rows.sumOf { row -> row.maxOf { it.height } } + rowGap * (rows.size - 1).coerceAtLeast(0)
-        layout(width, height) {
+        layout(constraints.constrainWidth(width), constraints.constrainHeight(height)) {
             var y = 0
             rows.forEach { row ->
-                row.forEachIndexed { i, p -> p.placeRelative(i * (cell + gap), y) }
+                var x = 0
+                row.forEachIndexed { i, p -> p.placeRelative(x, y); x += cells[i] + gap }
                 y += row.maxOf { it.height } + rowGap
             }
         }
+    }
+}
+
+/**
+ * Splits [space] into [columns] widths the way a `Row` of equal weights does: each column the rounded
+ * share, and the rounding remainder spread one pixel at a time from the first column, so four across
+ * places exactly where the weighted `Row` it replaced did.
+ */
+private fun columnWidths(space: Int, columns: Int): IntArray {
+    val share = space.toFloat() / columns
+    val rounded = share.roundToInt()
+    var remainder = space - rounded * columns
+    return IntArray(columns) {
+        val unit = remainder.sign
+        remainder -= unit
+        (rounded + unit).coerceAtLeast(0)
     }
 }
 
