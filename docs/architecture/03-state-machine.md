@@ -261,7 +261,7 @@ is then ignored by `pushOrReplaceOffer` (`expiredBefore`, keyed on the card's ow
 so it cannot mint the card again with a fresh expiry; a frame stamped after it is a real
 re-presentation. The guard applies ONLY to an entry the hygiene pooled (`PooledOffer.restoredAt` set):
 a card pooled by a live expiry is never guarded, because a late fire or a wall-clock rollback can put a
-genuine re-presentation before the deadline. A card
+genuine re-presentation before the deadline. Accepted residual (single-user alpha): the `restoredAt` marker survives snapshots and later restarts, so after a wall-clock rollback below a restored card's old deadline a fresh presentation matching its hash or presentation key is dropped (no evaluation, no notification) until timestamps pass that deadline or the entry leaves the pool; later work still meets the pool's ordinary matching. A card
 a click already decided (a committed decline, an accept latch) keeps its decision and its re-armed
 timer, whose immediate fire resolves it through the ordinary expiry. The issue's other framing (a task
 frame stamping `acceptedAt` on the stale card through destination inference) no longer exists: #1119
