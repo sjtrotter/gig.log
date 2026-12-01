@@ -17,6 +17,8 @@ import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import cloud.trotter.log.gig.core.designsystem.component.AppCard
 import cloud.trotter.log.gig.core.designsystem.text.EMPTY_VALUE
@@ -182,8 +184,8 @@ private object FigureMeasurePolicy : MeasurePolicy {
     override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val placeables = measurables.map { it.measure(loose) }
-        val width = maxOf(constraints.minWidth, placeables.maxOf { it.width })
-        val height = maxOf(constraints.minHeight, placeables.sumOf { it.height })
+        val width = constraints.constrainWidth(placeables.maxOf { it.width })
+        val height = constraints.constrainHeight(placeables.sumOf { it.height })
         return layout(width, height) {
             var y = 0
             placeables.forEach { it.placeRelative(0, y); y += it.height }

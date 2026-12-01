@@ -14,6 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import cloud.trotter.log.gig.core.designsystem.component.AppChip
 import cloud.trotter.log.gig.core.designsystem.theme.AppTheme
@@ -99,9 +101,9 @@ private fun HeaderLayout(modifier: Modifier = Modifier, content: @Composable () 
             val dateMax = if (loose.hasBoundedWidth) (loose.maxWidth - statusColumn).coerceAtLeast(0) else loose.maxWidth
             val datePlaceable = date.measure(loose.copy(maxWidth = dateMax))
             val statusHeight = statusPlaceables.sumOf { it.height }
-            val height = maxOf(datePlaceable.height, statusHeight)
-            val layoutWidth = if (constraints.hasBoundedWidth) width else datePlaceable.width + statusColumn
-            layout(constraints.constrainWidth(layoutWidth), constraints.constrainHeight(height)) {
+            val height = constraints.constrainHeight(maxOf(datePlaceable.height, statusHeight))
+            val layoutWidth = constraints.constrainWidth(if (constraints.hasBoundedWidth) width else datePlaceable.width + statusColumn)
+            layout(layoutWidth, height) {
                 datePlaceable.placeRelative(0, (height - datePlaceable.height) / 2)
                 var y = (height - statusHeight) / 2
                 statusPlaceables.forEach { it.placeRelative(layoutWidth - it.width, y); y += it.height }
@@ -110,8 +112,8 @@ private fun HeaderLayout(modifier: Modifier = Modifier, content: @Composable () 
             val datePlaceable = date.measure(loose)
             val statusPlaceables = status.map { it.measure(loose) }
             val gap = STACK_GAP.roundToPx()
-            val height = datePlaceable.height + gap + statusPlaceables.sumOf { it.height }
-            layout(width, constraints.constrainHeight(height)) {
+            val height = constraints.constrainHeight(datePlaceable.height + gap + statusPlaceables.sumOf { it.height })
+            layout(width, height) {
                 datePlaceable.placeRelative(0, 0)
                 var y = datePlaceable.height + gap
                 statusPlaceables.forEach { it.placeRelative(0, y); y += it.height }
