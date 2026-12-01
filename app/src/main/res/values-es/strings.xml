@@ -169,4 +169,12 @@
     <string name="fuel_area_new_york_city">Ciudad de Nueva York</string>
     <string name="fuel_area_san_francisco">San Francisco</string>
     <string name="fuel_area_seattle">Seattle</string>
+    <!-- #1509: the ratings reading's age. -->
+    <string name="ratings_screen_read_today">Leídas hoy</string>
+    <plurals name="ratings_screen_read_days_ago">
+        <item quantity="one">Leídas hace %1$d día</item>
+        <item quantity="other">Leídas hace %1$d días</item>
+    </plurals>
+    <string name="ratings_screen_read_on_format">Leídas el %1$s</string>
+    <string name="ratings_screen_refresh_hint_format">Abre la pantalla Ratings de %1$s para actualizar</string>
 </resources>

@@ -167,6 +167,14 @@
     <string name="ratings_screen_empty_title">No ratings yet</string>
     <string name="ratings_screen_empty_fallback_platform">your delivery app</string>
     <string name="ratings_screen_empty_desc_format">Open the Ratings page in %1$s while gig.log is running.</string>
+    <!-- #1509: the reading's age under the title; a reading 7 or more days old shows its date and the hint. -->
+    <string name="ratings_screen_read_today">Read today</string>
+    <plurals name="ratings_screen_read_days_ago">
+        <item quantity="one">Read %1$d day ago</item>
+        <item quantity="other">Read %1$d days ago</item>
+    </plurals>
+    <string name="ratings_screen_read_on_format">Read %1$s</string>
+    <string name="ratings_screen_refresh_hint_format">Open %1$s\'s Ratings screen to refresh</string>
 
     <!-- setup/wizard/cards/VehicleCard.kt -->
 

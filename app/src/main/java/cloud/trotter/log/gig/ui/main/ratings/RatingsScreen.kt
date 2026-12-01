@@ -18,6 +18,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -25,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -35,7 +37,11 @@ import cloud.trotter.log.gig.core.designsystem.component.AppCard
 import cloud.trotter.log.gig.core.designsystem.component.AppGaugeRing
 import cloud.trotter.log.gig.core.designsystem.component.AppStatTile
 import cloud.trotter.log.gig.core.designsystem.theme.AppTheme
+import cloud.trotter.log.gig.core.designsystem.time.rememberNow
 import cloud.trotter.log.gig.domain.format.Formats
+import cloud.trotter.log.gig.domain.format.formatMonthDay
+import cloud.trotter.log.gig.domain.format.formatMonthDayYear
+import java.time.ZoneId
 
 /**
  * Ratings screen (#316) — binds the focused platform's `RatingsSnapshot` (already
@@ -43,14 +49,19 @@ import cloud.trotter.log.gig.domain.format.Formats
  * [AppGaugeRing]s; acceptance / delivery counts / shopping-quality render as
  * [AppStatTile]s. Numbers only — no store/customer text (Principle 7).
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RatingsScreen(
     onBack: () -> Unit,
     viewModel: RatingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    RatingsContent(state, onBack)
+}
 
+/** The stateless screen body, so a Compose test renders it from a [RatingsUiState] without Hilt. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun RatingsContent(state: RatingsUiState, onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -85,8 +96,11 @@ fun RatingsScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            state.platformName?.let {
-                Text(it, style = AppTheme.num.lgNum, color = AppTheme.colors.text)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                state.platformName?.let {
+                    Text(it, style = AppTheme.num.lgNum, color = AppTheme.colors.text)
+                }
+                state.capturedAt?.let { ReadAgeLine(it, state.platformName) }
             }
 
             PointsRatingFacts(state)
@@ -98,12 +112,47 @@ fun RatingsScreen(
             if (state.hasShoppingQuality) {
                 Text(
                     stringResource(R.string.ratings_screen_shopping_quality_header),
-                    style = androidx.compose.material3.MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleSmall,
                     color = AppTheme.colors.text2,
                 )
                 ShoppingQualityTiles(state)
             }
         }
+    }
+}
+
+/**
+ * When the ratings were read (#1509): "Read today", "Read 3 days ago", then the date in the warning colour with a
+ * refresh hint once the reading is [STALE_AFTER_DAYS] calendar days old. Ticks by the minute from [rememberNow], so a
+ * reading left open past midnight turns a day older on screen.
+ */
+@Composable
+private fun ReadAgeLine(capturedAt: Long, platformName: String?) {
+    val now by rememberNow(tickMs = 60_000L)
+    val age = readAge(capturedAt, now, ZoneId.systemDefault())
+    val text = when (age) {
+        ReadAge.Today -> stringResource(R.string.ratings_screen_read_today)
+        is ReadAge.DaysAgo -> pluralStringResource(R.plurals.ratings_screen_read_days_ago, age.days, age.days)
+        is ReadAge.Stale -> stringResource(
+            R.string.ratings_screen_read_on_format,
+            if (age.otherYear) formatMonthDayYear(age.date) else formatMonthDay(age.date),
+        )
+    }
+    val stale = age is ReadAge.Stale
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = if (stale) AppTheme.colors.warn else AppTheme.colors.text2,
+    )
+    if (stale) {
+        Text(
+            text = stringResource(
+                R.string.ratings_screen_refresh_hint_format,
+                platformName ?: stringResource(R.string.ratings_screen_empty_fallback_platform),
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = AppTheme.colors.warn,
+        )
     }
 }
 
@@ -128,7 +177,7 @@ private fun PointsRatingFacts(state: RatingsUiState) {
     }
     Text(
         text = text,
-        style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
+        style = MaterialTheme.typography.titleMedium,
         color = AppTheme.colors.text2,
     )
 }
@@ -232,7 +281,7 @@ private fun RatingsEmpty(platformName: String?, modifier: Modifier = Modifier) {
                     R.string.ratings_screen_empty_desc_format,
                     platformName ?: stringResource(R.string.ratings_screen_empty_fallback_platform),
                 ),
-                style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium,
                 color = AppTheme.colors.text2,
                 textAlign = TextAlign.Center,
             )
