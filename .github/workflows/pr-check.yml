@@ -131,6 +131,13 @@ jobs:
         if: ${{ env.RUN_GATE == 'true' }}
         run: chmod +x gradlew
 
+      - name: Working tree before the build (#1465)
+        # The debug APK's versionName ends in .dirty when `git status --porcelain` lists anything (app/build.gradle.kts,
+        # gitDirty). This prints what the checkout holds before Gradle first runs; it never fails the job.
+        if: ${{ env.RUN_GATE == 'true' }}
+        continue-on-error: true
+        run: git status --porcelain --untracked-files=all || true
+
       - name: Compile (main and test sources, every module reports)
         if: ${{ env.RUN_GATE == 'true' }}
         id: compile
@@ -168,6 +175,8 @@ jobs:
           aapt2="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt2"
           dump="$("$aapt2" dump xmltree app/build/outputs/apk/debug/app-debug.apk --file res/xml/accessibility_service_config.xml)"
           echo "$dump" | grep -E 'isAccessibilityTool[^=]*='
+          # #1465 — the version the APK carries; a clean checkout's build has no .dirty.
+          "$aapt2" dump badging app/build/outputs/apk/debug/app-debug.apk | grep -o "versionName='[^']*'" || true
           echo "$dump" | grep -qE 'isAccessibilityTool[^=]*=true' || { echo '::error::app-debug.apk does not declare isAccessibilityTool="true"'; exit 1; }
 
       - name: Schemas committed (Room export drift)
