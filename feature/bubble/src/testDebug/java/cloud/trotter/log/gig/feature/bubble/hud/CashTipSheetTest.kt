@@ -244,9 +244,12 @@ class CashTipSheetTest {
         compose.onNodeWithText("Add $7.00 cash tip").assertIsDisplayed().performClick()
         assertEquals(1, commits)
         compose.onNodeWithTag("cashTip.sign").performClick()
+        // The selected delivery has $10.00 logged: removing $7.00 is allowed, removing $12.00 is not.
         compose.onNodeWithText("Remove $7.00 cash tip").assertIsDisplayed()
+        compose.onNodeWithTag("cashTip.commit").assertIsEnabled()
         compose.onNodeWithText("$5").performClick()
         compose.onNodeWithText("Remove $12.00 cash tip").assertIsDisplayed()
+        compose.onNodeWithTag("cashTip.commit").assertIsNotEnabled()
         assertEquals(1200L, model.totalCents)
         assertEquals(listOf(500L, 100L, 100L, 500L), amounts)
     }

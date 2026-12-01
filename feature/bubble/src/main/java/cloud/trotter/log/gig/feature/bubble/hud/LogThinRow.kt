@@ -51,7 +51,7 @@ internal fun LogThinRow(item: LogItem) {
                     is FuelRow -> Column {
                         LogText(logTextParts(R.string.hud_log_gas_total, logFigure(Formats.money(item.total))), color = c.neutral)
                         item.pricePerGallon?.let {
-                            Text(stringResource(R.string.hud_log_gas_price, Formats.money(it)), color = c.neutral, fontSize = 12.sp)
+                            Text(stringResource(R.string.hud_log_gas_price, Formats.money(it)), style = AppTheme.num.smNum, color = c.neutral)
                         }
                         item.vehicleName?.let { Text(it, color = c.neutral, fontSize = 12.sp) }
                     }
