@@ -164,9 +164,16 @@ Control mileage tracking.
 | Allowed args | (none) |
 
 #### `schedule_timeout` / `cancel_timeout`
-Retired (#1076). The verbs still compile, but the engine ignores them with a WARN: every timeout type
-belongs to a state-machine pending that arms, identifies and cancels its own timer. A rule-armed timer
-carried no identity, and a rule cancel could leave a grace with no timer behind it.
+Manage state machine timers.
+
+| Property | Value |
+|---|---|
+| Permission | NONE |
+| Allowed args (schedule) | `type`, `durationMs` |
+| Allowed args (cancel) | `type` |
+
+Timeout types: `SESSION_PAUSED_SAFETY`, `RETRY_CLICK`, `SETTLE_UI`,
+`DECLINE_POPUP_WAIT`, `SCREENSHOT_WAIT`.
 
 ## Transition Overrides
 

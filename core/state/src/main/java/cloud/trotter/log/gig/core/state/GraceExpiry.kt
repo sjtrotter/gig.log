@@ -107,7 +107,7 @@ internal fun graceLapsed(deadline: Long, wakeId: WakeId, obs: Observation, type:
  *    landing strictly BEFORE the armed deadline is still refused — that one really is older than
  *    the arm in state.
  *
- * **A stated residual** (round 7), about the second arm:
+ * **Two stated residuals** (round 7), both about the second arm:
  *
  * - **A legacy fire stamped BEFORE its own reconstructed deadline is refused, and that can lose a
  *   terminal transition.** A master-era safety coroutine armed for 20 s whose wall clock rolled back
@@ -119,10 +119,10 @@ internal fun graceLapsed(deadline: Long, wakeId: WakeId, obs: Observation, type:
  *   is bounded to ONE process lifetime — the journal tail is 48 h, and every arm from the first run
  *   of this build onward carries an id — so it is accepted rather than papered over with a looser
  *   rule that would let genuinely stale fires end live pauses.
- *
- * "Payload-less means pre-round-5" holds on the live path since #1076: the rule verbs
- * `schedule_timeout` / `cancel_timeout`, the one route that armed a timer with no payload, are
- * retired at `SideEffectEngine`, so every live arm carries its pending's identity.
+ * - **"Payload-less means pre-round-5" is not strictly true.** `SideEffectEngine`'s rule-driven
+ *   timer API accepts any [TimeoutType] and supplies `payload = null`, so a LIVE payload-less safety
+ *   fire is constructible today. No checked-in rule invokes it for safety, and the compiler cannot
+ *   express that; it is an open provenance residual, proposed separately from #1076.
  *
  * The caller still requires [Mode.Paused]; this answers only "is this fire about the pause we are
  * in".

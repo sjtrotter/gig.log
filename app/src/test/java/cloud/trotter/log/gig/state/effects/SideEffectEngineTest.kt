@@ -1181,49 +1181,6 @@ class SideEffectEngineTest {
         assertEquals(1, fired.size)
     }
 
-    @Test
-    fun `a rule cannot arm or cancel a state machine timer (#1076)`() = runTest {
-        // The retired verbs: a rule-armed timer carried no identity, so a payload-less safety fire
-        // could pass for a legacy one, and a rule cancel could strand a grace with no timer behind it.
-        val engine = buildEngine(StandardTestDispatcher(testScheduler))
-        val fired = mutableListOf<TimeoutEvent>()
-        backgroundScope.launch(StandardTestDispatcher(testScheduler)) {
-            engine.events.collect { if (it is TimeoutEvent) fired.add(it) }
-        }
-        runCurrent()
-
-        engine.process(
-            AppEffect.ScheduleTimeout(durationMs = 100, type = TimeoutType.GRACE_COMMIT, platform = Platform.DoorDash),
-        )
-        engine.process(
-            AppEffect.RequestEffect(
-                RequestedEffect(
-                    verb = EffectVerb.CANCEL_TIMEOUT,
-                    ruleId = "doordash.screen.test",
-                    args = mapOf("type" to TimeoutType.GRACE_COMMIT.name),
-                ),
-            ),
-        )
-        engine.process(
-            AppEffect.RequestEffect(
-                RequestedEffect(
-                    verb = EffectVerb.SCHEDULE_TIMEOUT,
-                    ruleId = "doordash.screen.test",
-                    args = mapOf("type" to TimeoutType.SESSION_PAUSED_SAFETY.name, "durationMs" to "10"),
-                ),
-            ),
-        )
-        runCurrent()
-        advanceTimeBy(200)
-        runCurrent()
-
-        assertEquals(
-            "the state machine's own grace timer fired, and the rule armed nothing",
-            listOf(TimeoutType.GRACE_COMMIT),
-            fired.map { it.type },
-        )
-    }
-
     // =========================================================================
     // #1054 round 5 — a REGION timer is never armed or cancelled by the replay
     // =========================================================================

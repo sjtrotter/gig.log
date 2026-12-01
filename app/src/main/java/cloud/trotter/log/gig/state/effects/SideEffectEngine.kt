@@ -636,12 +636,14 @@ class SideEffectEngine @Inject constructor(
             EffectVerb.ODOMETER_START, EffectVerb.ODOMETER_STOP,
             EffectVerb.ODOMETER_PAUSE, EffectVerb.ODOMETER_RESUME ->
                 Timber.tag("Effects").w("Rule verb %s is retired — the odometer is cross-platform arbitrated (#438 B5)", e.verb)
-            // #1076 (#1083 item 4): RETIRED as rule verbs. Every `TimeoutType` belongs to a state
-            // machine pending that arms, identifies and cancels its own wake; a rule arm carried no
-            // identity, so its fire could pass for a legacy one (`safetyFireIsAuthoritative`), and a
-            // rule cancel could strand a grace with no timer behind it. No shipped rule declares them.
-            EffectVerb.SCHEDULE_TIMEOUT, EffectVerb.CANCEL_TIMEOUT ->
-                Timber.tag("Effects").w("Rule verb %s is retired — timers belong to the state machine (#1076)", e.verb)
+            EffectVerb.SCHEDULE_TIMEOUT -> scheduleTimeoutFromArgs(
+                e.args,
+                Platform.fromRuleId(e.ruleId).takeIf { it != Platform.Unknown },
+            )
+            EffectVerb.CANCEL_TIMEOUT -> cancelTimeoutFromArgs(
+                e.args,
+                Platform.fromRuleId(e.ruleId).takeIf { it != Platform.Unknown },
+            )
         }
         return true
     }
@@ -739,6 +741,21 @@ class SideEffectEngine @Inject constructor(
         bubbleManager.endSession(platformName)
     }
 
+    private fun scheduleTimeoutFromArgs(
+        args: Map<String, String>,
+        platform: Platform?,
+    ) {
+        val typeWire = args["type"] ?: return
+        val type = try {
+            TimeoutType.valueOf(typeWire)
+        } catch (_: IllegalArgumentException) {
+            Timber.tag("Effects").w("Unknown timeout type: %s", typeWire)
+            return
+        }
+        val durationMs = args["durationMs"]?.toLongOrNull() ?: return
+        scheduleTimer(type, durationMs, platform, payload = null)
+    }
+
     /**
      * THE timer pattern (#406): LAZY start so the map entry exists before the
      * body can run; the completion handler removes only ITSELF (two-arg
@@ -809,6 +826,19 @@ class SideEffectEngine @Inject constructor(
         job.invokeOnCompletion { activeTimers.remove(key, job) }
         activeTimers[key] = job
         job.start()
+    }
+
+    private fun cancelTimeoutFromArgs(args: Map<String, String>, platform: Platform?) {
+        val typeWire = args["type"] ?: return
+        val type = try {
+            TimeoutType.valueOf(typeWire)
+        } catch (_: IllegalArgumentException) {
+            Timber.tag("Effects").w("Unknown timeout type: %s", typeWire)
+            return
+        }
+        // Untracking happens via the job's self-removing completion handler.
+        // Keyed by (type, platform) to mirror the rule-driven schedule (#438 item 1).
+        activeTimers[TimerKey(type, platform)]?.cancel()
     }
 
     /**

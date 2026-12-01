@@ -296,10 +296,10 @@ still running; one landing strictly BEFORE the armed deadline is still refused. 
 residuals** (round 7): a legacy fire whose OLD build's clock rolled back between arm and fire lands
 before its reconstructed deadline and is refused, losing that terminal transition — identity cannot
 be recovered across a wall-clock discontinuity, and the exposure is one process lifetime (the journal
-tail is 48 h; every arm from this build's first run carries an id). "Payload-less means
-pre-round-5" holds on the live path since #1076, which retired the rule verbs `schedule_timeout` /
-`cancel_timeout` at the engine (a WARN, no timer): they were the one route that armed a timer with no
-identity, and a rule cancel could strand a grace. `initialize()` awaits the merge collector's SUBSCRIPTION before
+tail is 48 h; every arm from this build's first run carries an id); and "payload-less means
+pre-round-5" is not strictly true, since the rule-driven timer API can emit a payload-less fire of any
+type (no checked-in rule does so for safety — an open provenance residual, proposed separately from
+#1076). `initialize()` awaits the merge collector's SUBSCRIPTION before
 `restoreState`, because `engine.events` is a `replay = 0` `SharedFlow` and an already-elapsed re-arm
 fires at once — emitted with no subscriber it would be dropped silently. Everything goes out on the
 LIVE path (`recovering = false`) before `_state.value` is set, `durationMs` is the bare 1 ms floor
