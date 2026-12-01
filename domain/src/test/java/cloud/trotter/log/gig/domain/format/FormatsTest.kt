@@ -224,6 +224,12 @@ class FormatsTest {
             org.junit.Assert.assertEquals("money renders $rendered for $v", fromMoney, Formats.cents(v))
         }
     }
+    @Test fun `rate cents keeps a half cent and drops a whole cent's tenth`() {
+        Locale.setDefault(Locale.US)
+        assertEquals("76¢", Formats.rateCents(0.76))
+        assertEquals("72.5¢", Formats.rateCents(0.725))
+        assertEquals("70¢", Formats.rateCents(0.70))
+    }
     @Test fun `money or cents under a dollar reads cents`() {
         Locale.setDefault(Locale.US)
         assertEquals("69¢", Formats.moneyOrCents(0.69))

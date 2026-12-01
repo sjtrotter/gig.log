@@ -339,7 +339,7 @@ class CsvExporterTest {
     }
 
     @Test fun summary_deductionMath() {
-        // Default session starts 2026-07-05 (an hour before generatedAt) → 2026 rate ($0.725/mi).
+        // Default session starts 2026-07-05 (an hour before generatedAt) → the second 2026 rate ($0.76/mi).
         val out = CsvExporter.export(
             listOf(delivery(1, "S")),
             listOf(session(startOdo = 1000.0, lastOdo = 1100.0)), // 100 mi
@@ -347,9 +347,9 @@ class CsvExporterTest {
         )
         val summary = out.summaryCsv
         assertTrue(summary.contains("tax_year,2026"))
-        assertTrue(summary.contains("irs_business_rate_per_mile,0.725"))
+        assertTrue(summary.contains("irs_business_rate_per_mile,0.760\nrate_period_miles,100.00\n"))
         assertTrue(summary.contains("total_deductible_miles,100.00"))
-        assertTrue(summary.contains("estimated_mileage_deduction,72.50")) // 100 * 0.725
+        assertTrue(summary.contains("estimated_mileage_deduction,76.00")) // 100 * 0.76
         assertTrue(summary.contains("total_sessions,1"))
         assertTrue(summary.contains("total_deliveries,1"))
     }
@@ -377,6 +377,56 @@ class CsvExporterTest {
         assertFalse(summary.contains("rate_note"))
     }
 
+    @Test fun summary_oneRateYear_printsAsBefore() {
+        val summary = CsvExporter.export(
+            emptyList(),
+            listOf(session(startedAt = millisIn(2025), endedAt = millisIn(2025), startOdo = 0.0, lastOdo = 100.0)),
+            utc, generatedAt,
+        ).summaryCsv
+        assertTrue(summary.contains(
+            "tax_year,2025\nirs_business_rate_per_mile,0.700\ntotal_deductible_miles,100.00\n" +
+                "estimated_mileage_deduction,70.00\n",
+        ))
+        assertFalse(summary.contains("rate_period"))
+    }
+
+    /** #1506: 2026 has two IRS rates; each rate period lists its own miles, and the deduction sums both. */
+    @Test fun summary_twoRateYear_listsEachRatePeriod_andSumsTheDeduction() {
+        val june = ZonedDateTime.of(2026, 6, 10, 12, 0, 0, 0, utc).toInstant().toEpochMilli()
+        val august = ZonedDateTime.of(2026, 8, 10, 12, 0, 0, 0, utc).toInstant().toEpochMilli()
+        val summary = CsvExporter.export(
+            emptyList(),
+            listOf(
+                session(id = "jun", startedAt = june, endedAt = june, startOdo = 0.0, lastOdo = 2000.0),
+                session(id = "aug", startedAt = august, endedAt = august, startOdo = 0.0, lastOdo = 2000.0),
+            ),
+            utc, generatedAt,
+        ).summaryCsv
+        assertTrue(summary.contains(
+            "tax_year,2026\n" +
+                "rate_period_start,2026-01-01\nrate_period_end,2026-06-30\n" +
+                "irs_business_rate_per_mile,0.725\nrate_period_miles,2000.00\n" +
+                "rate_period_start,2026-07-01\nrate_period_end,2026-12-31\n" +
+                "irs_business_rate_per_mile,0.760\nrate_period_miles,2000.00\n" +
+                "total_deductible_miles,4000.00\nestimated_mileage_deduction,2970.00\n",
+        ))
+    }
+
+    /** #1506: a shift is dated by its local start, so one that starts June 30 and ends July 1 is June miles. */
+    @Test fun summary_shiftAcrossJuly1_isPricedAtItsStartDate() {
+        val zone = ZoneId.of("America/Chicago")
+        val start = ZonedDateTime.of(2026, 6, 30, 23, 0, 0, 0, zone).toInstant().toEpochMilli()
+        val end = ZonedDateTime.of(2026, 7, 1, 2, 0, 0, 0, zone).toInstant().toEpochMilli()
+        val summary = CsvExporter.export(
+            emptyList(),
+            listOf(session(startedAt = start, endedAt = end, startOdo = 0.0, lastOdo = 100.0)),
+            zone, generatedAt,
+        ).summaryCsv
+        assertTrue(summary.contains("irs_business_rate_per_mile,0.725\nrate_period_miles,100.00\n"))
+        assertTrue(summary.contains("irs_business_rate_per_mile,0.760\nrate_period_miles,0.00\n"))
+        assertTrue(summary.contains("estimated_mileage_deduction,72.50\n"))
+    }
+
     @Test fun summary_unknownYear_usesLatestRate_withFormulaSafeDisclaimer() {
         val out = CsvExporter.export(
             emptyList(),
@@ -385,15 +435,15 @@ class CsvExporterTest {
         )
         val summary = out.summaryCsv
         assertTrue(summary.contains("tax_year,2027"))
-        // Falls back to the latest known rate (2026 = $0.725/mi) → 100 * 0.725 = 72.50.
-        assertTrue(summary.contains("irs_business_rate_per_mile,0.725"))
-        assertTrue(summary.contains("estimated_mileage_deduction,72.50"))
+        // Falls back to the latest known rate (2026 from July 1 = $0.76/mi) → 100 * 0.76 = 76.00, one rate line.
+        assertTrue(summary.contains("tax_year,2027\nirs_business_rate_per_mile,0.760\ntotal_deductible_miles,100.00\n"))
+        assertTrue(summary.contains("estimated_mileage_deduction,76.00"))
         // Explicit, clearly-labelled disclaimer line (routed through Csv.textField — formula-safe).
         assertTrue(
-            summary.contains("rate_note,gig.log doesn't have the 2027 IRS rate; this uses the 2026 rate."),
+            summary.contains("rate_note,gig.log doesn't have the 2027 IRS rate; this uses the latest rate of 76¢ a mile."),
         )
         assertTrue(summary.contains(
-            "rate_note,gig.log doesn't have the 2027 IRS rate; this uses the 2026 rate.\n" +
+            "rate_note,gig.log doesn't have the 2027 IRS rate; this uses the latest rate of 76¢ a mile.\n" +
                 "vehicle_id,\nvehicle_label,Unknown vehicle\nvehicle_deductible_miles,100.00\n",
         ))
         // Disclaimer starts with gig.log, so no cell in the summary begins with a formula leader.

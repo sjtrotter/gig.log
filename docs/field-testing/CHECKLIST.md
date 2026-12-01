@@ -106,6 +106,7 @@ Five items the dev confirmed on 2026-10-07. Each full item appears once, with it
 
 ### 0/2 or 1/2 younger than 6 weeks — newest first
 
+- [#1506 2026's mileage deduction uses 72.5¢ to June 30 and 76¢ from July 1](checklist/open/1506-mileage-rate-changes-july-1.md)
 - [#1687 the fuel price area picks itself from a shift's GPS fixes, on the phone](checklist/open/1687-automatic-fuel-area.md)
 - [#1566 the gas price follows the area picked in Settings > Costs, and reads its EIA week](checklist/open/1566-fuel-price-area-and-older-price.md)
 - [#1620 a Play-build install with the census on uploads once a day, on Wi-Fi only](checklist/open/1620-census-daily-upload-play-build.md)

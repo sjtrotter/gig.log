@@ -5,8 +5,8 @@ import org.junit.Test
 import java.time.ZoneId
 
 /**
- * RFC-4180 quoting, formula-injection neutralization, machine number formatting, ISO timestamps,
- * and the IRS deduction math (#319).
+ * RFC-4180 quoting, formula-injection neutralization, machine number formatting and ISO timestamps
+ * (#319). The IRS deduction math lives in [IrsMileageTest].
  */
 class CsvTest {
     private val utc = ZoneId.of("UTC")
@@ -72,34 +72,5 @@ class CsvTest {
             FormatCase("null time", "") { Csv.isoTime(null, utc) },
             FormatCase("null date time", "") { Csv.isoDateTime(null, utc) },
         ).forEach { (name, expected, format) -> assertEquals(name, expected, format()) }
-    }
-
-    @Test fun `IRS published rates and fallback disclosure`() {
-        data class Case(val year: Int, val rate: Double?, val effective: Double, val note: String?)
-        listOf(
-            Case(2025, 0.70, 0.70, null),
-            Case(2026, 0.725, 0.725, null),
-            Case(2027, null, 0.725, "gig.log doesn't have the 2027 IRS rate; this uses the 2026 rate."),
-            Case(2024, null, 0.725, "gig.log doesn't have the 2024 IRS rate; this uses the 2026 rate."),
-        ).forEach { (year, rate, effective, note) ->
-            val name = "year=$year"
-            assertEquals(name, rate, IrsMileage.rateFor(year))
-            assertEquals("$name known", rate != null, IrsMileage.isKnown(year))
-            assertEquals("$name effective", effective, IrsMileage.effectiveRate(year), 0.0)
-            assertEquals("$name note", note, IrsMileage.fallbackNote(year))
-        }
-        assertEquals("latest published rate", 2026 to 0.725, IrsMileage.latestKnown())
-    }
-
-    @Test fun `IRS deductions use the year rate or latest fallback`() {
-        data class Case(val miles: Double, val year: Int, val expected: Double, val delta: Double)
-        listOf(
-            Case(100.0, 2025, 70.0, 1e-9),
-            Case(100.0, 2026, 72.5, 1e-9),
-            Case(0.0, 2025, 0.0, 0.0),
-            Case(100.0, 2027, 72.5, 1e-9),
-        ).forEach { (miles, year, expected, delta) ->
-            assertEquals("miles=$miles year=$year", expected, IrsMileage.deduction(miles, year), delta)
-        }
     }
 }

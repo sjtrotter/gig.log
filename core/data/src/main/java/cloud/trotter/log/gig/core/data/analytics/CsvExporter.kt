@@ -296,9 +296,14 @@ object CsvExporter {
      * **one `tax_year`/`irs_business_rate_per_mile`/`total_deductible_miles`/`estimated_mileage_deduction`
      * group is emitted per year present**, ascending, so a year-boundary-spanning export applies the
      * right rate to each year's miles instead of one (wrong) global label. A year with no rate in
-     * the table applies [IrsMileage.effectiveRate]'s fallback and appends [IrsMileage.fallbackNote]
+     * the table applies [IrsMileage.periodsIn]'s fallback and appends [IrsMileage.fallbackNote]
      * as a `rate_note` line (routed through [Csv.textField] — formula-injection rules still apply)
      * so the substitution is never silent.
+     *
+     * **A year with two IRS rates (#1506)** prints one `rate_period_start`/`rate_period_end`/
+     * `irs_business_rate_per_mile`/`rate_period_miles` group per period, then the year's totals. A
+     * preparer enters miles per rate period, so the export hands over the IRS's own rates and the
+     * miles at each; a blended rate is not an IRS figure. A one-rate year prints exactly as before.
      */
     private fun summaryCsv(
         deliveries: List<DeliveryRecordEntity>,
@@ -311,10 +316,10 @@ object CsvExporter {
         vehicles: List<Vehicle>,
         recordedPay: Map<String, Double?>,
     ): String {
-        // Deductible miles grouped by the session's own local tax year (ascending).
-        val milesByYear: Map<Int, Double> = sessions
-            .groupBy { taxYearOf(it.startedAt, zone) }
-            .mapValues { (_, group) -> group.sumOf { sessionMiles(it) ?: 0.0 } }
+        // Deductible miles, dated by each session's local start, grouped by that tax year (ascending).
+        val datedByYear: Map<Int, List<IrsMileage.DatedMiles>> = sessions
+            .map { IrsMileage.DatedMiles.ofShift(it.startedAt, zone, sessionMiles(it) ?: 0.0) }
+            .groupBy { it.date.year }
             .toSortedMap()
         val sessionsBySource = sessions.groupBy {
             ReportSource.of(it.reportedEarnings, it.endSource, it.reportOverrideMode, it.reportOverride, recordedPay[it.sessionId])
@@ -340,11 +345,23 @@ object CsvExporter {
         }
         line("export_generated_at", Csv.isoDateTime(generatedAtMillis, zone))
         line("date_range", Csv.textField("all_time"))
-        for ((year, miles) in milesByYear) {
+        for ((year, dated) in datedByYear) {
+            val miles = dated.sumOf { it.miles }
+            val rateShares = IrsMileage.shares(dated)
             line("tax_year", year.toString())
-            line("irs_business_rate_per_mile", Csv.money(IrsMileage.effectiveRate(year), digits = 3))
+            if (rateShares.size == 1) {
+                line("irs_business_rate_per_mile", Csv.money(rateShares.single().period.rate, digits = 3))
+            } else {
+                val periodMiles = apportionHundredths(rateShares.map { it.miles }, miles)
+                rateShares.forEachIndexed { index, share ->
+                    line("rate_period_start", share.period.start.toString())
+                    line("rate_period_end", share.period.endInclusive.toString())
+                    line("irs_business_rate_per_mile", Csv.money(share.period.rate, digits = 3))
+                    line("rate_period_miles", Csv.decimal(periodMiles[index] / 100.0))
+                }
+            }
             line("total_deductible_miles", Csv.decimal(miles))
-            line("estimated_mileage_deduction", Csv.money(IrsMileage.deduction(miles, year)))
+            line("estimated_mileage_deduction", Csv.money(IrsMileage.deduction(dated)))
             IrsMileage.fallbackNote(year)?.let { line("rate_note", Csv.textField(it)) }
             val milesByVehicle = sessions.filter { taxYearOf(it.startedAt, zone) == year }
                 .groupBy { sessionVehicle(it, dashVehicles, vehicles) }
