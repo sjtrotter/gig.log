@@ -1163,16 +1163,65 @@ class SideEffectEngineTest {
         }
         runCurrent()
 
-        // `SETTLE_UI` and `OFFER_EXPIRY` are deliberately NOT in `REGION_TIMERS`: nothing re-arms
-        // them after a restore, so suppressing them would strand a deferred action or an offer
-        // (#1076). They keep replaying exactly as they always did.
+        // `SETTLE_UI` is deliberately NOT in `REGION_TIMERS`: a deferred tap lives only in its
+        // timer's payload, so nothing re-arms it after a restore and suppressing it would drop the
+        // tap. Its replayed arm keeps running, and since #1076 it carries its deadline: one already
+        // past fires at the 1 ms floor, not a full settle wait (the stale 10 s here) after the restart.
         engine.process(
-            AppEffect.ScheduleTimeout(durationMs = 10, type = TimeoutType.SETTLE_UI),
+            AppEffect.ScheduleTimeout(
+                durationMs = 10_000,
+                type = TimeoutType.SETTLE_UI,
+                deadlineMs = System.currentTimeMillis() - 1L,
+            ),
             recovering = true,
         )
-        advanceTimeBy(11)
+        runCurrent()
+        advanceTimeBy(5)
         runCurrent()
         assertEquals(1, fired.size)
+    }
+
+    @Test
+    fun `a rule cannot arm or cancel a state machine timer (#1076)`() = runTest {
+        // The retired verbs: a rule-armed timer carried no identity, so a payload-less safety fire
+        // could pass for a legacy one, and a rule cancel could strand a grace with no timer behind it.
+        val engine = buildEngine(StandardTestDispatcher(testScheduler))
+        val fired = mutableListOf<TimeoutEvent>()
+        backgroundScope.launch(StandardTestDispatcher(testScheduler)) {
+            engine.events.collect { if (it is TimeoutEvent) fired.add(it) }
+        }
+        runCurrent()
+
+        engine.process(
+            AppEffect.ScheduleTimeout(durationMs = 100, type = TimeoutType.GRACE_COMMIT, platform = Platform.DoorDash),
+        )
+        engine.process(
+            AppEffect.RequestEffect(
+                RequestedEffect(
+                    verb = EffectVerb.CANCEL_TIMEOUT,
+                    ruleId = "doordash.screen.test",
+                    args = mapOf("type" to TimeoutType.GRACE_COMMIT.name),
+                ),
+            ),
+        )
+        engine.process(
+            AppEffect.RequestEffect(
+                RequestedEffect(
+                    verb = EffectVerb.SCHEDULE_TIMEOUT,
+                    ruleId = "doordash.screen.test",
+                    args = mapOf("type" to TimeoutType.SESSION_PAUSED_SAFETY.name, "durationMs" to "10"),
+                ),
+            ),
+        )
+        runCurrent()
+        advanceTimeBy(200)
+        runCurrent()
+
+        assertEquals(
+            "the state machine's own grace timer fired, and the rule armed nothing",
+            listOf(TimeoutType.GRACE_COMMIT),
+            fired.map { it.type },
+        )
     }
 
     // =========================================================================

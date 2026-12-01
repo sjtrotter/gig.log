@@ -147,7 +147,7 @@ contradicting read on the expiring frame supersede it. **There is no re-arm logi
 rounds 1–3's early-wake re-arm, equality carve-out and its `(type, platform)` narrowing were four
 patches on one substitution of coincidence for identity, and all four are deleted. The arms also
 carry `deadlineMs`, so a tail-REPLAYED arm lands on time instead of a full window late
-(`OFFER_EXPIRY`/`SETTLE_UI` do not yet — #1076), and the pause-safety net joined the shared diff as
+(the `OFFER_EXPIRY` and `SETTLE_UI` arms carry it too since #1076), and the pause-safety net joined the shared diff as
 the fourth region timer (see the recovery paragraph).
 **(f) a contradicting read on the expiring frame supersedes the park** it contradicts, rather than
 committing the stale figure and re-parking the fresh one.
@@ -224,7 +224,15 @@ first. **`PendingDestructive.servedFrom` is what makes that re-base a FIXED POIN
 re-base moves the deadline but not `AppState.timestamp`, so without a second anchor a restart before
 any new observation handed the whole elapsed dead time back as fresh window — a 2.5 s grace restored
 twice became 193 500 ms, and a crash loop stretched it without bound. Idempotence is what makes a crash LOOP safe — each restart
-serves the same remaining window — but the hygiene runs exactly **once** per restore (round 6):
+serves the same remaining window — **and under a wall-clock rollback it takes a third anchor
+(#1083):** `PendingDestructive.servedLastSeen` records the `lastSeen` a restore already counted, and observation time
+counts only past both it and `servedFrom`. A restore at 90 000 over a last observation at 102 000 sets
+`servedFrom` behind `lastSeen`; without the third anchor a second restart with no observation in between
+measured that gap as observed window and committed at once. Clamping `observed` at the deadline (the
+issue's other option) does not fix it: `min(102 000, 98 000) − 90 000` still spends the whole window.
+The stated cost: after such a restore, live observation time stamped before the old `lastSeen` is not
+counted, so the window served can be that much longer, never shorter. A snapshot from before the field
+decodes it null and keeps the old arithmetic. The hygiene runs exactly **once** per restore (round 6):
 `finishRestore` checkpoints and installs the SAME state. Round 5 ran it twice so the served window
 would start at the live boundary, which made the durable base describe a different deadline from the
 one the process was running, and an observation that was a no-op live then COMMITTED when the next
@@ -235,9 +243,22 @@ and stamps `PendingDestructive.windowFrom` with the MOVING observation, so the h
 a stale `servedFrom` sits in the new deadline's future, and `since` — the historical arm instant #732
 stamps the commit at — can be AHEAD of a tighten that landed behind it, both computing zero remaining
 for a window that was never served.
-`AppState.pendingDeadlineTimers()` then **re-arms** exactly two things: that grace, and the
+`AppState.pendingDeadlineTimers()` then **re-arms** that grace, the store-less hold, the
 **pause-safety net** at the platform's own deadline, AS-IS with dead time included (it is the
-platform's countdown on the platform's clock). That net is state now — `PlatformRegion.pauseSafetyDeadline`,
+platform's countdown on the platform's clock), and **the presented offer's `OFFER_EXPIRY`** (#1076)
+at the instant the live arm used (`PendingOffer.expiryDeadline`: the card's countdown end, else
+`presentedAt` + the 120 s TTL), with the presentation's `OfferExpiry` identity. The card's countdown is
+the platform's too, so a card PAST that instant at the restore timed out while the process was dead:
+the hygiene pools it `via EXPIRY_TIMER` at its own deadline, exactly as its fire would have
+(`OfferPool.pooling`, shared with `leavePresentation`), and it then links only to work at its store or
+ends `OFFER_NOT_TAKEN` at the shift end — one outcome per instance. That is decided on the installed
+state, not left to a 1 ms timer fire, because live events buffered during the restore are processed
+before any fire: an accept click among them would latch onto a card long gone from the platform, and
+the next task frame would consume it as an accepted survivor at any store (the phantom accept). A card
+a click already decided (a committed decline, an accept latch) keeps its decision and its re-armed
+timer, whose immediate fire resolves it through the ordinary expiry. The issue's other framing (a task
+frame stamping `acceptedAt` on the stale card through destination inference) no longer exists: #1119
+retired that inference, and a card that leaves without a click is pooled. That net is state now — `PlatformRegion.pauseSafetyDeadline`,
 stamped by `applyModeTransition` into Paused and cleared on the way out, armed/cancelled by
 `EffectMap.diffPauseSafetyTimer` like the other three region timers — because before round 4 its
 deadline lived ONLY in the engine's in-memory timer map, so a restore into Paused had no timer of any
@@ -275,18 +296,21 @@ still running; one landing strictly BEFORE the armed deadline is still refused. 
 residuals** (round 7): a legacy fire whose OLD build's clock rolled back between arm and fire lands
 before its reconstructed deadline and is refused, losing that terminal transition — identity cannot
 be recovered across a wall-clock discontinuity, and the exposure is one process lifetime (the journal
-tail is 48 h; every arm from this build's first run carries an id); and "payload-less means
-pre-round-5" is not strictly true, since the rule-driven timer API can emit a payload-less fire of any
-type (no checked-in rule does so for safety — a provenance residual on #1076). `initialize()` awaits the merge collector's SUBSCRIPTION before
+tail is 48 h; every arm from this build's first run carries an id). "Payload-less means
+pre-round-5" holds on the live path since #1076, which retired the rule verbs `schedule_timeout` /
+`cancel_timeout` at the engine (a WARN, no timer): they were the one route that armed a timer with no
+identity, and a rule cancel could strand a grace. `initialize()` awaits the merge collector's SUBSCRIPTION before
 `restoreState`, because `engine.events` is a `replay = 0` `SharedFlow` and an already-elapsed re-arm
 fires at once — emitted with no subscriber it would be dropped silently. Everything goes out on the
 LIVE path (`recovering = false`) before `_state.value` is set, `durationMs` is the bare 1 ms floor
 (`deadlineMs` is the authority), and one counts-only INFO line reports the re-arms
-(`Recovery re-armed N grace timers`, tag `StateMachine`). Known gaps left open, tracked as **#1076**:
-a tail-replayed `OFFER_EXPIRY` / `SETTLE_UI` still fires late and a restored pending offer gets no
-fresh `OFFER_EXPIRY`. (The third listed gap — "the Offline arm can overwrite a standing
-`TASK_RETIRE` with `SESSION_END`" — is CLOSED by #1078's absorb rule below; the re-based grace
-carries `absorbedRetireSince` across recovery, pinned by `StateManagerV2RecoveryHygieneTest`.)
+(`Recovery re-armed N timers`, tag `StateMachine`); each restored card timed out by the hygiene logs
+one INFO line with its hash. `OFFER_EXPIRY` is a `TimeoutType.REGION_TIMERS` member since #1076, so the
+replay skips its arms and the reconcile is its sole armer. `SETTLE_UI` is not: a deferred tap lives
+only in its timer's payload, so its replayed arm still runs, now on its own `deadlineMs`, and the tap
+is re-verified at fire time like any other. (The Offline arm's overwrite of a standing `TASK_RETIRE`
+with `SESSION_END`, once listed beside these gaps, is CLOSED by #1078's absorb rule below; the re-based
+grace carries `absorbedRetireSince` across recovery, pinned by `StateManagerV2RecoveryHygieneTest`.)
 
 **A shift ended by hand (#1533).** When recognition misses a shift's end, the dasher ends it from Home's
 end-shift sheet. The sheet dispatches `Observation.UiInput(action = end_shift)` carrying `targetPlatform`,

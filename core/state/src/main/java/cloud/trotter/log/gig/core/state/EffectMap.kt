@@ -44,6 +44,7 @@ import cloud.trotter.log.gig.domain.state.TaskSubFlow
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
+import cloud.trotter.log.gig.domain.pipeline.NodeRef
 import cloud.trotter.log.gig.domain.pipeline.ObservationPayload
 import cloud.trotter.log.gig.domain.state.UNKNOWN_STORE
 import cloud.trotter.log.gig.domain.state.customerLabel
@@ -313,19 +314,7 @@ class EffectMap @Inject constructor(
             ParsedFieldsGate.FieldEquals("isExpanded", false), flowObs.parsed,
         )
         if (!collapsed) return emptyList()
-        return listOf(
-            AppEffect.ScheduleTimeout(
-                durationMs = graceConfig.forPlatform(flowObs.platform).expandSettleMs,
-                type = TimeoutType.SETTLE_UI,
-                platform = flowObs.platform.takeIf { it != Platform.Unknown },
-                payload = ObservationPayload.DeferredAction(
-                    action = action.wire,
-                    platform = flowObs.platform.wire,
-                    ruleId = flowObs.ruleId,
-                    target = target,
-                ),
-            ),
-        )
+        return listOf(settleUiArm(flowObs, action, target))
     }
 
     /**
@@ -347,18 +336,32 @@ class EffectMap @Inject constructor(
         // shared global R0 slot — re-keyed off `pendingOffers`, or auto-confirm silently dies.
         val hasLiveOffer = next.regions.platforms[flowObs.platform]?.presentedOffer() != null
         if (!hasLiveOffer) return emptyList()
-        return listOf(
-            AppEffect.ScheduleTimeout(
-                durationMs = graceConfig.forPlatform(flowObs.platform).expandSettleMs,
-                type = TimeoutType.SETTLE_UI,
-                platform = flowObs.platform.takeIf { it != Platform.Unknown },
-                payload = ObservationPayload.DeferredAction(
-                    action = action.wire,
-                    platform = flowObs.platform.wire,
-                    ruleId = flowObs.ruleId,
-                    target = target,
-                ),
+        return listOf(settleUiArm(flowObs, action, target))
+    }
+
+    /**
+     * The deferred app-owned tap behind a SETTLE_UI wait, shared by [diffExpandAction] and
+     * [diffConfirmDeclineAction]. #1076: the arm carries its deadline (`obs.timestamp` + the settle
+     * wait) as `deadlineMs`, so a tail-replayed arm fires on that deadline after a restart instead of
+     * a full settle wait late, and a live arm queued behind other effects does not stretch the wait.
+     */
+    private fun settleUiArm(
+        flowObs: Observation.Screen,
+        action: RuleAction,
+        target: NodeRef,
+    ): AppEffect.ScheduleTimeout {
+        val settleMs = graceConfig.forPlatform(flowObs.platform).expandSettleMs
+        return AppEffect.ScheduleTimeout(
+            durationMs = settleMs,
+            type = TimeoutType.SETTLE_UI,
+            platform = flowObs.platform.takeIf { it != Platform.Unknown },
+            payload = ObservationPayload.DeferredAction(
+                action = action.wire,
+                platform = flowObs.platform.wire,
+                ruleId = flowObs.ruleId,
+                target = target,
             ),
+            deadlineMs = flowObs.timestamp + settleMs,
         )
     }
 

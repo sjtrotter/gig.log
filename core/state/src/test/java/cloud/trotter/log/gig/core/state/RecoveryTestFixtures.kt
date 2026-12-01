@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
+import java.time.Clock
 
 /**
  * The in-memory persistence and wiring every `StateManagerV2` recovery test needs (#1054 round 4).
@@ -98,6 +99,7 @@ internal fun recoveryManager(
     snapshotDao: AppStateSnapshotDao,
     engine: EffectExecutor,
     dispatcher: CoroutineDispatcher,
+    clock: Clock = Clock.systemUTC(),
 ): StateManagerV2 {
     val pipeline: PipelineV2 = mock()
     whenever(pipeline.events).thenReturn(MutableSharedFlow(extraBufferCapacity = 16))
@@ -114,6 +116,7 @@ internal fun recoveryManager(
         snapshots = SnapshotStore(snapshotDao),
         defaultDispatcher = dispatcher,
         ioDispatcher = dispatcher,
+        clock = clock,
     )
 }
 

@@ -828,6 +828,17 @@ data class PendingDestructive(
      */
     val servedFrom: Long? = null,
     /**
+     * `AppState.timestamp` at the restore that set [servedFrom] (#1083): the newest observation that
+     * restore already counted. Null whenever [servedFrom] is null, and on a snapshot written before
+     * this field existed (which keeps the old arithmetic).
+     *
+     * The next restore counts only observation time past BOTH anchors. Without it a wall-clock
+     * rollback broke the fixed point: a grace restored at 90 000 over a last observation at 102 000
+     * served its remaining 8 000 ms, and a second restart with no observation in between measured
+     * `102 000 − 90 000` as observed window and committed at once.
+     */
+    val servedLastSeen: Long? = null,
+    /**
      * The `obs.timestamp` that last SET or MOVED this deadline (#1054 round 7) — the accounting
      * anchor for how much of the CURRENT window has been observed. Null on a pre-round-7 snapshot,
      * where [since] is the fallback — correct unless that snapshot already holds a rollback-tightened

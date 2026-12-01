@@ -5,7 +5,6 @@ import cloud.trotter.log.gig.domain.di.IoDispatcher
 import cloud.trotter.log.gig.domain.model.state.StateEvent
 import cloud.trotter.log.gig.domain.model.state.TimeoutEvent
 import cloud.trotter.log.gig.domain.pipeline.Observation
-import cloud.trotter.log.gig.domain.pipeline.ObservationPayload
 import cloud.trotter.log.gig.domain.pipeline.TimeoutType
 import cloud.trotter.log.gig.domain.state.AppState
 import cloud.trotter.log.gig.domain.state.Platform
@@ -379,9 +378,9 @@ class StateManagerV2 @Inject constructor(
 
     /**
      * Re-arm the wake timers of what the recovery kept (#1054) — the destructive grace, at the
-     * deadline `recoveryHygiene` re-based so it serves its remaining window live, and the
-     * pause-safety net at the platform's own countdown. [pendingDeadlineTimers] owns that list and
-     * names everything it deliberately omits.
+     * deadline `recoveryHygiene` re-based so it serves its remaining window live, the pause-safety
+     * net at the platform's own countdown, a store-less hold, and the presented offer's expiry
+     * (#1076). [pendingDeadlineTimers] owns that list and names everything it deliberately omits.
      *
      * Without this a restored pending has nothing behind it: `restoreState` installs it straight
      * from the snapshot, and the tail fold emits a `ScheduleTimeout` only where the TAIL itself
@@ -390,7 +389,8 @@ class StateManagerV2 @Inject constructor(
      * which an offline, backgrounded dash need never produce; a restore into Paused had no timer of
      * ANY kind before round 4 made the safety deadline state.
      *
-     * The effect carries the ABSOLUTE deadline and a `GraceWake` identity, and nothing else:
+     * The effect carries the ABSOLUTE deadline and the pending's identity (a `GraceWake`
+     * generation, or an offer's `OfferExpiry` instance), and nothing else:
      * `durationMs` is the 1 ms floor because the engine ignores it whenever `deadlineMs` is set.
      * That matters here more than anywhere — the engine is a queue, and this emission lands behind
      * every effect the tail replay just produced, so a duration computed at THIS moment could start
@@ -402,7 +402,7 @@ class StateManagerV2 @Inject constructor(
     private fun rearmRecoveredTimers(restored: AppState) {
         val pendings = restored.pendingDeadlineTimers()
         if (pendings.isEmpty()) return
-        Timber.tag("StateMachine").i("Recovery re-armed %d grace timers", pendings.size)
+        Timber.tag("StateMachine").i("Recovery re-armed %d timers", pendings.size)
         pendings.forEach { pending ->
             engine.process(
                 AppEffect.ScheduleTimeout(
@@ -412,8 +412,8 @@ class StateManagerV2 @Inject constructor(
                     durationMs = 1L,
                     type = pending.type,
                     platform = pending.platform,
-                    payload = ObservationPayload.GraceWake(pending.wake.wakeId.value),
-                    deadlineMs = pending.wake.deadline,
+                    payload = pending.payload,
+                    deadlineMs = pending.deadline,
                 ),
                 recovering = false,
                 correlationVersion = restored.correlationVersion,

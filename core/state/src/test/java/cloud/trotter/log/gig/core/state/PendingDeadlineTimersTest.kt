@@ -2,6 +2,7 @@ package cloud.trotter.log.gig.core.state
 
 import cloud.trotter.log.gig.domain.capture.ReplayMetadata
 import cloud.trotter.log.gig.domain.pipeline.Observation
+import cloud.trotter.log.gig.domain.pipeline.ObservationPayload
 import cloud.trotter.log.gig.domain.state.ParsedFields
 import cloud.trotter.log.gig.domain.pipeline.TimeoutType
 import cloud.trotter.log.gig.domain.state.AppState
@@ -26,10 +27,10 @@ import org.junit.Test
 /**
  * #1054 part 2 — [pendingDeadlineTimers], the enumeration of what crash recovery RE-ARMS.
  *
- * Since round 3 that is the destructive grace and nothing else. Everything else deadline-bearing is
- * either dropped as stale evidence by [recoveryHygiene] (the settle park, the graced resume) or a
- * pre-existing gap this issue does not close (`OFFER_EXPIRY`, `SESSION_PAUSED_SAFETY`, `SETTLE_UI`
- * — tracked as #1076). These tests pin the boundary in both directions, because the tempting
+ * The destructive grace, the pause-safety net, the store-less hold and (since #1076) the presented
+ * offer's expiry. Everything else deadline-bearing is dropped as stale evidence by [recoveryHygiene]
+ * (the settle park, the graced resume) or lives only in a timer's payload (`SETTLE_UI`). These tests
+ * pin the boundary in both directions, because the tempting
  * mistake in either is silent: enumerate one more and a phantom dash gets minted, enumerate one
  * fewer and a dash never ends.
  *
@@ -78,7 +79,7 @@ class PendingDeadlineTimersTest {
      * (type, platform, deadline) — what an enumeration test is actually about. The `wakeId` is
      * MINTED by the hygiene, so it is not a fixture value; it gets its own test below.
      */
-    private fun List<PendingDeadline>.described() = map { Triple(it.type, it.platform, it.wake.deadline) }
+    private fun List<PendingDeadline>.described() = map { Triple(it.type, it.platform, it.deadline) }
 
     @Test
     fun `a state with no pendings enumerates nothing`() {
@@ -115,8 +116,8 @@ class PendingDeadlineTimersTest {
             val timer = cleaned.pendingDeadlineTimers().single()
             assertEquals(TimeoutType.GRACE_COMMIT, timer.type)
             assertEquals(platform, timer.platform)
-            assertEquals(kept.deadline, timer.wake.deadline)
-            assertEquals(kept.wakeId.value, timer.wake.wakeId.value)
+            assertEquals(kept.deadline, timer.deadline)
+            assertEquals(ObservationPayload.GraceWake(kept.wakeId.value), timer.payload)
         }
     }
 
@@ -399,22 +400,32 @@ class PendingDeadlineTimersTest {
         // The other side: the tighten sites re-derive their pending on most frames without
         // changing anything, and re-minting there would cancel and re-arm the timer every frame —
         // while clearing the anchor would restart the serve-live accounting for no reason.
+        // #1083 item 5: `windowFrom` is seeded distinct from `since` (the fallback anchor) and from
+        // the frame's own time, and the builder hands back a pending WITHOUT the anchors, so only the
+        // installer's keep branch can put them back: a dropped or re-stamped anchor fails here
+        // instead of passing on a `?:` fallback.
         val restored = PendingDestructive(
             kind = DestructiveKind.SESSION_END,
             since = 10_000L,
             deadline = 110_000L,
             servedFrom = 100_000L,
+            servedLastSeen = 95_000L,
+            windowFrom = 12_000L,
             wakeId = PlatformRegion(Platform.DoorDash, wakeSeq = (4L) - 1L).mintWakeId().second,
         )
         val same = region(Platform.DoorDash, destructive = restored)
             .withWakeIdIfDeadlineMoved(restored, WindowStart.Live(90_000L)) { wakeId ->
-                restored.copy(authoritative = true, wakeId = wakeId)
+                restored.copy(
+                    authoritative = true, wakeId = wakeId,
+                    servedFrom = null, servedLastSeen = null, windowFrom = null,
+                )
             }
             .pendingDestructive!!
 
         assertEquals(4L, same.wakeId.value)
         assertEquals(100_000L, same.servedFrom)
-        assertEquals("and its window anchor", 10_000L, same.windowFrom ?: 10_000L)
+        assertEquals("and the restore's own lastSeen", 95_000L, same.servedLastSeen)
+        assertEquals("and its window anchor", 12_000L, same.windowFrom)
     }
 
     @Test
@@ -467,6 +478,48 @@ class PendingDeadlineTimersTest {
     }
 
     @Test
+    fun `after a clock ROLLBACK a second restart with no observation serves the same window (#1083)`() {
+        // The issue's numbers. Armed at 100 000 for 10 s, last observation at 102 000, so 8 s are
+        // left. The clock rolls back while the app is dead and the first restore runs at 90 000:
+        // `servedFrom` lands BEHIND the last observation. Before #1083 a second restart with no
+        // observation in between measured `102 000 - 90 000` as observed window and committed at
+        // once. (Clamping at the deadline, the issue's other option, spends it too:
+        // `min(102 000, 98 000) - 90 000` is the whole 8 000 ms.)
+        val grace = PendingDestructive(
+            kind = DestructiveKind.SESSION_END, since = 100_000L, deadline = 110_000L, windowFrom = 100_000L,
+            wakeId = PlatformRegion(Platform.DoorDash, wakeSeq = 99L).mintWakeId().second,
+        )
+        val crashed = state(region(Platform.DoorDash, destructive = grace)).copy(timestamp = 102_000L)
+
+        val first = crashed.recoveryHygiene(nowMs = 90_000L)
+        val firstPend = first.regions.platforms.getValue(Platform.DoorDash).pendingDestructive!!
+        assertEquals("the first restore serves the 8 s left", 98_000L, firstPend.deadline)
+        assertEquals(90_000L, firstPend.servedFrom)
+        assertEquals("and records the observation it already counted", 102_000L, firstPend.servedLastSeen)
+
+        val second = first.recoveryHygiene(nowMs = 90_100L)
+        assertEquals(
+            "the same 8 s again, not an immediate commit",
+            98_100L,
+            second.regions.platforms.getValue(Platform.DoorDash).pendingDestructive?.deadline,
+        )
+        val third = second.recoveryHygiene(nowMs = 90_200L)
+        assertEquals(
+            "and a crash loop keeps serving it",
+            98_200L,
+            third.regions.platforms.getValue(Platform.DoorDash).pendingDestructive?.deadline,
+        )
+
+        // The anchor does not freeze the accounting: a live frame past the counted observation is
+        // real observed window. 1 s observed after the first restore leaves 7 s.
+        val observed = first.copy(timestamp = 103_000L).recoveryHygiene(nowMs = 104_000L)
+        assertEquals(
+            104_000L + 7_000L,
+            observed.regions.platforms.getValue(Platform.DoorDash).pendingDestructive?.deadline,
+        )
+    }
+
+    @Test
     fun `a re-based grace takes a FRESH generation, and keeps its arm time`() {
         val cleaned = state(region(Platform.DoorDash, destructive = destructive))
             .recoveryHygiene(nowMs = NOW)
@@ -476,8 +529,8 @@ class PendingDeadlineTimersTest {
         assertEquals("`since` never moves — #732 stamps the commit at it", 10_500L, pend.since)
         assertEquals(
             "and the enumerator carries that generation to the arm",
-            pend.wakeId.value,
-            cleaned.pendingDeadlineTimers().single { it.type == TimeoutType.GRACE_COMMIT }.wake.wakeId.value,
+            ObservationPayload.GraceWake(pend.wakeId.value),
+            cleaned.pendingDeadlineTimers().single { it.type == TimeoutType.GRACE_COMMIT }.payload,
         )
     }
 

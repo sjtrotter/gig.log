@@ -1848,6 +1848,11 @@ class EffectMapTest {
             .filter { it.type == cloud.trotter.log.gig.domain.pipeline.TimeoutType.SETTLE_UI }
         assertEquals(1, scheduled.size)
         assertEquals(EffectMap.EXPAND_SETTLE_MS, scheduled[0].durationMs)
+        assertEquals(
+            "#1076: the arm carries its deadline, so a replayed arm fires on it, not a settle wait late",
+            obs.timestamp + EffectMap.EXPAND_SETTLE_MS,
+            scheduled[0].deadlineMs,
+        )
         val deferred = scheduled[0].payload as ObservationPayload.DeferredAction
         assertEquals(RuleAction.EXPAND_EARNINGS.wire, deferred.action)
         assertEquals("com.example:id/btn", deferred.target.viewIdSuffix)
@@ -1899,10 +1904,12 @@ class EffectMapTest {
     @Test
     fun `confirm-decline screen with bound target during an offer schedules a deferred CONFIRM_DECLINE (#577)`() {
         // prev already OfferPresented so no offer-presentation noise; the confirm dialog is mid-offer.
-        val effects = effectMap.diff(offerPresentedState(), offerPresentedState(), confirmDeclineObs())
+        val obs = confirmDeclineObs()
+        val effects = effectMap.diff(offerPresentedState(), offerPresentedState(), obs)
         val scheduled = effects.filterIsInstance<AppEffect.ScheduleTimeout>()
             .filter { it.type == cloud.trotter.log.gig.domain.pipeline.TimeoutType.SETTLE_UI }
         assertEquals(1, scheduled.size)
+        assertEquals("#1076: carries its deadline", obs.timestamp + EffectMap.EXPAND_SETTLE_MS, scheduled[0].deadlineMs)
         val deferred = scheduled[0].payload as ObservationPayload.DeferredAction
         assertEquals(RuleAction.CONFIRM_DECLINE.wire, deferred.action)
         // No direct tap — the engine's quick-declines setting gate decides at fire time.

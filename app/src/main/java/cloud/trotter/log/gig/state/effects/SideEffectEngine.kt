@@ -250,8 +250,9 @@ class SideEffectEngine @Inject constructor(
         // replayed stamp happens to exceed. Round 4 tried to cancel these after the fact, which
         // cannot work: by the time the reconcile runs the coroutine has already fired.
         //
-        // `OFFER_EXPIRY` and `SETTLE_UI` are deliberately NOT in the set — nothing re-arms them
-        // after a restore, so suppressing them would strand an offer (#1076).
+        // `OFFER_EXPIRY` is in the set since #1076: the recovery re-arms a restored offer's expiry
+        // at the card's own deadline. `SETTLE_UI` is not — a deferred tap lives only in its timer's
+        // payload, so its replayed arm keeps running, on its own `deadlineMs`.
         val regionTimerType = when (effect) {
             is AppEffect.ScheduleTimeout -> effect.type
             is AppEffect.CancelTimeout -> effect.type
@@ -635,14 +636,12 @@ class SideEffectEngine @Inject constructor(
             EffectVerb.ODOMETER_START, EffectVerb.ODOMETER_STOP,
             EffectVerb.ODOMETER_PAUSE, EffectVerb.ODOMETER_RESUME ->
                 Timber.tag("Effects").w("Rule verb %s is retired — the odometer is cross-platform arbitrated (#438 B5)", e.verb)
-            EffectVerb.SCHEDULE_TIMEOUT -> scheduleTimeoutFromArgs(
-                e.args,
-                Platform.fromRuleId(e.ruleId).takeIf { it != Platform.Unknown },
-            )
-            EffectVerb.CANCEL_TIMEOUT -> cancelTimeoutFromArgs(
-                e.args,
-                Platform.fromRuleId(e.ruleId).takeIf { it != Platform.Unknown },
-            )
+            // #1076 (#1083 item 4): RETIRED as rule verbs. Every `TimeoutType` belongs to a state
+            // machine pending that arms, identifies and cancels its own wake; a rule arm carried no
+            // identity, so its fire could pass for a legacy one (`safetyFireIsAuthoritative`), and a
+            // rule cancel could strand a grace with no timer behind it. No shipped rule declares them.
+            EffectVerb.SCHEDULE_TIMEOUT, EffectVerb.CANCEL_TIMEOUT ->
+                Timber.tag("Effects").w("Rule verb %s is retired — timers belong to the state machine (#1076)", e.verb)
         }
         return true
     }
@@ -740,21 +739,6 @@ class SideEffectEngine @Inject constructor(
         bubbleManager.endSession(platformName)
     }
 
-    private fun scheduleTimeoutFromArgs(
-        args: Map<String, String>,
-        platform: Platform?,
-    ) {
-        val typeWire = args["type"] ?: return
-        val type = try {
-            TimeoutType.valueOf(typeWire)
-        } catch (_: IllegalArgumentException) {
-            Timber.tag("Effects").w("Unknown timeout type: %s", typeWire)
-            return
-        }
-        val durationMs = args["durationMs"]?.toLongOrNull() ?: return
-        scheduleTimer(type, durationMs, platform, payload = null)
-    }
-
     /**
      * THE timer pattern (#406): LAZY start so the map entry exists before the
      * body can run; the completion handler removes only ITSELF (two-arg
@@ -825,19 +809,6 @@ class SideEffectEngine @Inject constructor(
         job.invokeOnCompletion { activeTimers.remove(key, job) }
         activeTimers[key] = job
         job.start()
-    }
-
-    private fun cancelTimeoutFromArgs(args: Map<String, String>, platform: Platform?) {
-        val typeWire = args["type"] ?: return
-        val type = try {
-            TimeoutType.valueOf(typeWire)
-        } catch (_: IllegalArgumentException) {
-            Timber.tag("Effects").w("Unknown timeout type: %s", typeWire)
-            return
-        }
-        // Untracking happens via the job's self-removing completion handler.
-        // Keyed by (type, platform) to mirror the rule-driven schedule (#438 item 1).
-        activeTimers[TimerKey(type, platform)]?.cancel()
     }
 
     /**

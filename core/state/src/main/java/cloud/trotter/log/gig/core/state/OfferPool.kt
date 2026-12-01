@@ -104,29 +104,39 @@ internal fun PlatformRegionStepper.leavePresentation(
             val sheet = sheetSightingCounts(offer, obs.timestamp, via, region, policy)
             // The card coming back after the last sighting is the dasher cancelling the sheet.
             val cardBack = sheet && (offer.lastCardFrameAt ?: Long.MIN_VALUE) > (offer.declineSheetSeenAt ?: Long.MAX_VALUE)
-            val entry = PooledOffer(
-                offer = offer.copy(targets = emptyMap()),
-                leftAt = obs.timestamp,
-                via = via,
-                sessionId = region.session?.sessionId,
-                candidateStoreKeys = candidateStoreKeys(offer, region.activeJob),
-                demoted = sheet && !cardBack,
-            )
-            val pool = region.offerPool + entry
+            val demoted = sheet && !cardBack
+            val pooled = region.pooling(offer, leftAt = obs.timestamp, via = via, demoted = demoted)
             Timber.tag(TAG).d(
                 "#1119 offer %s pooled via %s (pool=%d)%s",
-                offer.offerHash.take(8), via, pool.size,
+                offer.offerHash.take(8), via, pooled.offerPool.size,
                 when {
-                    entry.demoted && via == PoolEntryVia.EXPIRY_TIMER ->
+                    demoted && via == PoolEntryVia.EXPIRY_TIMER ->
                         " demoted by the decline sheet standing until the timer"
-                    entry.demoted -> " demoted by the decline sheet"
+                    demoted -> " demoted by the decline sheet"
                     cardBack -> " card back after the decline sheet"
                     else -> ""
                 },
             )
-            region.copy(pendingOffers = rest, offerPool = pool)
+            pooled
         }
     }
+}
+
+/**
+ * The one pool-entry shape: [offer] (an element of `pendingOffers`, by identity) leaves presentation at [leftAt] and
+ * waits in the pool. [leavePresentation] calls it for a card that left with no click outcome; crash recovery calls it
+ * for a restored card whose expiry passed while the process was dead (#1076, `recoveryHygiene`).
+ */
+internal fun PlatformRegion.pooling(offer: PendingOffer, leftAt: Long, via: PoolEntryVia, demoted: Boolean): PlatformRegion {
+    val entry = PooledOffer(
+        offer = offer.copy(targets = emptyMap()),
+        leftAt = leftAt,
+        via = via,
+        sessionId = session?.sessionId,
+        candidateStoreKeys = candidateStoreKeys(offer, activeJob),
+        demoted = demoted,
+    )
+    return copy(pendingOffers = pendingOffers.filterNot { it === offer }, offerPool = offerPool + entry)
 }
 
 /**
