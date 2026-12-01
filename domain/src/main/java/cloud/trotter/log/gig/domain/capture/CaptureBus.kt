@@ -41,4 +41,21 @@ interface CaptureBus {
         envelopeJson: String,
         contentHash: Int? = null,
     ): String?
+
+    /**
+     * #1722: write an UNKNOWN screen that `FrameGate` refused (its shared diagnostic cap or dedup) to disk only. It
+     * is never held for census pairing, and its dedup must not hide a later admitted sighting of the same layout
+     * from [offer], so the census sees exactly what it saw before. Defaults to [offer] for test fakes; the debug
+     * `DiskCaptureBus` and the release `NoOpCaptureBus` override it.
+     *
+     * @return The [captureId] if the capture was written, null if deduped/skipped.
+     */
+    fun offerDiskOnly(
+        captureId: String,
+        source: String,
+        classification: String?,
+        platform: String,
+        envelopeJson: String,
+        contentHash: Int?,
+    ): String? = offer(captureId, source, classification, platform, envelopeJson, contentHash)
 }

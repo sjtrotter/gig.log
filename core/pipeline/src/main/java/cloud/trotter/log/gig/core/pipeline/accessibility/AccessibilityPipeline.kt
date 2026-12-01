@@ -9,6 +9,7 @@ import cloud.trotter.log.gig.domain.model.accessibility.UiNode
 import cloud.trotter.log.gig.domain.state.ParsedFields
 import cloud.trotter.log.gig.domain.state.Platform
 import cloud.trotter.log.gig.core.pipeline.CaptureWriter
+import cloud.trotter.log.gig.core.pipeline.Classified
 import cloud.trotter.log.gig.core.pipeline.FrameGate
 import cloud.trotter.log.gig.core.pipeline.passesContentGates
 import cloud.trotter.log.gig.core.pipeline.ObservationClassifier
@@ -217,6 +218,7 @@ class AccessibilityPipeline @Inject constructor(
             if (!frameGate.admit(obs, contentHash)) {
                 stats.onDuplicateSuppressed()
                 Timber.v("Dedup: suppressed %s", obs.target)
+                captureUnadmitted(classified, event)
                 return@mapNotNull null
             }
             // #1573: the census clear boundary, read once per admitted screen before its capture and any build, so a
@@ -284,6 +286,23 @@ class AccessibilityPipeline @Inject constructor(
         }
         .onEach { stats.onForwarded() }
 
+    /**
+     * #1722: an UNKNOWN screen `FrameGate` refused still goes to the disk capture, under the writer's own
+     * per-platform limit, so one platform's flood of new screens cannot fill the gate's shared cap and hide another
+     * platform's. Disk only: the frame reaches no health sample, shadow worker, parse-shortfall count, census
+     * publish, census boundary read or envelope hold, and is dropped as before. Debug only: a disabled bus (release)
+     * does nothing here. Fail-open: a capture failure costs this capture, never the flow.
+     */
+    private fun captureUnadmitted(classified: Classified<*>, event: PipelineEvent) {
+        val obs = classified.observation
+        if (obs !is Observation.Screen || event !is PipelineEvent.Screen) return
+        if (obs.target != UNKNOWN_TARGET || !captureWriter.isEnabled) return
+        try {
+            captureWriter.captureUnadmittedScreen(obs, event, classified.redaction)
+        } catch (e: Exception) {
+            Timber.tag("Pipeline").w("UNKNOWN disk-only capture failed (%s); frame unaffected", e.javaClass.simpleName)
+        }
+    }
 }
 
 /**
