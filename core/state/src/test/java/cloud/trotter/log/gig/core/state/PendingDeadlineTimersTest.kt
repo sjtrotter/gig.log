@@ -29,7 +29,8 @@ import org.junit.Test
  *
  * The destructive grace, the pause-safety net, the store-less hold and (since #1076) the presented
  * offer's expiry. Everything else deadline-bearing is dropped as stale evidence by [recoveryHygiene]
- * (the settle park, the graced resume) or lives only in a timer's payload (`SETTLE_UI`). These tests
+ * (the settle park, the graced resume) or lives only in a timer's payload and is not recovered
+ * (`SETTLE_UI`). These tests
  * pin the boundary in both directions, because the tempting
  * mistake in either is silent: enumerate one more and a phantom dash gets minted, enumerate one
  * fewer and a dash never ends.

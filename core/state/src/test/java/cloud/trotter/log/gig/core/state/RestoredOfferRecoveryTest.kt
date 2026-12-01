@@ -237,4 +237,44 @@ class RestoredOfferRecoveryTest {
         assertTrue("the work is a bare job", region.activeJob!!.acceptedOffers.isEmpty())
         manager.close()
     }
+
+    @Test
+    fun `a buffered refresh of the timed-out card does not re-present it for a buffered accept to take`() = runTest {
+        // Sol r1 S1: presented at 1 000, TTL to 121 000, a refresh of the SAME card buffered at 120 500, then an
+        // accept and work at another store, all buffered while a restore at 123 000 runs. The hygiene pools the card
+        // first; the refresh, stamped inside the card's lifetime, must not mint it again with a fresh expiry.
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val engine = RecordingEngine()
+        val manager = recoveryManager(
+            journalDao = FakeObservationDao(),
+            snapshotDao = FakeSnapshotDao(snapshotOf(PoolDriver().step(PF.card(cardAt, "hA")).state)),
+            engine = engine,
+            dispatcher = dispatcher,
+            clock = clockAt(123_000L),
+        )
+        manager.dispatch(PF.card(120_500L, "hA"))
+        manager.dispatch(PF.accept(122_000L))
+        manager.dispatch(PF.pickup(122_500L, store = otherStore))
+        manager.initialize()
+        runCurrent()
+
+        assertTrue("nothing accepted", engine.outcomes().isEmpty())
+        assertTrue(
+            "no second presentation of the same card",
+            engine.processed.none { (it.effect as? AppEffect.LogEvent)?.event?.type == AppEventType.OFFER_RECEIVED },
+        )
+        assertTrue("and no expiry armed for one", engine.expiryArms().isEmpty())
+        val region = dd(manager.state.value)
+        assertNull(region.presentedOffer())
+        assertEquals(instance, region.offerPool.single().instanceKey)
+        assertTrue("the work is a bare job", region.activeJob!!.acceptedOffers.isEmpty())
+        manager.close()
+    }
+
+    @Test
+    fun `a card frame stamped AFTER the expiry is a real re-presentation`() {
+        val d = PoolDriver(crashedWithCard().recoveryHygiene(nowMs = restoredPastTtl))
+            .step(PF.card(restoredPastTtl + 100, "hA"))
+        assertEquals(PF.instanceOf(restoredPastTtl + 100), d.region.presentedOffer()?.instanceKey)
+    }
 }

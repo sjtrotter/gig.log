@@ -212,6 +212,9 @@ fun AppState.recoveryHygiene(nowMs: Long): AppState {
  * would consume it as an accepted survivor at any store. Once pooled, the card links only to work at its own store,
  * as a live timeout does, and otherwise ends `OFFER_NOT_TAKEN` at the shift end: one outcome for the instance.
  *
+ * A buffered refresh of the same card stamped at or before that deadline is ignored by the lifecycle
+ * (`expiredBefore` in `OfferLifecycle.kt`), so it cannot re-present the card with a fresh expiry.
+ *
  * Not demoted: the expiry demotion reads the confirm-sheet sighting, which the hygiene has already dropped.
  */
 private fun PlatformRegion.timingOutExpiredOffers(nowMs: Long): PlatformRegion =
@@ -278,9 +281,10 @@ internal data class PendingDeadline(
  * - **`MODE_RESUME_COMMIT`** and **`SESSION_PAY_SETTLE`** — NOT re-armed, because [recoveryHygiene]
  *   dropped the pendings as stale evidence. No cancel is needed either: the replay never armed one,
  *   because `SideEffectEngine` skips a region timer while recovering (round 5).
- * - **`SETTLE_UI`** — not re-armed: a deferred tap lives only in its timer's payload, not in state.
- *   A tail-replayed arm still runs (it is not a region timer) and, carrying `deadlineMs` since
- *   #1076, fires on its own deadline; the tap is then re-verified at fire time as any tap is.
+ * - **`SETTLE_UI`** — not recovered: a deferred tap lives only in its timer's payload, not in state,
+ *   and the journal stores no screen targets, so the tail replay cannot re-emit its arm either. A
+ *   tap pending at the crash is lost (the dasher taps by hand). Supporting it would need targets in
+ *   the journal; not built.
  *
  * Pure, total, and platform-agnostic: the platform comes from the region itself, never a literal
  * (Principle 8).

@@ -251,8 +251,9 @@ class SideEffectEngine @Inject constructor(
         // cannot work: by the time the reconcile runs the coroutine has already fired.
         //
         // `OFFER_EXPIRY` is in the set since #1076: the recovery re-arms a restored offer's expiry
-        // at the card's own deadline. `SETTLE_UI` is not — a deferred tap lives only in its timer's
-        // payload, so its replayed arm keeps running, on its own `deadlineMs`.
+        // at the card's own deadline. `SETTLE_UI` is not, and is not recovered at all: a deferred tap
+        // lives only in its timer's payload, and the journal stores no screen targets, so the replay
+        // never re-emits one. A tap pending at the crash is lost; the dasher taps it by hand.
         val regionTimerType = when (effect) {
             is AppEffect.ScheduleTimeout -> effect.type
             is AppEffect.CancelTimeout -> effect.type

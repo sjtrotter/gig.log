@@ -1849,7 +1849,7 @@ class EffectMapTest {
         assertEquals(1, scheduled.size)
         assertEquals(EffectMap.EXPAND_SETTLE_MS, scheduled[0].durationMs)
         assertEquals(
-            "#1076: the arm carries its deadline, so a replayed arm fires on it, not a settle wait late",
+            "#1076: the arm carries its deadline, so a queued arm does not stretch the settle wait",
             obs.timestamp + EffectMap.EXPAND_SETTLE_MS,
             scheduled[0].deadlineMs,
         )

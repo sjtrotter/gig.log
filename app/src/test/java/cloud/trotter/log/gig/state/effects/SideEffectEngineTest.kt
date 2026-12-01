@@ -1163,10 +1163,10 @@ class SideEffectEngineTest {
         }
         runCurrent()
 
-        // `SETTLE_UI` is deliberately NOT in `REGION_TIMERS`: a deferred tap lives only in its
-        // timer's payload, so nothing re-arms it after a restore and suppressing it would drop the
-        // tap. Its replayed arm keeps running, and since #1076 it carries its deadline: one already
-        // past fires at the 1 ms floor, not a full settle wait (the stale 10 s here) after the restart.
+        // `SETTLE_UI` is deliberately NOT in `REGION_TIMERS`, so a recovering-mode arm still runs.
+        // (The production replay never emits one — the journal stores no screen targets — but the
+        // engine does not rely on that.) Since #1076 the arm carries its deadline: one already past
+        // fires at the 1 ms floor, not after the stale 10 s duration.
         engine.process(
             AppEffect.ScheduleTimeout(
                 durationMs = 10_000,

@@ -297,8 +297,8 @@ enum class TimeoutType {
          * `OFFER_EXPIRY` joined in #1076: the presented offer is region state, and the recovery
          * re-arms its expiry at the card's own deadline (or times the card out), so a replayed arm
          * has nothing to add. `SETTLE_UI` is deliberately absent: a deferred tap lives only in its
-         * timer's payload, nothing re-arms it, so its replayed arm still runs, on its own
-         * `deadlineMs`.
+         * timer's payload and is not recovered (the journal stores no screen targets, so the
+         * replay never re-emits its arm).
          */
         val REGION_TIMERS: Set<TimeoutType> = setOf(
             GRACE_COMMIT,

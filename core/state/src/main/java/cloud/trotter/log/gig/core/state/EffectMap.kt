@@ -342,8 +342,9 @@ class EffectMap @Inject constructor(
     /**
      * The deferred app-owned tap behind a SETTLE_UI wait, shared by [diffExpandAction] and
      * [diffConfirmDeclineAction]. #1076: the arm carries its deadline (`obs.timestamp` + the settle
-     * wait) as `deadlineMs`, so a tail-replayed arm fires on that deadline after a restart instead of
-     * a full settle wait late, and a live arm queued behind other effects does not stretch the wait.
+     * wait) as `deadlineMs`, so an arm queued behind other effects does not stretch the wait. It does
+     * not make the tap survive a crash: the journal stores no screen targets, so the replay never
+     * re-emits this arm, and a tap pending at the crash is lost.
      */
     private fun settleUiArm(
         flowObs: Observation.Screen,

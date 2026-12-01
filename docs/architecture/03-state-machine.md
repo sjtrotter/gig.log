@@ -147,7 +147,8 @@ contradicting read on the expiring frame supersede it. **There is no re-arm logi
 rounds 1–3's early-wake re-arm, equality carve-out and its `(type, platform)` narrowing were four
 patches on one substitution of coincidence for identity, and all four are deleted. The arms also
 carry `deadlineMs`, so a tail-REPLAYED arm lands on time instead of a full window late
-(the `OFFER_EXPIRY` and `SETTLE_UI` arms carry it too since #1076), and the pause-safety net joined the shared diff as
+(the `OFFER_EXPIRY` and `SETTLE_UI` arms carry it too since #1076; the offer's is re-armed by recovery instead,
+and a settle arm is never replayed, see the recovery paragraph), and the pause-safety net joined the shared diff as
 the fourth region timer (see the recovery paragraph).
 **(f) a contradicting read on the expiring frame supersedes the park** it contradicts, rather than
 committing the stale figure and re-parking the fresh one.
@@ -254,7 +255,11 @@ the hygiene pools it `via EXPIRY_TIMER` at its own deadline, exactly as its fire
 ends `OFFER_NOT_TAKEN` at the shift end — one outcome per instance. That is decided on the installed
 state, not left to a 1 ms timer fire, because live events buffered during the restore are processed
 before any fire: an accept click among them would latch onto a card long gone from the platform, and
-the next task frame would consume it as an accepted survivor at any store (the phantom accept). A card
+the next task frame would consume it as an accepted survivor at any store (the phantom accept). A
+buffered refresh of that same card (same hash or presentation key) stamped at or before its deadline
+is then ignored by `pushOrReplaceOffer` (`expiredBefore`, keyed on the `EXPIRY_TIMER` pool entry's
+`leftAt`), so it cannot mint the card again with a fresh expiry; a frame stamped after it is a real
+re-presentation. A card
 a click already decided (a committed decline, an accept latch) keeps its decision and its re-armed
 timer, whose immediate fire resolves it through the ordinary expiry. The issue's other framing (a task
 frame stamping `acceptedAt` on the stale card through destination inference) no longer exists: #1119
@@ -306,9 +311,12 @@ LIVE path (`recovering = false`) before `_state.value` is set, `durationMs` is t
 (`deadlineMs` is the authority), and one counts-only INFO line reports the re-arms
 (`Recovery re-armed N timers`, tag `StateMachine`); each restored card timed out by the hygiene logs
 one INFO line with its hash. `OFFER_EXPIRY` is a `TimeoutType.REGION_TIMERS` member since #1076, so the
-replay skips its arms and the reconcile is its sole armer. `SETTLE_UI` is not: a deferred tap lives
-only in its timer's payload, so its replayed arm still runs, now on its own `deadlineMs`, and the tap
-is re-verified at fire time like any other. (The Offline arm's overwrite of a standing `TASK_RETIRE`
+replay skips its arms and the reconcile is its sole armer. **Deferred-action recovery is still not
+supported:** a `SETTLE_UI` tap (expand earnings, confirm decline) lives only in its timer's payload, and
+`ObservationJournal` stores no screen targets, so the tail replay cannot re-emit its arm and nothing
+re-arms it; a tap pending at the crash is lost and the dasher taps by hand. Its arm carries `deadlineMs`
+since #1076 only so a live arm queued behind other effects does not stretch the wait.
+(The Offline arm's overwrite of a standing `TASK_RETIRE`
 with `SESSION_END`, once listed beside these gaps, is CLOSED by #1078's absorb rule below; the re-based
 grace carries `absorbedRetireSince` across recovery, pinned by `StateManagerV2RecoveryHygieneTest`.)
 

@@ -139,7 +139,8 @@ sealed class AppEffect {
          * deadline IS a wall-clock instant (`obs.timestamp` is stamped from
          * `System.currentTimeMillis()` at capture), so handing it over makes a tail-REPLAYED arm
          * land on time instead of a full window late. The `OFFER_EXPIRY` and `SETTLE_UI` arms carry
-         * it too since #1076, so every arm the state machine emits sets it.
+         * it too since #1076, so every arm the state machine emits sets it (a settle arm is still
+         * never replayed: the journal stores no screen targets).
          */
         val deadlineMs: Long? = null,
     ) : AppEffect()
