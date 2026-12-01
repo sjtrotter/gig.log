@@ -466,6 +466,18 @@ id-only `sensitive.known` branches block the payment card page (`payment_cards_p
 History payout ledger (`transaction_history_nav` / `transaction_history_recyclerView`); id-only branches are exempt
 from the marker-keyword rule. `InstacartBatchOfferRecognitionTest`, `InstacartBatchOfferReplayTest`.
 
+**Instacart order screens (#1730).** Three more `sensitive.known` branches block an order's checkout payment step and
+its receipt camera, OCR review and barcode scanner (the shopper's own card purchase; Instacart's receipt camera is
+blocked where DoorDash's receipt scan is recognize-and-redact, `01-sensor-pipelines.md`). Seven recognize-only rules,
+`instacart.screen.order_*` at priority 40-46 (after the batch sheet, ahead of the online/offline rules so a combined
+frame lands on a masking rule), recognize head to store, the Messages list, a chat thread, the chat camera, the
+delivery intro, the delivery page and gather bags on fixed chrome only (the gather title by its `Gather ` prefix,
+never the name's shape). Each declares no `state`, no parse and one blanket redact,
+`{find: {not: {any: [{all: [{hasText: <anchor>}, {not: {hasDescContaining: ""}}]}, …]}}, plainMask: true}`: the
+negated chrome set is the one way to reach every node without a subtree selector, and keeping only exact anchors
+means the masked envelope re-classifies. The negative-corpus frame `…__c1778e.json` (the checkout's sparse first
+frame) is the documented unblocked residual. `InstacartOrderPrivacyTest`, `InstacartOrderScreensReplayTest`.
+
 **An offer's platform time is optional (rules contract 2, #1712).** The `offer` shape required one of
 `deliveryTimeText` / `timeToCompleteMinutes` (`ParsedFieldsFactory.REQUIRED_ONE_OF_BY_SHAPE`, the authoring
 vocabulary and both schema `offer` blocks). The evaluator never read it (it estimates minutes from distance and

@@ -66,11 +66,20 @@ enrols the install there at the next daily run. Nothing reaches a server before 
   capture keeps the screen. gig.log does not see Accept, so an accepted batch is still recorded as not taken when the
   shift ends. Like every platform's rules, they block the shopper's payout, card and banking screens without saving
   them; for Instacart these include the payment card page (the card's last four digits) and the Transaction History
-  payout list, which gig.log blocks and never reads earnings from. Walmart Spark still has no rules. Every Instacart screen these rules do not recognize
-  is UNKNOWN, and so is every Walmart Spark screen. In that build such a screen is handled like any UNKNOWN screen:
-  the sensitive-marker backstop first, then a capture envelope kept on the device (§3, §7) and, only with the census
-  switches on, the census outline or capture text (§6). An unrecognized Instacart screen can show a batch's
-  customer or address, and its capture keeps the screen's text as any UNKNOWN capture does (§3).
+  payout list, which gig.log blocks and never reads earnings from. The rules also cover an accepted batch's order
+  screens (#1730). They block the checkout's payment step, the receipt camera, its review (the receipt's date and
+  total as Instacart reads them) and the receipt barcode scanner: these screens are the shopper's own card purchase,
+  and the camera and scanner are document-image surfaces, so they are dropped like a payout screen, never parsed or
+  stored. One residual: the checkout's first frame, while it draws in, shows no payment value and nothing that
+  separates it from other order pages, so it is not blocked. Seven order screens (head to store, the Messages list, a
+  chat thread, the chat camera, the delivery intro, the delivery page and gather bags) are recognized only so that a
+  capture of them replaces every piece of text with `[redacted]` except the screen's own fixed labels: the customer's
+  name and address, the chat messages, the store, the items and the due time are all masked. These rules read no
+  field and record nothing about the order. Walmart Spark still has no rules. Every Instacart screen these rules do
+  not recognize is UNKNOWN, and so is every Walmart Spark screen. In that build such a screen is handled like any
+  UNKNOWN screen: the sensitive-marker backstop first, then a capture envelope kept on the device (§3, §7) and, only
+  with the census switches on, the census outline or capture text (§6). An unrecognized Instacart screen can show a
+  batch's customer or address, and its capture keeps the screen's text as any UNKNOWN capture does (§3).
   `AccessibilityPackageParityTest` pins, per build, the service config and `<queries>` to the registry's readable
   set, the baseline rules to the bound set, and the unbound rules to the builds that read those platforms;
   `:app:verifyBundledRules` checks each build's packaged rules.
@@ -155,7 +164,7 @@ recognition layer**: the view tree has to be read for a screen to be classified 
 (`AccessibilityNodeMapper`), and a frame that classifies as sensitive is then discarded before any parse,
 persistence or forwarding. That covers DasherDirect / banking balances and transfers, payment screens, the
 dasher's own identity documents, and every document-image capture surface (the license-scan camera, the signature
-pad). The block has two layers: the platform's `sensitive` rules in the ruleset
+pad; in the debug build, Instacart's receipt camera and receipt barcode scanner). The block has two layers: the platform's `sensitive` rules in the ruleset
 (`matchers/rules/doordash/sensitive.json5`) and a rules-independent text-marker backstop (`SensitiveTextMarkers`,
 data from `census-contract`) that drops a frame even when no rule matched. If the rulesets have not loaded, every
 frame is dropped (fail-closed, #432).
@@ -167,7 +176,7 @@ These are recognition and marker filters, not a guarantee that every sensitive l
 A delivery screen names the customer. gig.log needs to tell customers apart (to join a pickup to its drop-off)
 but never needs to know who they are. Customer names and addresses are therefore replaced at the edge by a
 `sha256` digest (`customerNameHash`, `customerAddressHash` — the ruleset's `sha256` parse transform,
-`core/pipeline/.../rules/ParsedFieldsFactory`) before anything is persisted; the parsed customer plaintext is not kept in the event log or analytics tables. The shareable INFO+ log checks every line against known sensitive markers before writing; that finite filter is not a guarantee against every possible name, address or other sensitive detail. Debug capture envelopes are a separate storage surface: recognized screens receive rule redaction, while UNKNOWN screens rely on marker and customer-PII backstops. One of those backstops looks for an address block (#1116): on an UNKNOWN screen, a street line followed by a `City, ST ZIP` line is replaced with `[redacted]`, together with the quoted notes and short number codes in the same block, and a code or quoted note directly above a city line. Other details can still remain in local debug captures, even when upload is off: free text without quotes, inside or outside an address block; a separate unit line such as `Apt 4B` (between the street and the city line it leaves the whole block raw); a street or city line on its own; a city line above its street; a city line inside a container that has its own label; a one-line full address; and a tapped element captured without its address block. On an UNKNOWN screen, the customer's name in a `Return <name> to <store>` task line is also replaced with `[redacted]`; the store name is kept. Whole-display evidence screenshots are raw images (§4). With both developer upload/share toggles enabled and server trust granted, UNKNOWN screen captures can also reach the configured census server, whose operator can read them (§6). The dasher's own first
+`core/pipeline/.../rules/ParsedFieldsFactory`) before anything is persisted; the parsed customer plaintext is not kept in the event log or analytics tables. The shareable INFO+ log checks every line against known sensitive markers before writing; that finite filter is not a guarantee against every possible name, address or other sensitive detail. Debug capture envelopes are a separate storage surface: recognized screens receive rule redaction, while UNKNOWN screens rely on marker and customer-PII backstops. One of those backstops looks for an address block (#1116): on an UNKNOWN screen, a street line followed by a `City, ST ZIP` line is replaced with `[redacted]`, together with the quoted notes and short number codes in the same block, and a code or quoted note directly above a city line. Other details can still remain in local debug captures, even when upload is off: free text without quotes, inside or outside an address block; a separate unit line such as `Apt 4B` (between the street and the city line it leaves the whole block raw); a street or city line on its own; a city line above its street; a city line inside a container that has its own label; a one-line full address; and a tapped element captured without its address block. On an UNKNOWN screen, the customer's name in a `Return <name> to <store>` task line is also replaced with `[redacted]`; the store name is kept. On an UNKNOWN Instacart Messages list, each row's title (the customer's name) and last-message preview are replaced with `[redacted]` by their view ids. Whole-display evidence screenshots are raw images (§4). With both developer upload/share toggles enabled and server trust granted, UNKNOWN screen captures can also reach the configured census server, whose operator can read them (§6). The dasher's own first
 name and last initial (the main-menu greeting) is processed as the app's own user. Merchant (store) names are kept
 as text: they are the driver's business data, not a person.
 
@@ -719,6 +728,15 @@ under `core/pipeline/`, the consent model under `docs/design/rule-capability-con
 
 ## Revision history
 
+- **r37 (2026-12-03)** — §2.1, §2.5, §3: the debug build's Instacart Shopper rules cover an accepted batch's order
+  screens (#1730). They block the checkout's payment step, the receipt camera and its review (the receipt's date and
+  total) and the receipt barcode scanner, which are never parsed or stored; the checkout's first frame while it draws
+  in is a known residual and is not blocked. They recognize seven order screens (head to store, the Messages list, a
+  chat thread, the chat camera, the delivery intro, the delivery page and gather bags) only so that their captures
+  mask every text but the screen's fixed labels; they read nothing and record nothing about the order. On an UNKNOWN
+  frame, the Messages list's row title and preview are masked by view id. The sensitive-marker list gains four
+  Instacart phrases, which the shareable log's scrub also uses. The Privacy page's test-build section
+  (`privacy_test_builds_body`) says so. Receipts created under r35 retain that revision.
 - **r36 (2026-12-03)** — §7: the bubble's chat lines (`chat_messages`, the lines shown in the bubble's log) are no
   longer kept until you delete them: a line older than 30 days is deleted the next time the app starts (#1333,
   `ChatPruner`). Everything else keeps its retention. The Privacy page's retention section (`privacy_retention_body`)
