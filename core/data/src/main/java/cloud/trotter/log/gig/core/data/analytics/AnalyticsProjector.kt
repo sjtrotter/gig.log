@@ -13,7 +13,6 @@ import cloud.trotter.log.gig.domain.analytics.ReceiptRepriceFold
 import cloud.trotter.log.gig.domain.analytics.DeliveryFold
 import cloud.trotter.log.gig.domain.analytics.ExpenseLoggedFold
 import cloud.trotter.log.gig.domain.analytics.FuelFillupFold
-import cloud.trotter.log.gig.domain.analytics.JobAcceptMismatchResolver
 import cloud.trotter.log.gig.domain.analytics.LegStateCodec
 import cloud.trotter.log.gig.domain.analytics.LedgerVoidFold
 import cloud.trotter.log.gig.domain.analytics.ManualDeliveryRemoveFold
@@ -36,8 +35,6 @@ import cloud.trotter.log.gig.domain.analytics.SessionMilesCorrectionFold
 import cloud.trotter.log.gig.domain.analytics.SessionReportCorrectionFold
 import cloud.trotter.log.gig.domain.analytics.StoreResolution
 import cloud.trotter.log.gig.domain.evaluation.NetProfit
-import cloud.trotter.log.gig.domain.model.event.AppEventType
-import cloud.trotter.log.gig.domain.model.event.payload.OfferOutcomeResolution
 import cloud.trotter.log.gig.domain.state.Platform
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -97,6 +94,9 @@ class AnalyticsProjector @Inject constructor(
     /** #159 store-resolution runner (row adapter over the pure `StoreResolver` core), run inside the
      *  batch transaction against the job's committed rows. */
     private val storeResolutionRunner = StoreResolutionRunner(analyticsDao)
+    private val deliveryCorrectionApply = DeliveryCorrectionApply(db, analyticsDao, storeResolutionRunner)
+    private val sessionAssignApply = SessionAssignApply(analyticsDao)
+    private val offerOutcomeApply = OfferOutcomeApply(analyticsDao)
 
     private val rebuildingFlag = MutableStateFlow(false)
 
@@ -311,9 +311,9 @@ class AnalyticsProjector @Inject constructor(
                     is Adjustment.ExpenseLogged -> ledgerDao.applyExpenseLogged(adj.fold)
                     is Adjustment.FuelFillup -> ledgerDao.applyFuelFillup(adj.fold)
                     is Adjustment.LedgerVoid -> ledgerDao.applyLedgerVoid(adj.fold)
-                    is Adjustment.Pay -> applyPayAdjustment(adj.fold, adj.occurredAt)
-                    is Adjustment.Delivery -> applyDeliveryAdjustment(adj.fold, adj.occurredAt)
-                    is Adjustment.ReceiptReprice -> applyReceiptReprice(adj.fold)
+                    is Adjustment.Pay -> deliveryCorrectionApply.applyPayAdjustment(adj.fold, adj.occurredAt)
+                    is Adjustment.Delivery -> deliveryCorrectionApply.applyDeliveryAdjustment(adj.fold, adj.occurredAt)
+                    is Adjustment.ReceiptReprice -> deliveryCorrectionApply.applyReceiptReprice(adj.fold)
                     is Adjustment.SessionReportCorrect -> {
                         // #1134 (fable review F1/F3): by-PK write only; the written triple (never a re-read) is
                         // copied onto any in-memory context so a later same-batch upsert cannot wipe it.
@@ -339,9 +339,9 @@ class AnalyticsProjector @Inject constructor(
                         }
                         written == null
                     }
-                    is Adjustment.SessionAssign -> applySessionAssign(adj.fold)
-                    is Adjustment.OfferReconcile -> applyOfferReconcile(adj.fold, adj.sequenceId)
-                    is Adjustment.OfferOutcomeCorrect -> applyOfferOutcomeCorrection(adj.fold)
+                    is Adjustment.SessionAssign -> sessionAssignApply.applySessionAssign(adj.fold)
+                    is Adjustment.OfferReconcile -> offerOutcomeApply.applyOfferReconcile(adj.fold, adj.sequenceId)
+                    is Adjustment.OfferOutcomeCorrect -> offerOutcomeApply.applyOfferOutcomeCorrection(adj.fold)
                     is Adjustment.OfferUnassign -> analyticsDao.applyOfferUnassign(adj.fold) // #1517
                     is Adjustment.ManualSourceLink -> analyticsDao.applyManualSourceLink(adj.fold) // #1517
                     is Adjustment.ManualDeliveryRemove -> {
@@ -464,292 +464,6 @@ class AnalyticsProjector @Inject constructor(
     /** A #159 store-resolution trigger carrying its source event's [sequenceId] for the seq-ordered
      *  in-transaction apply (M1). */
     private data class ResolutionTask(val sequenceId: Long, val resolution: StoreResolution)
-
-    /** Apply one legacy PAY_ADJUSTMENT by PK. Returns true iff the target row was missing. */
-    private suspend fun applyPayAdjustment(adj: PayAdjustmentFold, occurredAt: Long): Boolean {
-        val row = analyticsDao.deliveryRecord(adj.targetEventSequenceId) ?: run {
-            // P7: counts only, no payload text.
-            Timber.tag(TAG).w("PAY_ADJUSTMENT: target row %d not found", adj.targetEventSequenceId)
-            return true
-        }
-        analyticsDao.upsertDelivery(DeliveryCorrections.applyPay(row, adj, occurredAt).row)
-        return false
-    }
-
-    /** Apply one driver DELIVERY_ADJUSTMENT by PK. Returns true iff the target row was missing. */
-    private suspend fun applyDeliveryAdjustment(adj: DeliveryAdjustmentFold, occurredAt: Long): Boolean {
-        val row = analyticsDao.deliveryRecord(adj.targetEventSequenceId) ?: run {
-            // P7: counts only, no payload text.
-            Timber.tag(TAG).w("DELIVERY_ADJUSTMENT: target row %d not found", adj.targetEventSequenceId)
-            return true
-        }
-        val outcome = DeliveryCorrections.applyDelivery(row, adj, occurredAt)
-        for (followUp in outcome.followUps) {
-            when (followUp) {
-                CorrectionFollowUp.PayTipBlockedOnSuspectReceipt -> {
-                    Timber.tag(TAG).w(
-                        "DELIVERY_ADJUSTMENT: pay/tip edit blocked on SUSPECT_FULL_RECEIPT row %d (#653 double-count guard)",
-                        adj.targetEventSequenceId,
-                    )
-                }
-                CorrectionFollowUp.CashIgnoredOnSessionlessRow -> {
-                    Timber.tag(TAG).w(
-                        "DELIVERY_ADJUSTMENT: cash tip ignored on null-session row %d (F3 sessionful-cash invariant)",
-                        adj.targetEventSequenceId,
-                    )
-                }
-                is CorrectionFollowUp.SweepStoreIfUnreferenced -> Unit
-            }
-        }
-        analyticsDao.upsertDelivery(outcome.row)
-        // #906: the rename detached this row; sweep only its prior key in the batch transaction.
-        for (followUp in outcome.followUps) {
-            if (followUp is CorrectionFollowUp.SweepStoreIfUnreferenced) {
-                storeResolutionRunner.deleteStoreIfUnreferenced(followUp.storeKey) // still referenced → kept, silently
-            }
-        }
-        return false
-    }
-
-    /** Apply one machine DELIVERY_RECEIPT_REPRICE by (jobId, taskId). Returns true iff skipped. */
-    private suspend fun applyReceiptReprice(adj: ReceiptRepriceFold): Boolean {
-        val row = analyticsDao.deliveryRecordByJobTask(adj.jobId, adj.taskId) ?: run {
-            // P7: ids only, no payload text.
-            Timber.tag(TAG).w(
-                "DELIVERY_RECEIPT_REPRICE: no delivery row for job %s task %s", adj.jobId, adj.taskId,
-            )
-            return true
-        }
-        // #1601: a row an active match names — the dasher's or a whole-job settlement's — is never re-priced.
-        if (db.receiptMatchDao().activeRowCountForDelivery(row.eventSequenceId) > 0) {
-            Timber.tag(TAG).w("DELIVERY_RECEIPT_REPRICE: skipped row %d named by an active match", row.eventSequenceId)
-            return true
-        }
-        return when (val outcome = DeliveryCorrections.applyReceiptReprice(row, adj)) {
-            is CorrectionOutcome.Skip -> {
-                when (outcome.reason) {
-                    is RepriceSkip.DriverOwned -> {
-                        Timber.tag(TAG).w(
-                            "DELIVERY_RECEIPT_REPRICE: skipped driver-owned row %d (basis %s, driverAdjusted=%b)",
-                            row.eventSequenceId, row.payBasis, row.driverAdjustedAt != null,
-                        )
-                    }
-                    is RepriceSkip.AlreadyPriced -> {
-                        // P7: ids + cents only.
-                        Timber.tag(TAG).d(
-                            "DELIVERY_RECEIPT_REPRICE: row %d already holds %d¢ — no-op",
-                            row.eventSequenceId, Math.round(adj.realizedPay * 100.0),
-                        )
-                    }
-                }
-                true
-            }
-            is CorrectionOutcome.Write -> {
-                analyticsDao.upsertDelivery(outcome.row)
-                false
-            }
-        }
-    }
-
-    /**
-     * Apply one driver DELIVERY_SESSION_ASSIGN (#660 piece 2) — (re-)attribute an orphan
-     * "(No session)" delivery to its real ended dash, or UNASSIGN it back to the bucket (the undo).
-     * Returns true iff the apply was SKIPPED (a counted skip + PII-safe WARN, ids only — never a crash).
-     * Changes **attribution ONLY**: `sessionId` + the `sessionAssigned` marker via `row.copy`; every
-     * frozen economy column (pay, net, tip, `payBasis`, `originalPayBasis`, frozen cpm/fuel/nonfuel,
-     * `cashTip`, `storeKey`/pin, miles, `completedAt`) is byte-identical (categorizing never re-prices),
-     * and no `completedAt` edit keeps us out of the #688 VET-F2 anchor-determinism problem entirely.
-     *
-     * Five fail-closed guards (each a counted skip, never a crash):
-     *  1. **Target row exists** (same as the other applies).
-     *  2. **Movable rows only:** `row.sessionId == null || row.sessionAssigned == 1`. A machine- or
-     *     MANUAL-attributed sessionful row is NEVER moved — moving one would silently break its source
-     *     session's reported-vs-delivered reconciliation. (The UI only offers orphan/assigned rows; this
-     *     is the fail-closed backstop.)
-     *  3. **Assign target is a real, ENDED session** (`endedAt != null`). Load-bearing for determinism,
-     *     not hygiene: restart hydration derives `deliveredJobIds`/`receiptedJobIds`/prevDrop anchors from
-     *     `delivery_records` BY sessionId, so assigning into a LIVE session could make a later machine
-     *     `DELIVERY_COMPLETED`'s fold differ between incremental (no orphan row in the in-memory context)
-     *     and from-zero refold at a batch boundary (orphan row visible in the hydrated context). An ended
-     *     session folds no future machine completion, so that divergence class is inert. The stronger,
-     *     rules-independent backstop is at the DAO: the three hydration reads
-     *     ([AnalyticsDao.deliveredJobIdsInSession]/[AnalyticsDao.receiptedJobIdsInSession]/
-     *     [AnalyticsDao.lastDeliveryInSession], plus the #159 [AnalyticsDao.jobIdsForSession] resolution
-     *     enumerator) all filter `sessionAssigned = 0`, so a driver-assigned orphan is INVISIBLE to
-     *     machine-fold hydration and #159 resolution regardless of the session's ended state — a later-batch
-     *     correction on the same session (e.g. a note edit that re-hydrates + pass-through-upserts the
-     *     context) can no longer inflate `jobsCompleted` off the orphan's job, and incremental ≡ refold
-     *     holds even under the pathological post-`DASH_STOP` `DELIVERY_COMPLETED` shape the ended-session
-     *     assumption alone left as a residual.
-     *  4. **Platform coherence:** both platforms known and differing ⇒ skip (a DoorDash drop in an Uber
-     *     dash's reconciliation is never right). No platform re-stamp in v1.
-     *  5. **Cash-bearing unassign block:** `newSessionId == null && row.cashTip != null` ⇒ skip — the
-     *     mirror of the projector's F3 "cash-bearing rows are always sessionful" invariant (a null-session
-     *     cash row would reach net but not gross).
-     *
-     * The session `deliveries` counter is maintained by a RELATIVE ±1 UPDATE ([bumpSessionDeliveries]),
-     * order-safe with the batch's earlier session-context upserts and identical under incremental fold vs
-     * refold. `jobsCompleted` + store resolution are deliberately untouched (job counts are
-     * `COUNT(DISTINCT jobId)` and pick the row up automatically; re-anchoring #159 resolution is a v1
-     * non-goal).
-     */
-    private suspend fun applySessionAssign(adj: SessionAssignFold): Boolean {
-        val row = analyticsDao.deliveryRecord(adj.targetEventSequenceId) ?: run {
-            // P7: counts only, no payload text.
-            Timber.tag(TAG).w("DELIVERY_SESSION_ASSIGN: target row %d not found", adj.targetEventSequenceId)
-            return true
-        }
-        // Guard 2: movable rows only (null-session OR previously driver-assigned).
-        if (row.sessionId != null && row.sessionAssigned != 1) {
-            Timber.tag(TAG).w(
-                "DELIVERY_SESSION_ASSIGN: row %d is machine-attributed (session-bound, not driver-assigned) — skipped",
-                adj.targetEventSequenceId,
-            )
-            return true
-        }
-        val newSessionId = adj.newSessionId
-        if (newSessionId != null) {
-            // Guard 3: real, ENDED target session.
-            val session = analyticsDao.sessionRecord(newSessionId)
-            if (session == null || session.endedAt == null) {
-                Timber.tag(TAG).w(
-                    "DELIVERY_SESSION_ASSIGN: target session for row %d is missing or still live — skipped",
-                    adj.targetEventSequenceId,
-                )
-                return true
-            }
-            // Guard 4: platform coherence (both known and differing).
-            val rowPlatform = Platform.fromWire(row.platform)
-            val sessionPlatform = Platform.fromWire(session.platform)
-            if (rowPlatform != null && rowPlatform != Platform.Unknown &&
-                sessionPlatform != null && sessionPlatform != Platform.Unknown &&
-                rowPlatform != sessionPlatform
-            ) {
-                Timber.tag(TAG).w(
-                    "DELIVERY_SESSION_ASSIGN: row %d platform ≠ target session platform — skipped",
-                    adj.targetEventSequenceId,
-                )
-                return true
-            }
-        } else if (row.cashTip != null) {
-            // Guard 5: cash-bearing unassign block (F3 sessionful-cash invariant).
-            Timber.tag(TAG).w(
-                "DELIVERY_SESSION_ASSIGN: cannot unassign cash-bearing row %d (F3 sessionful-cash invariant) — skipped",
-                adj.targetEventSequenceId,
-            )
-            return true
-        }
-
-        val oldSessionId = row.sessionId
-        // Attribution-only: sessionId + marker via row.copy; every frozen column preserved byte-identically.
-        analyticsDao.upsertDelivery(
-            row.copy(sessionId = newSessionId, sessionAssigned = if (newSessionId != null) 1 else 0),
-        )
-        if (oldSessionId != null) analyticsDao.bumpSessionDeliveries(oldSessionId, -1)
-        if (newSessionId != null) analyticsDao.bumpSessionDeliveries(newSessionId, +1)
-        return false
-    }
-
-    /**
-     * #810 B2 Tier 1 — resolve a `JOB_ACCEPT_MISMATCH` orphan from committed store evidence
-     * (resolve-from-rows, the #159 pattern). Reads the closing job's accepted `offer_records` (by the
-     * payload's offer hashes + session) and its delivered `delivery_records`, runs the pure
-     * [JobAcceptMismatchResolver] over their store names, and stamps `UNASSIGNED_INFERRED` on the ONE
-     * cross-store orphan it proves. **Any ambiguity is a no-op** (INCONCLUSIVE → Tier 2) — it re-prices
-     * nothing and mutates only the new `outcomeResolved` column.
-     *
-     * **Paging-independence (review F1).** The evidence read is scoped to `eventSequenceId <
-     * [mismatchSeq]` — the rows sequenced BEFORE this mismatch event. The state machine now emits
-     * `JOB_ACCEPT_MISMATCH` AFTER the closing job's final `DELIVERY_COMPLETED` (both on the same close
-     * step; EffectMap review F1), so all of the job's delivered rows sort before the mismatch and this
-     * bound is a no-op on today's order — but it makes the reconcile deterministic across page
-     * boundaries AND for HISTORICAL logs carrying the OLD (mismatch-first) order: there the closing
-     * drop's row is `> mismatchSeq`, excluded, so the evidence is short one store and the mismatch
-     * deterministically falls to Tier 2 (fail-null) whether folded incrementally or from-zero.
-     *
-     * **Missing-evidence guard (review F2).** If ANY delivered row has NO usable store evidence (blank
-     * `storeName` AND empty decoded `payoutStoreForms`), the delivered-store set is incomplete and a
-     * DELIVERED offer could be mis-stamped as the orphan — so bail to INCONCLUSIVE (Tier 2).
-     *
-     * Returns true only for the defensive skips (no sessionId / no offer hashes / <2 accepted rows) — an
-     * INCONCLUSIVE resolution is a valid processed no-op, not a skip.
-     */
-    private suspend fun applyOfferReconcile(fold: OfferReconcileFold, mismatchSeq: Long): Boolean {
-        val sid = fold.sessionId ?: run {
-            Timber.tag(TAG).w("JOB_ACCEPT_MISMATCH reconcile: job has no sessionId — skipped")
-            return true
-        }
-        if (fold.acceptedOfferHashes.isEmpty()) {
-            Timber.tag(TAG).w("JOB_ACCEPT_MISMATCH reconcile: no accepted offer hashes on the mismatch — skipped")
-            return true
-        }
-        val acceptedRows = analyticsDao.offerRecordsByHashes(
-            fold.acceptedOfferHashes, sid, AppEventType.OFFER_ACCEPTED.name,
-        )
-        // Need ≥2 accepted rows to have an orphan to disambiguate (the resolver also guards this).
-        if (acceptedRows.size < 2) {
-            Timber.tag(TAG).w(
-                "JOB_ACCEPT_MISMATCH reconcile: %d accepted offer row(s) found (<2) — skipped",
-                acceptedRows.size,
-            )
-            return true
-        }
-        // F1: evidence is only the rows sequenced before this mismatch (paging + historical-order safe).
-        val deliveredRows = analyticsDao.deliveryRecordsForJob(fold.jobId)
-            .filter { it.eventSequenceId < mismatchSeq }
-        // F2: a delivered row with NO store evidence would silently shrink the delivered-store set and
-        // could make the resolver stamp a DELIVERED offer as the orphan — fail-null to Tier 2 instead.
-        val anyEvidenceless = deliveredRows.any {
-            it.storeName.isNullOrBlank() && StoreResolutionRunner.decodeForms(it.payoutStoreForms).isEmpty()
-        }
-        if (anyEvidenceless) return false
-        val deliveredForms = deliveredRows.flatMap { row ->
-            buildList {
-                row.storeName?.let { add(it) }
-                addAll(StoreResolutionRunner.decodeForms(row.payoutStoreForms))
-            }
-        }
-        val orphanSeq = JobAcceptMismatchResolver.resolveOrphan(
-            acceptedOffers = acceptedRows.map {
-                JobAcceptMismatchResolver.AcceptedOffer(it.eventSequenceId, it.merchantName)
-            },
-            deliveredStoreForms = deliveredForms,
-        ) ?: return false // INCONCLUSIVE (same-store tie / multi-unmatched / no evidence) → Tier 2.
-        analyticsDao.stampOfferOutcomeResolved(orphanSeq, OfferOutcomeResolution.UNASSIGNED_INFERRED)
-        return false
-    }
-
-    /**
-     * #810 B2 Tier 2 — apply a driver `OFFER_OUTCOME_CORRECTION` by-PK: stamp `offer_records
-     * .outcomeResolved` (`UNASSIGNED_ATTESTED`, or null to UNDO), never any frozen estimate column.
-     * Returns true iff SKIPPED (a counted skip + PII-safe WARN). Three fail-closed guards: target row
-     * exists, it is an ACCEPTED offer (only an accept can be an orphan), and the resolution value is
-     * known (`UNASSIGNED_ATTESTED` or null). Because the correction sequences after its target's
-     * `OFFER_ACCEPTED`, a from-zero refold reproduces the identical stamp.
-     */
-    private suspend fun applyOfferOutcomeCorrection(fold: OfferOutcomeCorrectionFold): Boolean {
-        val row = analyticsDao.offerRecord(fold.targetOfferEventSequenceId) ?: run {
-            Timber.tag(TAG).w("OFFER_OUTCOME_CORRECTION: target offer row %d not found", fold.targetOfferEventSequenceId)
-            return true
-        }
-        if (row.outcome != AppEventType.OFFER_ACCEPTED.name) {
-            Timber.tag(TAG).w(
-                "OFFER_OUTCOME_CORRECTION: offer row %d is not an accepted offer — skipped",
-                fold.targetOfferEventSequenceId,
-            )
-            return true
-        }
-        val resolved = fold.resolvedOutcome
-        if (resolved != null && resolved != OfferOutcomeResolution.UNASSIGNED_ATTESTED) {
-            Timber.tag(TAG).w(
-                "OFFER_OUTCOME_CORRECTION: unknown resolution value for offer row %d — skipped",
-                fold.targetOfferEventSequenceId,
-            )
-            return true
-        }
-        analyticsDao.stampOfferOutcomeResolved(fold.targetOfferEventSequenceId, resolved)
-        return false
-    }
 
     // ── Version rebuild ─────────────────────────────────────────────────
 

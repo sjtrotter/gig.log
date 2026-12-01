@@ -412,7 +412,7 @@ data class ClosedJobReceipt(
      * mint's exit edge does not mirror its task-eligibility/final-shape filtering, and one task's
      * first completion cannot describe a multi-drop job at all. The stepper cannot know what
      * persisted — the projector can, and that is where "already priced" now lives
-     * (`AnalyticsProjector.applyReceiptReprice` compares the row and no-ops).
+     * (`DeliveryCorrectionApply.applyReceiptReprice` compares the row and no-ops).
      *
      * What is left here is the narrow, honest thing the stepper DOES know: whether it has already
      * decided this exact itemization, so a receipt frame re-rendering unchanged does not spend a
