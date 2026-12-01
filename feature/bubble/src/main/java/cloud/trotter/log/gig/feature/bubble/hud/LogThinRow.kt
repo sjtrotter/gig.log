@@ -47,9 +47,12 @@ internal fun LogThinRow(item: LogItem) {
                             item.vehicleName?.let { Text(it, color = c.neutral, fontSize = 12.sp) }
                         }
                     }
+                    // Lead with what the fill-up cost; the price per gallon is the secondary line (#1482).
                     is FuelRow -> Column {
-                        LogText(logTextParts(if (item.pricePerGallon != null) R.string.hud_log_gas_price else R.string.hud_log_gas_total,
-                            listOf(LogTextPart(Formats.money(item.pricePerGallon ?: item.total)))), color = c.neutral)
+                        LogText(logTextParts(R.string.hud_log_gas_total, logFigure(Formats.money(item.total))), color = c.neutral)
+                        item.pricePerGallon?.let {
+                            Text(stringResource(R.string.hud_log_gas_price, Formats.money(it)), color = c.neutral, fontSize = 12.sp)
+                        }
                         item.vehicleName?.let { Text(it, color = c.neutral, fontSize = 12.sp) }
                     }
                     is DispatcherRow -> Text(item.text, color = c.neutral, fontSize = 12.sp)

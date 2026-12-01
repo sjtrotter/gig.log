@@ -139,10 +139,12 @@ class LogViewTest {
         settle()
         assertEquals(target, clicked)
     }
-    @Test fun `fuel renders the price or total without a minus`() {
-        show(listOf(FuelRow(1, T0, 31.9, 3.19), FuelRow(2, T0 + 1, 31.9, null)))
-        compose.onNodeWithText("Gas price $3.19/gal").assertIsDisplayed()
+    @Test fun `fuel leads with its total and adds the price per gallon when known`() {
+        show(listOf(FuelRow(1, T0, 31.9, 3.19), FuelRow(2, T0 + 1, 42.5, null)))
         compose.onNodeWithText("Gas $31.90").assertIsDisplayed()
+        compose.onNodeWithText("$3.19/gal").assertIsDisplayed()
+        compose.onNodeWithText("Gas $42.50").assertIsDisplayed()
+        compose.onAllNodesWithText("/gal", substring = true).assertCountEquals(1)
         compose.onNodeWithText("-", substring = true).assertDoesNotExist()
     }
     @Test fun `declined offer renders pay and miles`() {

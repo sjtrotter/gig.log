@@ -64,7 +64,7 @@ class CashTipSheetTest {
                             onSign = { model = model.copy(sign = it) },
                             onAmount = { amount ->
                                 amounts += amount
-                                model = model.copy(totalCents = (model.totalCents + if (model.sign == CashTipSign.PLUS) amount else -amount).coerceAtLeast(0))
+                                model = model.copy(totalCents = model.totalCents + amount)
                             }, onOther = { model = model.copy(page = CashTipPage.OTHER_AMOUNT, otherAmount = "") },
                             onDigit = { model = model.copy(otherAmount = model.otherAmount + it) },
                             onPoint = { model = model.copy(otherAmount = model.otherAmount + ".") },
@@ -236,7 +236,7 @@ class CashTipSheetTest {
         compose.onNodeWithTag("cashTip.delivery.4").assertIsNotSelected()
         compose.onNodeWithText("Another delivery").assertIsDisplayed()
     }
-    @Test fun `pad taps add subtract and never make the total negative`() {
+    @Test fun `pad taps add and the sign only changes what the confirm does`() {
         show()
         compose.onNodeWithText("$5").performClick()
         compose.onNodeWithText("$1").performClick()
@@ -244,12 +244,11 @@ class CashTipSheetTest {
         compose.onNodeWithText("Add $7.00 cash tip").assertIsDisplayed().performClick()
         assertEquals(1, commits)
         compose.onNodeWithTag("cashTip.sign").performClick()
+        compose.onNodeWithText("Remove $7.00 cash tip").assertIsDisplayed()
         compose.onNodeWithText("$5").performClick()
-        compose.onNodeWithText("Remove $2.00 cash tip").assertIsDisplayed()
-        compose.onNodeWithText("$20").performClick()
-        compose.onNodeWithTag("cashTip.commit").assertIsNotEnabled()
-        assertEquals(0L, model.totalCents)
-        assertEquals(listOf(500L, 100L, 100L, 500L, 2000L), amounts)
+        compose.onNodeWithText("Remove $12.00 cash tip").assertIsDisplayed()
+        assertEquals(1200L, model.totalCents)
+        assertEquals(listOf(500L, 100L, 100L, 500L), amounts)
     }
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)

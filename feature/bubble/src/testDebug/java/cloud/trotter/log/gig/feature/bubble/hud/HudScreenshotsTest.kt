@@ -130,9 +130,11 @@ internal class HudScreenshotsTest(theme: String) : HudShotFixture(theme) {
 
     @Test fun log() {
         val s = state(vehicleChip = chip, flow = Flow.TaskDropoffArrived, logOpen = true)
+        // A gas fill-up beside the expense, so the render shows its total and price per gallon.
+        val items = logItems().flatMap { if (it is ExpenseRow) listOf(it, FuelRow(4, it.at + 60_000, 38.4, 3.19)) else listOf(it) }
         shot("log", { compose.onNodeWithTag("hud.log.now").assertExists() }) {
             HudScreen(s, ribbon(RibbonKind.DROPOFF), {}, onGoalClick = {},
-                log = { LogView(logItems(), {}, {}) })
+                log = { LogView(items, {}, {}) })
         }
     }
 
