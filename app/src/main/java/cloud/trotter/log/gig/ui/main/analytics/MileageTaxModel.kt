@@ -36,8 +36,8 @@ object MileageTaxModel {
         /** "$X.XX est. IRS <year> mileage deduction". */
         val deductionLine: String,
         /**
-         * Non-null when the labelled year, or a year the miles are dated in, has no rate in the table —
-         * [IrsMileage.fallbackNote] for the first such year.
+         * Non-null when a year the miles are dated in has no rate in the table — [IrsMileage.fallbackNote] for the
+         * first such year. Only priced years count: the labelled year can be the clock's, with no miles in it.
          */
         val disclaimer: String?,
         /** Non-null when the window spans (Lifetime: may span) a tax-year boundary. */
@@ -54,8 +54,7 @@ object MileageTaxModel {
         val year = if (spansYears) currentYear else startYear
         val deductionLine = "${Formats.money(IrsMileage.deduction(miles))} " +
             "est. IRS $year mileage deduction"
-        val disclaimer = (listOf(year) + miles.map { it.date.year }.distinct().sorted())
-            .firstNotNullOfOrNull(IrsMileage::fallbackNote)
+        val disclaimer = miles.map { it.date.year }.distinct().sorted().firstNotNullOfOrNull(IrsMileage::fallbackNote)
         val spansYearsNote = when {
             window.isLifetime -> "may cover more than one tax year; see the export"
             spansYears -> "covers more than one tax year; see the export"

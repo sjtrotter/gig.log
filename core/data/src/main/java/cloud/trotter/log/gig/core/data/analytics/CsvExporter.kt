@@ -347,13 +347,13 @@ object CsvExporter {
         line("date_range", Csv.textField("all_time"))
         for ((year, dated) in datedByYear) {
             val miles = dated.sumOf { it.miles }
-            val shares = IrsMileage.shares(dated)
+            val rateShares = IrsMileage.shares(dated)
             line("tax_year", year.toString())
-            if (shares.size == 1) {
-                line("irs_business_rate_per_mile", Csv.money(shares.single().period.rate, digits = 3))
+            if (rateShares.size == 1) {
+                line("irs_business_rate_per_mile", Csv.money(rateShares.single().period.rate, digits = 3))
             } else {
-                val periodMiles = apportionHundredths(shares.map { it.miles }, miles)
-                shares.forEachIndexed { index, share ->
+                val periodMiles = apportionHundredths(rateShares.map { it.miles }, miles)
+                rateShares.forEachIndexed { index, share ->
                     line("rate_period_start", share.period.start.toString())
                     line("rate_period_end", share.period.endInclusive.toString())
                     line("irs_business_rate_per_mile", Csv.money(share.period.rate, digits = 3))

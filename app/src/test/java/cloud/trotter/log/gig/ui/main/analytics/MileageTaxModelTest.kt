@@ -159,6 +159,13 @@ class MileageTaxModelTest {
         assertEquals("gig.log doesn't have the 2024 IRS rate; this uses the latest rate of 76¢ a mile.", labels.disclaimer)
     }
 
+    /** A clock in an unknown year labels the line, but only priced years can disclose a fallback. */
+    @Test fun lifetimeWithOnlyKnownYearMiles_hasNoDisclaimer_evenWhenTheClockYearIsUnknown() {
+        val labels = MileageTaxModel.from(on(2025, 6, 15), noonUtc(2027, 3, 1), utc, AnalyticsWindows.LIFETIME)
+        assertEquals("$70.00 est. IRS 2027 mileage deduction", labels.deductionLine)
+        assertNull(labels.disclaimer)
+    }
+
     /** #1506: the card and the CSV summary price the same shifts to the same cent. */
     @Test fun sameShifts_sameDeductionAsTheCsvSummary() {
         val zone = ZoneId.of("America/Chicago")
