@@ -98,6 +98,8 @@ internal fun PlatformRegionStepper.acceptInputsFromPending(pending: PendingOffer
     // distance — otherwise the parse wins, and a null distance is preferable to a 0.0 that would
     // masquerade as a measurement in the accepted job's economics. `payAmount` (real gross) and
     // `estMinutes` (the handling floor) are not rates. Incremental quotes have no handling floor.
+    // #1733: an evaluation of an unread pay carries 0.0 placeholders for its gross and net, so both read only from
+    // one whose pay parsed; an unread pay then stays null and the #691 offer-pay estimate never stamps $0.
     val scoredEval = totalEval?.takeIf { it.hasDistanceMetrics }
     val storeHints = parsedOffer?.orders?.map { it.storeName } ?: emptyList()
     return AcceptInputs(
@@ -105,8 +107,8 @@ internal fun PlatformRegionStepper.acceptInputsFromPending(pending: PendingOffer
         economics = AcceptedOfferEconomics(
             offerHash = pending?.offerHash,
             quoteBasis = basis,
-            payAmount = eval?.payAmount ?: parsedOffer?.payAmount,
-            netPay = scoredEval?.netPayAmount,
+            payAmount = eval?.takeIf { it.payKnown }?.payAmount ?: parsedOffer?.payAmount,
+            netPay = scoredEval?.takeIf { it.hasPayMetrics }?.netPayAmount,
             estMinutes = if (basis == OfferQuoteBasis.TOTAL) {
                 totalEval?.estimatedTimeMinutes ?: parsedOffer?.timeToCompleteMinutes?.toDouble()
             } else null,

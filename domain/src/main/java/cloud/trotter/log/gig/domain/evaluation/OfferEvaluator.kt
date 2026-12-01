@@ -10,6 +10,9 @@ class OfferEvaluator() {
     fun evaluate(offer: ParsedOffer, config: EvaluationConfig): OfferEvaluation {
 
         val economy = config.userEconomy
+        // #1733: an unread pay is not a $0 offer. `grossPay` is the 0.0 placeholder [OfferEvaluation.payAmount] needs,
+        // every figure derived from it below is gated on [payKnown], and a TOTAL quote gets no verdict (step 3c).
+        val payKnown = offer.payAmount != null
         val grossPay = offer.payAmount ?: 0.0
         val activeRules = config.rules.filter { it.isEnabled }
         val offerStoreNames = offer.orders.map { it.storeName.lowercase().trim() }.toSet()
@@ -38,7 +41,7 @@ class OfferEvaluator() {
                 operatingCostPerMile = economy.operatingCostPerMile,
                 itemCount = offer.itemCount.toDouble(), merchantName = offer.displayStoreText,
                 quoteBasis = offer.quoteBasis, incrementalMinutes = offer.timeToCompleteMinutes,
-                isUsingDefaults = economy.isUsingDefaults,
+                isUsingDefaults = economy.isUsingDefaults, payKnown = payKnown,
             )
         }
         // #936: distance is the denominator of every cost and rate metric below, so the old
@@ -50,6 +53,7 @@ class OfferEvaluator() {
         // nothing is invented: [hasDistance] gates the rate metrics, and an offer that would
         // otherwise be SCORED without a distance returns the no-verdict evaluation below instead.
         // A parsed 0.0 is treated identically — per-mile and per-hour are undefined either way.
+        // #1733 retired that pay fallback's DECLINE lean too: a missing pay now gets no verdict (step 3c).
         val dist = offer.distanceMiles?.takeIf { it > 0.0 } ?: 0.0
         val hasDistance = dist > 0.0
         val items = offer.itemCount.toDouble()
@@ -62,7 +66,8 @@ class OfferEvaluator() {
         val fuelCost = dist * economy.fuelCostPerMile
         val nonFuelCost = dist * economy.nonFuelCostPerMile
         val operatingCost = fuelCost + nonFuelCost
-        val netPay = NetProfit.net(grossPay, dist, economy.operatingCostPerMile)
+        // #1733: with no pay there is no net, only the cost; net and both rates are 0.0 placeholders.
+        val netPay = if (payKnown) NetProfit.net(grossPay, dist, economy.operatingCostPerMile) else 0.0
 
         // Time estimate = whole-route drive + handling (#556). Handling for a Shop & Deliver order
         // is its item count at the dasher's effective shopping pace (items/min — already absorbs
@@ -96,8 +101,8 @@ class OfferEvaluator() {
         // `estTimeHours` still carries the handling term — dividing by it would quote an hourly
         // rate off a route whose drive leg is unknown. Gate it, so both rates read as the 0.0
         // "unknown" placeholder that [OfferEvaluation.hasDistanceMetrics] tells consumers about.
-        val dpm = NetProfit.perMile(netPay, dist) ?: 0.0
-        val activeHourly = if (hasDistance) NetProfit.perHour(netPay, estTimeHours) ?: 0.0 else 0.0
+        val dpm = if (payKnown) NetProfit.perMile(netPay, dist) ?: 0.0 else 0.0
+        val activeHourly = if (hasDistance && payKnown) NetProfit.perHour(netPay, estTimeHours) ?: 0.0 else 0.0
 
         // #882: the ONE display-store SSOT ([ParsedOffer.displayStoreText]) — the joined order
         // stores exactly as before, except that a card whose rule parsed its own headline store
@@ -134,6 +139,7 @@ class OfferEvaluator() {
                 itemCount = items,
                 merchantName = merchants,
                 isUsingDefaults = economy.isUsingDefaults,
+                payKnown = payKnown,
             )
         }
 
@@ -159,6 +165,7 @@ class OfferEvaluator() {
                 itemCount = items,
                 merchantName = merchants,
                 isUsingDefaults = economy.isUsingDefaults,
+                payKnown = payKnown,
             )
         }
 
@@ -188,6 +195,7 @@ class OfferEvaluator() {
                 itemCount = items,
                 merchantName = merchants,
                 isUsingDefaults = economy.isUsingDefaults,
+                payKnown = payKnown,
             )
         }
 
@@ -215,6 +223,7 @@ class OfferEvaluator() {
                 itemCount = items,
                 merchantName = merchants,
                 isUsingDefaults = economy.isUsingDefaults,
+                payKnown = payKnown,
             )
         }
 
@@ -257,6 +266,38 @@ class OfferEvaluator() {
                 itemCount = items,
                 merchantName = merchants,
                 isUsingDefaults = economy.isUsingDefaults,
+                payKnown = payKnown,
+            )
+        }
+
+        // --- 3c. No pay ⇒ NO VERDICT (#1733) ---
+        // Every score input below is a net figure, so scoring an unread pay scored a $0 offer: a fabricated loss, a
+        // negative $/hr and a DECLINE that the fold froze into history. Same shape and same precedence as 3b: the
+        // pay-independent verdicts above still stand, and the pay-derived fields are already the 0.0 placeholders.
+        // Distance, operating cost, time and handling stay as computed, because none of them reads pay.
+        if (!payKnown) {
+            return OfferEvaluation(
+                action = OfferAction.NOTHING,
+                score = 0.0,
+                qualityLevel = OfferQuality.UNKNOWN,
+                payAmount = grossPay,
+                fuelCostEstimate = fuelCost,
+                nonFuelCostEstimate = nonFuelCost,
+                totalOperatingCost = operatingCost,
+                operatingCostPerMile = economy.operatingCostPerMile,
+                netPayAmount = netPay,
+                distanceMiles = dist,
+                dollarsPerMile = dpm,
+                dollarsPerHour = activeHourly,
+                estimatedTimeMinutes = estTimeMinutes,
+                handlingMinutes = handlingMinutes,
+                nonShopLegs = nonShopLegs,
+                pricedShopItemsPerMinute = economy.effectiveShopItemsPerMinute,
+                pricedBasePickupMinutes = economy.effectiveBasePickupMinutes,
+                itemCount = items,
+                merchantName = merchants,
+                isUsingDefaults = economy.isUsingDefaults,
+                payKnown = false,
             )
         }
 

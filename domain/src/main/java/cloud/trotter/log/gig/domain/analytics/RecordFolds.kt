@@ -1,5 +1,7 @@
 package cloud.trotter.log.gig.domain.analytics
 
+import cloud.trotter.log.gig.domain.evaluation.scoredFor
+import cloud.trotter.log.gig.domain.evaluation.withVerdictFor
 import cloud.trotter.log.gig.domain.model.event.AppEventType
 import cloud.trotter.log.gig.domain.model.event.SequencedAppEvent
 import cloud.trotter.log.gig.domain.model.event.payload.DeliveryPayload
@@ -657,8 +659,9 @@ object RecordFolds {
         val sid = e.sessionId
         val ctx = sid?.let { resolveContext(context, it, e.occurredAt) }
         val platformWire = ctx?.platform?.wire ?: Platform.Unknown.wire
-        val eval = p.evaluation
         val parsed = p.parsedOffer
+        // #1733: read through the parsed pay, so a stored evaluation that scored an unread pay as $0 has no verdict.
+        val eval = p.evaluation?.withVerdictFor(parsed)
         val chipCounts = parsed.orders.map { OrderChipShape.count(it.storeName) }
         val orderCountProven = parsed.orders.isNotEmpty() && parsed.orders.indices.all { i ->
             parsed.orders[i].storeName.isNotBlank() && (chipCounts[i] == null || chipCounts[i] == 1)
@@ -678,7 +681,9 @@ object RecordFolds {
         // fabricated 0 (see [OfferScoreOutcomeRow]) — so hand them null. The honest facts still
         // record: `action`/`quality` (NOTHING/UNKNOWN), the parsed pay + null distance, and the
         // economy's own `operatingCostPerMile`, which is not distance-derived.
+        // #1733: an unread pay is the same: est* columns null and UNKNOWN quality, also for events recorded before.
         val scoredEval = eval?.takeIf { it.hasDistanceMetrics }
+        val pricedEval = scoredEval?.scoredFor(parsed)
         val offer = OfferFold(
             eventSequenceId = event.sequenceId,
             sessionId = sid,
@@ -694,12 +699,12 @@ object RecordFolds {
             // evaluator uses, so an un-evaluated offer records the store the dasher saw rather
             // than the identity-bearing first order (the Uber stack card's type chip).
             merchantName = eval?.merchantName ?: parsed.displayStoreText.takeIf { it.isNotBlank() },
-            score = scoredEval?.score,
+            score = pricedEval?.score,
             action = eval?.action?.name,
             quality = eval?.qualityLevel?.name,
-            estNetPay = scoredEval?.netPayAmount,
-            estDollarsPerHour = scoredEval?.dollarsPerHour,
-            estDollarsPerMile = scoredEval?.dollarsPerMile,
+            estNetPay = pricedEval?.netPayAmount,
+            estDollarsPerHour = pricedEval?.dollarsPerHour,
+            estDollarsPerMile = pricedEval?.dollarsPerMile,
             estTimeMinutes = scoredEval?.estimatedTimeMinutes,
             estOperatingCostPerMile = eval?.operatingCostPerMile,
             estFuelPerMile = fuelPerMile,

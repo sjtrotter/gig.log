@@ -275,13 +275,6 @@ class OfferEvaluatorTest {
     }
 
     @Test
-    fun `payout null defaults to 0`() {
-        val cfg = config(metricRule(MetricType.PAYOUT, 7.0f))
-        val result = evaluator.evaluate(offer(pay = null), cfg)
-        assertEquals(OfferAction.DECLINE, result.action)
-    }
-
-    @Test
     fun `payout above target - clamps to 100`() {
         val cfg = config(metricRule(MetricType.PAYOUT, 7.0f))
         val result = evaluator.evaluate(offer(pay = 100.0), cfg)
@@ -613,18 +606,6 @@ class OfferEvaluatorTest {
         val result = evaluator.evaluate(offer(pay = 20.0, dist = null, storeName = "Taco Bell"), cfg)
         assertEquals(OfferAction.DECLINE, result.action)
         assertEquals(OfferQuality.BLOCKED, result.qualityLevel)
-    }
-
-    @Test
-    fun `null PAY (distance present) still fails toward DECLINE - unchanged asymmetry`() {
-        // Pinned so the asymmetry is deliberate and visible: an unparsed PAY is scoreable (it
-        // scores as $0 and declines), an unparsed DISTANCE is not scoreable at all.
-        val cfg = config(metricRule(MetricType.PAYOUT, 7.0f))
-        val result = evaluator.evaluate(offer(pay = null, dist = 3.0), cfg)
-        assertEquals(OfferAction.DECLINE, result.action)
-        assertEquals(0.0, result.score, 0.0001)
-        assertEquals(0.0, result.payAmount, 0.0)
-        assertTrue(result.hasDistanceMetrics)
     }
 
     @Test

@@ -1504,6 +1504,15 @@ time, store pin and re-price time. Known pinned gap: `applyPay` has no suspect-r
 - **Stated cost.** The step that installs S2 starts fresh (`AppState.stateSchema`), so a live shift's `DASH_START`
   folds as an open shift until the projector's inferred close.
 
+### Unread offer pay folds unscored (#1733, projector 20)
+
+- An offer whose parsed pay is null folds with null `score`, `estNetPay`, `estDollarsPerHour` and `estDollarsPerMile`
+  and an UNKNOWN quality / NOTHING action; a pay-independent verdict (shopping off, protect, a blocked store) stands.
+  `estTimeMinutes`, `estOperatingCostPerMile` and the fuel/non-fuel split still record, since none of them reads pay.
+- The fold reads the stored evaluation through the payload's parsed pay (`OfferEvaluation.scoredFor`,
+  `withVerdictFor`), not only through `payKnown`: an evaluation recorded before the field existed decodes as pay known
+  and carries the `$0` score. The `PROJECTOR_VERSION` 19 to 20 refold rewrites those rows from the log. No schema change.
+
 ### Store search (#1540)
 
 - **The all-shifts read.** `StoreSearchDao` (its own DAO; `AnalyticsDao` is near the size limit) reads names and ids

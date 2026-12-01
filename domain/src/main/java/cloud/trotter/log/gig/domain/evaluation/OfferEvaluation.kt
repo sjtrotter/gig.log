@@ -1,6 +1,7 @@
 package cloud.trotter.log.gig.domain.evaluation
 
 import cloud.trotter.log.gig.domain.model.offer.OfferQuoteBasis
+import cloud.trotter.log.gig.domain.model.offer.ParsedOffer
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -9,7 +10,7 @@ data class OfferEvaluation(
     val action: OfferAction,
     val score: Double,
     val qualityLevel: OfferQuality,
-    /** Gross pay as shown on the offer screen. */
+    /** Gross pay as shown on the offer screen; a `0.0` placeholder when [payKnown] is false. */
     val payAmount: Double,
     /** Estimated fuel cost for this offer's route. Zero for non-fuel vehicle classes. */
     val fuelCostEstimate: Double,
@@ -62,6 +63,11 @@ data class OfferEvaluation(
     val quoteBasis: OfferQuoteBasis = OfferQuoteBasis.TOTAL,
     /** Raw platform delta, never a completion estimate. */
     val incrementalMinutes: Long? = null,
+    /**
+     * False when the offer's pay never parsed (#1733). Defaults to true so an evaluation stored before the field
+     * existed still deserializes; [scoredFor] adds the parsed-pay check that such an evaluation needs.
+     */
+    val payKnown: Boolean = true,
 ) {
     /**
      * True for a TOTAL quote evaluated against a positive parsed distance. Costs, net, rates,
@@ -76,4 +82,36 @@ data class OfferEvaluation(
      * ([operatingCostPerMile] is exempt: it is the economy profile's own rate, not distance-derived.)
      */
     val hasDistanceMetrics: Boolean get() = quoteBasis == OfferQuoteBasis.TOTAL && distanceMiles > 0.0
+
+    /**
+     * True when [netPayAmount], [dollarsPerMile], [dollarsPerHour] and [score] are measurements: the distance figures
+     * are ([hasDistanceMetrics]) and the pay parsed ([payKnown]). When the pay never parsed (#1733) the evaluator
+     * returns the no-verdict shape, as for a missing distance: action NOTHING, quality UNKNOWN, and those fields
+     * `0.0` PLACEHOLDERS meaning *unknown*. Distance, operating cost and time stay computed, since none of them
+     * depends on pay, so their reads keep [hasDistanceMetrics]. Any surface that renders, speaks or stores a
+     * net, a per-mile or per-hour rate or a score checks this first; scoring a missing pay as `$0` once froze a
+     * fabricated loss and a DECLINE verdict.
+     */
+    val hasPayMetrics: Boolean get() = hasDistanceMetrics && payKnown
 }
+
+/**
+ * This evaluation when its pay-derived figures ([OfferEvaluation.hasPayMetrics]) are measurements of [offer], else
+ * null. The parsed-pay check covers an evaluation stored before #1733: it scored a missing pay as `$0` and carries
+ * no `payKnown` field, so it reads as pay known. A null [offer] leaves the flag alone.
+ */
+fun OfferEvaluation.scoredFor(offer: ParsedOffer?): OfferEvaluation? =
+    takeIf { it.hasPayMetrics && (offer == null || offer.payAmount != null) }
+
+/**
+ * This evaluation with the verdict stored history should carry for [offer]. An evaluation made before #1733 scored a
+ * missing pay as `$0`, so its score-derived verdict (a DECLINE, a BAD) is fabricated; only a pay-independent verdict
+ * (shopping off, protect, a blocked store) stands, and anything else reads as no verdict, the shape the evaluator
+ * returns now. An evaluation of an offer whose pay parsed is returned unchanged.
+ */
+fun OfferEvaluation.withVerdictFor(offer: ParsedOffer): OfferEvaluation =
+    if (quoteBasis == OfferQuoteBasis.TOTAL && offer.payAmount == null && qualityLevel !in PAY_INDEPENDENT_VERDICTS) {
+        copy(action = OfferAction.NOTHING, qualityLevel = OfferQuality.UNKNOWN)
+    } else this
+
+private val PAY_INDEPENDENT_VERDICTS = setOf(OfferQuality.SHOP_DECLINED, OfferQuality.PROTECTED, OfferQuality.BLOCKED)

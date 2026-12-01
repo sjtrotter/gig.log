@@ -1044,6 +1044,7 @@ class AnalyticsProjector @Inject constructor(
         // expense note as null, so rows projected before the rule are rebuilt too.
         // 18: #1516 — offer_records.offerScope/quoteBasis and delivery/pickup_records.jobOfferHashes for the shift timeline
         // 19: #1517: offer_records.unassignedAt from TASK_UNASSIGNED and delivery_records.sourceOfferSeq from MANUAL_DELIVERY
-        private const val PROJECTOR_VERSION = 19
+        // 20: #1733 — an offer whose pay never parsed folds unscored (null est pay figures and score, UNKNOWN quality)
+        private const val PROJECTOR_VERSION = 20
     }
 }

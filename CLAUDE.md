@@ -239,8 +239,8 @@ Before changing an effect handler, a tap, an offer surface, the offer voice or t
   re-verifies at fire time, and aborts on any failed check (`TapAbortPolicy`).
 - `AppEffect.LogEvent` is the only writer of `app_events`. The engine must never die silently: the per-item catch is
   `Throwable` and the drain loop is supervised.
-- The evaluator fails closed on a missing distance: no `?: 1.0` fallback. Consumers branch on
-  `OfferEvaluation.hasDistanceMetrics` and never render placeholders as measurements.
+- The evaluator fails closed on a missing distance or pay: no `?:` fallback. Readers branch on
+  `OfferEvaluation.hasDistanceMetrics`/`hasPayMetrics` and never render placeholders as measurements.
 - Every offer surface (card, heads-up, chat line, voice) renders one `OfferStory`: facts, missing inputs and rule
   notes, never scores or verdicts.
 - `OdometerFixPolicy` gates every odometer fix; a lat/long is never logged.

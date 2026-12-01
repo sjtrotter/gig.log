@@ -26,6 +26,8 @@ class OfferSpeechTest {
         assertEquals("Offer. H-E-B. Estimated net: 22 dollars. 12.9 miles. 45 minutes. 22 dollars an hour.", speak(StoryFixtures.total(), "en"))
         assertEquals("Offer. H-E-B. Pay: 12 dollars. Distance unknown.", speak(StoryFixtures.distanceUnknown(), "en"))
         assertEquals("Offer. H-E-B. Pay unknown.", speak(StoryFixtures.payUnknown(), "en"))
+        assertEquals("Offer. H-E-B. Pay unknown.", speak(StoryFixtures.payUnread(), "en"))
+        assertEquals("Offer. H-E-B. Pay unknown.", speak(StoryFixtures.payUnreadScoredZero(), "en"))
         assertEquals("Add-on. H-E-B. Adds 6 dollars. Job estimated net: 30 dollars. 15.2 miles. 58 minutes. 31 dollars an hour.", speak(StoryFixtures.addOn().forPresentation(AddOnSpeech.JOB_TOTALS), "en"))
         assertEquals("Add-on. H-E-B. Adds 6 dollars. 3.1 more miles. 8 more minutes.", speak(StoryFixtures.addOn().forPresentation(AddOnSpeech.DELTAS_ONLY), "en"))
         assertEquals("Offer. H-E-B. Blocked store. Estimated net: 22 dollars. 12.9 miles. 45 minutes. 22 dollars an hour.", speak(StoryFixtures.blocked(), "en"))
