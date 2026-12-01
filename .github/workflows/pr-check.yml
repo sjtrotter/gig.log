@@ -165,7 +165,11 @@ jobs:
         id: compile
         # #1450 — a broken build fails here in minutes instead of after the whole gate.
         shell: bash  # an explicit shell means -eo pipefail, so tee cannot mask the exit status
-        run: ./gradlew $GRADLE_CI_FLAGS --continue compileDebugUnitTestKotlin :domain:compileTestKotlin 2>&1 | tee compile.log
+        # #1465 — every log and summary the job writes goes to $RUNNER_TEMP/ci, outside the checkout: an untracked file
+        # in the checkout while Gradle configures makes the APK's versionName `.dirty` (app/build.gradle.kts, gitDirty).
+        run: |
+          mkdir -p "$RUNNER_TEMP/ci"
+          ./gradlew $GRADLE_CI_FLAGS --continue compileDebugUnitTestKotlin :domain:compileTestKotlin 2>&1 | tee "$RUNNER_TEMP/ci/compile.log"
 
       - name: Gate (debug APK, unit tests, release lint on a full gate)
         if: ${{ env.RUN_GATE == 'true' }}
@@ -184,10 +188,11 @@ jobs:
           DEBUG_KEYSTORE_PATH: ${{ steps.debugkey.outputs.path }}
           DEBUG_KEYSTORE_PASSWORD: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.DEBUG_KEYSTORE_PASSWORD || '' }}
         run: |
+          mkdir -p "$RUNNER_TEMP/ci"
           lint=''; if [ "$FULL_GATE" = 'true' ]; then lint=':app:lintVitalRelease'; fi
           ./gradlew $GRADLE_CI_FLAGS --continue :app:assembleDebug testDebugUnitTest :domain:test censusContractTest feedContractTest \
             :app:verifyBundledRules \
-            $lint 2>&1 | tee gate.log
+            $lint 2>&1 | tee "$RUNNER_TEMP/ci/gate.log"
 
       - name: Accessibility-tool flag (the debug APK declares true)
         if: ${{ env.RUN_GATE == 'true' }}
@@ -201,28 +206,6 @@ jobs:
           # #1465 — the version the APK carries; a clean checkout's build has no .dirty.
           "$aapt2" dump badging app/build/outputs/apk/debug/app-debug.apk | grep -o "versionName='[^']*'" || true
           echo "$dump" | grep -qE 'isAccessibilityTool[^=]*=true' || { echo '::error::app-debug.apk does not declare isAccessibilityTool="true"'; exit 1; }
-
-      - name: Robolectric cache key (master pushes only, #1690)
-        # After a green gate every Robolectric test has run, so the directory holds each SDK jar the suite uses. The key
-        # suffix hashes the jar list: a new SDK level saves a new entry, and an unchanged list skips the save.
-        if: ${{ github.event_name == 'push' && steps.gate.outcome == 'success' && env.RUN_GATE == 'true' }}
-        id: robolectric-key
-        shell: bash
-        run: |
-          dir="$HOME/.m2/repository/org/robolectric/android-all-instrumented"
-          [ -d "$dir" ] || { echo 'No Robolectric jars to save.'; exit 0; }
-          ls "$dir"
-          key="robolectric-$RUNNER_OS-$ROBOLECTRIC_VERSION-$(ls "$dir" | sort | sha256sum | cut -c1-16)"
-          if [ "$key" != "$MATCHED" ]; then echo "key=$key" >> "$GITHUB_OUTPUT"; else echo "Unchanged: $key"; fi
-        env:
-          MATCHED: ${{ steps.robolectric.outputs.cache-matched-key }}
-
-      - name: Save Robolectric's Android jars
-        if: ${{ steps.robolectric-key.outputs.key != '' }}
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ~/.m2/repository/org/robolectric/android-all-instrumented
-          key: ${{ steps.robolectric-key.outputs.key }}
 
       - name: Schemas committed (Room export drift)
         if: ${{ env.RUN_GATE == 'true' }}
@@ -256,7 +239,10 @@ jobs:
         # the session and the adversarial review read. Same script the session runs on downloaded results.
         if: ${{ !cancelled() && env.RUN_GATE == 'true' }}
         continue-on-error: true
-        run: python3 tools/ci/junit_summary.py . compile.log gate.log | tee gate-summary.txt >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          mkdir -p "$RUNNER_TEMP/ci"
+          python3 tools/ci/junit_summary.py . "$RUNNER_TEMP/ci/compile.log" "$RUNNER_TEMP/ci/gate.log" \
+            | tee "$RUNNER_TEMP/ci/gate-summary.txt" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Print 20 slowest test classes
         if: ${{ always() && env.RUN_GATE == 'true' }}
@@ -264,6 +250,7 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import os
           import xml.etree.ElementTree as ET
 
           timings = []
@@ -281,8 +268,19 @@ jobs:
               lines.append('No JUnit results found (tests may not have run).')
           report = '\n'.join(lines) + '\n'
           print(report, end='')
-          Path('test-timings.txt').write_text(report)
+          out = Path(os.environ['RUNNER_TEMP'], 'ci')
+          out.mkdir(parents=True, exist_ok=True)
+          (out / 'test-timings.txt').write_text(report)
           PY
+
+      - name: Stage JUnit results beside the logs
+        # The artifact keeps its layout (module/build/test-results/... plus the logs and summaries at its root), with
+        # one source directory outside the checkout.
+        if: ${{ always() && env.RUN_GATE == 'true' }}
+        continue-on-error: true
+        run: |
+          mkdir -p "$RUNNER_TEMP/ci"
+          find . -path '*/build/test-results/*' -name '*.xml' -exec cp --parents -t "$RUNNER_TEMP/ci" {} +
 
       - name: Upload JUnit results and timings
         if: ${{ always() && env.RUN_GATE == 'true' }}
@@ -290,12 +288,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: junit-results-${{ github.event.pull_request.number || inputs.pr || github.sha }}
-          path: |
-            **/build/test-results/**/*.xml
-            test-timings.txt
-            gate-summary.txt
-            compile.log
-            gate.log
+          path: ${{ runner.temp }}/ci/
           retention-days: 7
 
       - name: Play listing checker tests
@@ -329,32 +322,65 @@ jobs:
         timeout-minutes: 20
         shell: bash
         run: |
+          mkdir -p "$RUNNER_TEMP/shots"
           ./gradlew $GRADLE_CI_FLAGS --continue :feature:bubble:testDebugUnitTest --tests '*ScreenshotsTest' \
-            :app:testDebugUnitTest --tests '*ScreenshotsTest' -PscreenShots=true 2>&1 | tee screenshots.log
+            :app:testDebugUnitTest --tests '*ScreenshotsTest' -PscreenShots=true 2>&1 | tee "$RUNNER_TEMP/shots/screenshots.log"
 
       - name: Screenshot summary
         if: ${{ !cancelled() && steps.compile.outcome == 'success' && env.RENDER_SHOTS == 'true' && env.RUN_GATE == 'true' }}
         continue-on-error: true
-        run: python3 tools/ci/junit_summary.py . screenshots.log | tee screenshots-summary.txt >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          mkdir -p "$RUNNER_TEMP/shots"
+          python3 tools/ci/junit_summary.py . "$RUNNER_TEMP/shots/screenshots.log" \
+            | tee "$RUNNER_TEMP/shots/screenshots-summary.txt" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Check screenshots
         if: ${{ !cancelled() && steps.shots.outcome == 'success' && env.RUN_GATE == 'true' }}
         run: python3 tools/ci/check_screenshots.py feature/bubble/build/outputs/screenshots app/build/outputs/screenshots
 
+      - name: Stage screenshots beside the log
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' && env.RENDER_SHOTS == 'true' && env.RUN_GATE == 'true' }}
+        continue-on-error: true
+        run: |
+          mkdir -p "$RUNNER_TEMP/shots"
+          for d in feature/bubble/build/outputs/screenshots app/build/outputs/screenshots; do
+            [ -d "$d" ] && cp -r --parents -t "$RUNNER_TEMP/shots" "$d"
+          done
+          true
+
       - name: Upload screenshots
         if: ${{ !cancelled() && steps.compile.outcome == 'success' && env.RENDER_SHOTS == 'true' && env.RUN_GATE == 'true' }}
-        # Advisory: only a render crash or a checker failure turns the job red.
+        # Advisory: only a render crash or a checker failure turns the job red. The pictures are staged beside the log
+        # and summary in $RUNNER_TEMP/shots, so the artifact keeps its layout.
         continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: screenshots-${{ github.event.pull_request.number || inputs.pr || github.sha }}
-          path: |
-            feature/bubble/build/outputs/screenshots/
-            app/build/outputs/screenshots/
-            screenshots.log
-            screenshots-summary.txt
+          path: ${{ runner.temp }}/shots/
           if-no-files-found: warn
           retention-days: 7
+
+      - name: Robolectric cache key (master pushes only, #1690)
+        # After a green gate every Robolectric test has run, so the directory holds each SDK jar the suite uses. The key
+        # suffix hashes the jar list: a new SDK level saves a new entry, and an unchanged list skips the save.
+        if: ${{ github.event_name == 'push' && steps.gate.outcome == 'success' && env.RUN_GATE == 'true' }}
+        id: robolectric-key
+        shell: bash
+        run: |
+          dir="$HOME/.m2/repository/org/robolectric/android-all-instrumented"
+          [ -d "$dir" ] || { echo 'No Robolectric jars to save.'; exit 0; }
+          ls "$dir"
+          key="robolectric-$RUNNER_OS-$ROBOLECTRIC_VERSION-$(ls "$dir" | sort | sha256sum | cut -c1-16)"
+          if [ "$key" != "$MATCHED" ]; then echo "key=$key" >> "$GITHUB_OUTPUT"; else echo "Unchanged: $key"; fi
+        env:
+          MATCHED: ${{ steps.robolectric.outputs.cache-matched-key }}
+
+      - name: Save Robolectric's Android jars
+        if: ${{ steps.robolectric-key.outputs.key != '' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: ${{ steps.robolectric-key.outputs.key }}
 
   report-dispatch:
     # #902 — a workflow_dispatch run is not attached to the PR, so its result would never satisfy the required

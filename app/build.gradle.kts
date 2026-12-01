@@ -51,18 +51,15 @@ val gitSha: String = gitOutput("rev-parse", "--short=8", "HEAD") ?: "nogit"
 /**
  * Working tree dirty? `.idea/` paths are EXCLUDED on purpose: Android Studio rewrites
  * `.idea/gradle.xml` constantly, so counting it would mark every developer build `.dirty`
- * and the marker would stop meaning anything. [ciLogs] are excluded too (#1465): PR CI tees each Gradle run's
- * output into the checkout root (`./gradlew … | tee gate.log`), so the untracked file exists while that run
- * configures, and every CI APK came out `.dirty`.
+ * and the marker would stop meaning anything.
  */
-val ciLogs = setOf("compile.log", "gate.log", "screenshots.log")
 val gitDirty: Boolean = (gitOutput("status", "--porcelain") ?: "")
     .lineSequence()
     .map { it.trim() }
     .filter { it.isNotEmpty() }
     // porcelain v1 is `XY <path>`; a rename is `R  old -> new` — take the last path either way.
     .map { line -> line.substringAfter(' ').trim().trim('"').substringAfterLast("-> ").trim('"') }
-    .any { !it.startsWith(".idea/") && it !in ciLogs }
+    .any { !it.startsWith(".idea/") }
 
 /**
  * Configuration-time wall clock. Deliberately NOT `Instant.now()` inside a task: the value must

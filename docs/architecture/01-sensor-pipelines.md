@@ -415,7 +415,7 @@ merged upstream is supervised — a crash logs + counts a restart and resubscrib
 instead of silencing all sensing (#430) — and `PipelineStats` counts every gate decision, mapping
 failure, and restart (periodic summary log line). **Every build identifies itself (PR #1066):**
 `app/build.gradle.kts` computes `versionName = "<base>+<8-hex git sha>[.dirty]"` at configuration
-time (fail-safe to `nogit`; `.dirty` ignores `.idea/` and the Gradle logs PR CI tees into the checkout root, which once marked every CI APK dirty, #1465; `versionCode` stays a hand-bumped constant because Android refuses a
+time (fail-safe to `nogit`; `.dirty` ignores only `.idea/`, so PR CI writes its logs and summaries to `$RUNNER_TEMP`, outside the checkout: logs teed into the checkout root once marked every CI APK dirty, #1465; `versionCode` stays a hand-bumped constant because Android refuses a
 lower one on install), and that string rides `BuildConfig.GIT_SHA`/`BUILD_TIME_MS`, one INFO
 startup line (`gig.log <version> starting (built <ISO-8601>)`, tag `App`), and the **head of the
 periodic `PipelineStats` summary** as `app=<versionName>` — injected through the same
