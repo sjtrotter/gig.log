@@ -656,7 +656,7 @@ class AnalyticsRepository @Inject constructor(
         // was always folded via [deliveryTotals], with the identical correlated-restart caveat) — it is
         // not a new class of bug, just newly visible on the gross side now that this bucket folds in. The
         // real fix SHIPPED as #660 piece 2 (`DELIVERY_SESSION_ASSIGN` — [CorrectionRepository.assignDeliverySession]
-        // → [AnalyticsProjector.applySessionAssign]): the driver categorizes the orphan into its real dash,
+        // → [SessionAssignApply.applySessionAssign]): the driver categorizes the orphan into its real dash,
         // which removes the row from this bucket entirely (its `sessionId` flips non-null) and heals the
         // double-count via the existing session join, rather than trying to detect the overlap here. Until
         // the driver categorizes a given orphan this fold remains a documented, desk-verifiable overstatement,

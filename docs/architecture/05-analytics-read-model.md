@@ -689,7 +689,7 @@ the mint's exit edge misses its eligibility/final-shape filtering; one task's fi
 describe a multi-drop job). The stepper suppresses only its OWN repeated decision
 (`lastDecidedPay`, compared STRUCTURALLY since round 10 — a `hashCode` collided two real receipts),
 so a receipt whose itemization the mint already carried emits a redundant
-"the receipt says X" event that **`AnalyticsProjector.applyReceiptReprice` resolves to a no-op** by
+"the receipt says X" event that **`DeliveryCorrectionApply.applyReceiptReprice` resolves to a no-op** by
 comparing the row (no rewrite, so no `receiptRepricedAt` churn). "Already priced" is the projector's
 question: the stepper cannot know which completions persisted, the projector can just look.
 **The decision is a pure STEPPER transition, not an effect diff** (`decideReceiptReprice`, in
@@ -1000,7 +1000,7 @@ same answer and a refold can never flip a correction. **The fold carries NO cont
 bookkeeping event must not mark the ended session `touched` and re-upsert its whole row from a hydration
 round-trip (itself batch-dependent) — the by-PK write is the only row effect. The projector applies by
 session PK within the batch transaction, after session upserts and in event order
-(`SessionReportApply.kt`, its own file — `AnalyticsProjector.kt` is past the P3 ceiling), with guards that
+(`SessionReportApply.kt`, its own file — `AnalyticsProjector.kt` was past the P3 ceiling), with guards that
 skip and WARN (ids/enum only) as defence-in-depth: a missing session, a session that is not ENDED, an
 unknown operation, or a SET failing `SessionReportRule.isValidSet` (finite, 0..10 000 — the ONE validity
 owner the dialog, the repository and the projector all call). The applied triple — never a re-read — is
