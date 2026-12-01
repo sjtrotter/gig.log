@@ -109,15 +109,11 @@ class CaptureWriter internal constructor(
         val platformId = Platform.fromPackage(event.packageName)
         val platform = platformId.wire
         // #1722: the per-platform UNKNOWN capture limit, AFTER the sensitive vetoes (a dropped frame spends no slot)
-        // and before the envelope build (a skipped frame costs no build). An admitted frame is only recorded here;
-        // FrameGate already bounded it, and its census hold must not change.
-        val limit = if (obs.target == UNKNOWN_TARGET) {
-            unknownLimiter.decide(platformId, event.tree.stableHash, obs.timestamp, enforce = !gateAdmitted)
-        } else {
-            null
-        }
-        if (!gateAdmitted) {
-            when (limit) {
+        // and before the envelope build (a skipped frame costs no build). Only a frame FrameGate refused is decided
+        // here; an admitted one is recorded after its offer (below), never refused, so its census hold is unchanged.
+        val isUnknown = obs.target == UNKNOWN_TARGET
+        if (isUnknown && !gateAdmitted) {
+            when (unknownLimiter.decide(platformId, event.tree.stableHash, obs.timestamp)) {
                 UnknownCaptureLimiter.Decision.SKIP_DUPLICATE -> {
                     stats.onUnknownCaptureSkippedDuplicate()
                     return obs
@@ -126,7 +122,7 @@ class CaptureWriter internal constructor(
                     stats.onUnknownCaptureSkippedCap()
                     return obs
                 }
-                else -> Unit
+                UnknownCaptureLimiter.Decision.SAVE -> Unit
             }
         }
         val winCtx = event.snapshot.windowContext?.let { wc ->
@@ -198,8 +194,14 @@ class CaptureWriter internal constructor(
                 contentHash = capture.contentHash,
             )
         }
-        // The bus's own seen-set refused it: no file, so no slot spent.
-        if (limit == UnknownCaptureLimiter.Decision.SAVE && captureId == null) unknownLimiter.refund(platformId)
+        if (isUnknown) {
+            if (gateAdmitted) {
+                // Every admitted file spends a slot, so the cap counts files on both paths.
+                unknownLimiter.recordAdmitted(platformId, event.tree.stableHash, obs.timestamp, written = captureId != null)
+            } else if (captureId == null) {
+                unknownLimiter.refund(platformId) // the bus's own seen-set refused it: no file, no slot
+            }
+        }
         Timber.d(
             "Captured screen: target=%s  ruleId=%s  captured=%s  admitted=%s",
             obs.target, obs.ruleId, captureId != null, gateAdmitted,

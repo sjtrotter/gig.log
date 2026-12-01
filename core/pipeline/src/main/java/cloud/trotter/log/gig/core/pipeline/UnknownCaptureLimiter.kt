@@ -43,22 +43,17 @@ internal class UnknownCaptureLimiter(
     private val lanes = EnumMap<Platform, Lane>(Platform::class.java)
 
     /**
-     * Records one eligible UNKNOWN screen (sensitive vetoes already passed) and decides whether to save it.
-     *
-     * @param enforce false for a frame `FrameGate` admitted: it is recorded (recency, count, quiet anchor) but never
-     *   refused here, so the admitted path writes, and holds its census envelope, exactly as before #1722. That path
-     *   is already bounded by the gate's own cap. Only [Decision.SAVE] and [Decision.SKIP_DUPLICATE] come back then.
+     * Decides whether to save an UNKNOWN screen `FrameGate` refused (sensitive vetoes already passed). A
+     * [Decision.SAVE] spends a slot; give it back with [refund] when the bus writes nothing.
      */
     @Synchronized
-    fun decide(platform: Platform, layoutHash: Int, nowMs: Long, enforce: Boolean = true): Decision {
-        val lane = lanes.getOrPut(platform) { Lane() }
-        if (lane.lastAttemptMs != 0L && nowMs - lane.lastAttemptMs > quietGapMs) rearm(platform, lane, nowMs)
-        lane.lastAttemptMs = maxOf(lane.lastAttemptMs, nowMs)
+    fun decide(platform: Platform, layoutHash: Int, nowMs: Long): Decision {
+        val lane = touch(platform, nowMs)
         if (lane.seen.containsKey(layoutHash)) {
             lane.seen[layoutHash] = Unit // refresh recency
             return Decision.SKIP_DUPLICATE
         }
-        if (enforce && lane.saved >= burstCap) {
+        if (lane.saved >= burstCap) {
             lane.skippedNew++
             logSkip(platform, lane, layoutHash)
             return Decision.SKIP_CAP
@@ -69,6 +64,19 @@ internal class UnknownCaptureLimiter(
     }
 
     /**
+     * Records an UNKNOWN screen `FrameGate` admitted, after its offer. It is never refused here: that path writes, and
+     * holds its census envelope, exactly as before #1722, and the gate's own cap bounds it. Every file it [written]
+     * spends a slot, a remembered layout included (the bus dedups the admitted and disk-only paths apart, so one
+     * layout can produce a file on each), so the cap counts files. An unwritten frame is remembered, not charged.
+     */
+    @Synchronized
+    fun recordAdmitted(platform: Platform, layoutHash: Int, nowMs: Long, written: Boolean) {
+        val lane = touch(platform, nowMs)
+        lane.seen[layoutHash] = Unit // add or refresh recency
+        if (written) lane.saved++
+    }
+
+    /**
      * The bus did not write a frame [decide] answered [Decision.SAVE] for (its own seen-set deduped it): give the
      * slot back. The layout stays remembered, since the bus would refuse it again.
      */
@@ -76,6 +84,14 @@ internal class UnknownCaptureLimiter(
     fun refund(platform: Platform) {
         val lane = lanes[platform] ?: return
         if (lane.saved > 0) lane.saved--
+    }
+
+    /** The platform's lane, re-armed after a quiet gap, with its quiet anchor advanced (never backwards). */
+    private fun touch(platform: Platform, nowMs: Long): Lane {
+        val lane = lanes.getOrPut(platform) { Lane() }
+        if (lane.lastAttemptMs != 0L && nowMs - lane.lastAttemptMs > quietGapMs) rearm(platform, lane, nowMs)
+        lane.lastAttemptMs = maxOf(lane.lastAttemptMs, nowMs)
+        return lane
     }
 
     private fun rearm(platform: Platform, lane: Lane, nowMs: Long) {

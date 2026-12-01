@@ -33,11 +33,11 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.mockito.Mockito.mockingDetails
 import org.mockito.kotlin.any
 import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
-import org.mockito.kotlin.mockingDetails
 import org.mockito.kotlin.whenever
 
 /**
@@ -67,7 +67,7 @@ class UnknownCaptureAfterDiagnosticCapTest {
     }
 
     private class Run(
-        val forwarded: List<String>,
+        val forwarded: List<String?>,
         val dupSuppressed: Long,
         val unknownDropped: Long,
         val healthSamples: Int,
@@ -123,8 +123,8 @@ class UnknownCaptureAfterDiagnosticCapTest {
             content, state, windows, source, classifier, CaptureWriter(bus, stats), preferences, stats,
             health, publisher, worker,
         )
-        val forwarded = mutableListOf<String>()
-        backgroundScope.launch { pipeline.output().collect { forwarded += it.target } }
+        val forwarded = mutableListOf<String?>()
+        backgroundScope.launch { pipeline.output().collect { forwarded += (it as Observation.FlowObservation).target } }
         runCurrent()
         return Run(
             forwarded = forwarded,

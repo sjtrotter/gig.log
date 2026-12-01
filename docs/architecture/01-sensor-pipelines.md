@@ -25,9 +25,10 @@ publisher and its boundary read, and the census envelope hold. What a debug buil
 saves per burst and a 30-minute quiet re-arm per platform, so one platform's flood never hides another platform's
 new screens. A frame `FrameGate` refuses still reaches `captureUnadmittedScreen` (UNKNOWN screens with the bus
 enabled only) and `CaptureBus.offerDiskOnly`, which never holds a census envelope and dedups apart from `offer`, so
-a later admitted sighting is written and held exactly as before. An admitted frame is recorded by the limiter but
-never refused by it. The limiter runs after the sensitive vetoes, so a dropped frame spends no slot, and a write the
-bus dedups gives its slot back. Logs (tag `Pipeline`): one WARN per platform per burst at the cap, one DEBUG per
+a later admitted sighting is written and held exactly as before. An admitted frame is never refused by the limiter,
+but every file it writes spends a slot, a remembered layout included (a layout saved disk-only can be written again
+on admission), so the cap counts files on both paths. The limiter runs after the sensitive vetoes, so a dropped frame
+spends no slot, and a disk-only write the bus dedups gives its slot back. Logs (tag `Pipeline`): one WARN per platform per burst at the cap, one DEBUG per
 distinct skipped layout (its hash hex, as in the file name; at most 512 per platform per burst), one DEBUG at re-arm;
 `PipelineStats` reports `unknownCaptureSkipped{dup,cap}`. Capture file names end `__<hash hex>__<captureId prefix>`
 (`CaptureFileNames`). Envelope

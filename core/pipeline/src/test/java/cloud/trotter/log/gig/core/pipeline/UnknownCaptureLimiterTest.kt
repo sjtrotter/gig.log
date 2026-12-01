@@ -114,12 +114,23 @@ class UnknownCaptureLimiterTest {
         assertEquals(SKIP_CAP, limiter.decide(a, 5, 10 * quiet + quiet))
     }
 
-    @Test fun `an admitted frame is recorded but never refused`() {
-        val limiter = limiter()
+    @Test fun `every admitted write spends a slot, a remembered layout included, and an unwritten one does not`() {
+        val limiter = limiter(cap = 3)
+        limiter.recordAdmitted(a, 1, 1_000L, written = true)
+        limiter.recordAdmitted(a, 1, 1_000L, written = true) // a second file of a remembered layout: charged
+        limiter.recordAdmitted(a, 2, 1_000L, written = false) // the bus wrote nothing: remembered, not charged
+        assertEquals(SKIP_DUPLICATE, limiter.decide(a, 2, 1_000L))
+        assertEquals(SAVE, limiter.decide(a, 3, 1_000L))
+        assertEquals(SKIP_CAP, limiter.decide(a, 4, 1_000L))
+    }
+
+    @Test fun `an admitted write is never refused, even past the cap`() {
+        val limiter = limiter(cap = 3)
         limiter.fill(a, 1..3)
-        assertEquals(SAVE, limiter.decide(a, 4, 1_000L, enforce = false))
-        assertEquals(SKIP_DUPLICATE, limiter.decide(a, 4, 1_000L, enforce = false))
-        assertEquals("the admitted save counted toward the cap", SKIP_CAP, limiter.decide(a, 5, 1_000L))
+        limiter.recordAdmitted(a, 4, 1_000L, written = true)
+        assertEquals(SKIP_DUPLICATE, limiter.decide(a, 4, 1_000L))
+        limiter.refund(a)
+        assertEquals("4 files against a cap of 3: one refund still leaves it closed", SKIP_CAP, limiter.decide(a, 5, 1_000L))
     }
 
     @Test fun `a refunded slot can be spent on a new layout`() {

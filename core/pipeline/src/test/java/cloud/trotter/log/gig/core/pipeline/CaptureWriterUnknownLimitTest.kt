@@ -106,6 +106,38 @@ class CaptureWriterUnknownLimitTest {
         assertNull("the admitted saves filled the cap for disk-only frames", saveUnadmitted(layout(99)).captureId)
     }
 
+    /** Dedups like `DiskCaptureBus`: `offer` by its own seen-set; `offerDiskOnly` by both sets. Counts files. */
+    private class DiskLikeBus : CaptureBus {
+        private val admittedSeen = mutableSetOf<Int?>()
+        private val diskOnlySeen = mutableSetOf<Int?>()
+        var files = 0
+        override fun offer(
+            captureId: String, source: String, classification: String?, platform: String,
+            envelopeJson: String, contentHash: Int?,
+        ): String? = if (admittedSeen.add(contentHash)) captureId.also { files++ } else null
+
+        override fun offerDiskOnly(
+            captureId: String, source: String, classification: String?, platform: String,
+            envelopeJson: String, contentHash: Int?,
+        ): String? = if (contentHash !in admittedSeen && diskOnlySeen.add(contentHash)) captureId.also { files++ } else null
+    }
+
+    @Test fun `a layout saved disk-only and later written again on admission spends two slots, so files never pass the cap`() {
+        val bus = DiskLikeBus()
+        val stats = PipelineStats()
+        val writer = CaptureWriter(bus, stats, UnknownCaptureLimiter(burstCap = cap))
+        val h = layout(1)
+        // The gate refused H (its cap or dedup): saved disk-only.
+        assertNotNull(writer.captureUnadmittedScreen(unknown(), event(h), NoRedaction).captureId)
+        // H left the gate's LRU and was admitted: the census path writes it again (and holds it).
+        assertNotNull(writer.captureScreen(unknown(), event(h), NoRedaction).captureId)
+        assertEquals(2, bus.files)
+        // Refused new layouts may now fill only what is left of the cap.
+        (2..cap + 5).forEach { writer.captureUnadmittedScreen(unknown(), event(layout(it)), NoRedaction) }
+        assertEquals(cap, bus.files)
+        assertEquals(6L, stats.unknownCaptureSkippedCapCount)
+    }
+
     @Test fun `a recognized frame never goes through the disk-only path`() {
         val recognized = unknown().copy(ruleId = "doordash.screen.offer", target = "offer")
         val event = event(layout(1))
