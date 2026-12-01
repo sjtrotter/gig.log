@@ -1,6 +1,7 @@
 package cloud.trotter.log.gig.core.state
 
 import cloud.trotter.log.gig.core.state.model.DecisionSink
+import cloud.trotter.log.gig.domain.evaluation.scoredFor
 import cloud.trotter.log.gig.domain.model.offer.AddOnStops
 import cloud.trotter.log.gig.domain.model.offer.newStores
 import cloud.trotter.log.gig.domain.model.offer.ownedStoreKeys
@@ -98,6 +99,9 @@ internal fun PlatformRegionStepper.acceptInputsFromPending(pending: PendingOffer
     // distance — otherwise the parse wins, and a null distance is preferable to a 0.0 that would
     // masquerade as a measurement in the accepted job's economics. `payAmount` (real gross) and
     // `estMinutes` (the handling floor) are not rates. Incremental quotes have no handling floor.
+    // #1733: an evaluation of an unread pay carries 0.0 placeholders for its gross and net. The gross is the parse
+    // itself and the net reads through it (`scoredFor`), so an unread pay stays null, also for an evaluation stored
+    // before `payKnown` existed (a recovered pending or pooled offer), and the #691 offer-pay estimate never stamps $0.
     val scoredEval = totalEval?.takeIf { it.hasDistanceMetrics }
     val storeHints = parsedOffer?.orders?.map { it.storeName } ?: emptyList()
     return AcceptInputs(
@@ -105,8 +109,8 @@ internal fun PlatformRegionStepper.acceptInputsFromPending(pending: PendingOffer
         economics = AcceptedOfferEconomics(
             offerHash = pending?.offerHash,
             quoteBasis = basis,
-            payAmount = eval?.payAmount ?: parsedOffer?.payAmount,
-            netPay = scoredEval?.netPayAmount,
+            payAmount = parsedOffer?.payAmount,
+            netPay = scoredEval?.scoredFor(parsedOffer)?.netPayAmount,
             estMinutes = if (basis == OfferQuoteBasis.TOTAL) {
                 totalEval?.estimatedTimeMinutes ?: parsedOffer?.timeToCompleteMinutes?.toDouble()
             } else null,

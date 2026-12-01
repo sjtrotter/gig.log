@@ -88,7 +88,7 @@ object OfferStories {
             if (o.effectiveScope == OfferScope.ADD_ON && o.quoteBasis == OfferQuoteBasis.INCREMENTAL) added
             else emptyList(), missing, rules, limits, requote)
         if (o.quoteBasis == OfferQuoteBasis.TOTAL) {
-            val e = pending.evaluation?.takeIf { it.hasDistanceMetrics && o.payAmount != null }
+            val e = pending.evaluation?.scoredFor(o)
             val targets = OfferTargets.from(config, platform, o.isShop)
             val shown = facts(o, e, targets)
             return story(StoryBasis.TOTAL, shown,
@@ -109,7 +109,7 @@ object OfferStories {
             val previousOffer = before.beforeOffer(o.offerHash)
             val previous = evaluate(previousOffer, resolvedConfig)
             val e = evaluate(summed, resolvedConfig)
-            if (e.hasDistanceMetrics && previous.hasDistanceMetrics) {
+            if (e.hasPayMetrics && previous.hasPayMetrics) {
                 val targets = OfferTargets.from(config, platform, summed.isShop)
                 val old = facts(previousOffer, previous, targets).associateBy { it.kind }
                 val shown = facts(summed, e, targets).map { fact ->

@@ -28,6 +28,11 @@ class OfferStoriesTest {
                 .forEach { assertNull("$missing must not invent $it", s.fact(it)?.value) }
         }
     }
+    @Test fun `an unread pay tells the same story with no verdict as it did scored as zero`() {
+        assertEquals(StoryFixtures.payUnknown(), StoryFixtures.payUnread())
+        assertEquals(StoryFixtures.payUnreadScoredZero(), StoryFixtures.payUnread())
+        assertEquals(setOf(Missing.PAY), StoryFixtures.payUnread().missing)
+    }
     @Test fun `job story retains both totals and quoted deltas for either policy`() {
         val s = StoryFixtures.addOn()
         assertEquals(StoryBasis.ADD_ON_JOB, s.basis)

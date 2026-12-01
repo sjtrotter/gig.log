@@ -153,6 +153,13 @@ class OfferCardMapperTest {
         assertTrue(m.gauges.all { it.tone == GaugeTone.NEUTRAL })
         assertEquals(PayBarModel.Unscored, m.bar)
     }
+    @Test fun `an unread pay draws the same card with no verdict as it did scored as zero`() {
+        val o = f.offer().copy(payAmount = null)
+        val config = f.config.forPlatform(Platform.DoorDash)
+        val now = map(f.pending(o, OfferEvaluator().evaluate(o, config)))
+        assertEquals(map(f.pending(o, OfferEvaluator().evaluate(o.copy(payAmount = 0.0), config))), now)
+        assertEquals(PayBarModel.Unscored, (now as OfferCardModel.Standard).bar)
+    }
     @Test fun `combined deltas come from two evaluations under one config`() {
         val config = f.config.copy(userEconomy = UserEconomy(gasPricePerGallon = 1.0),
             shopRates = mapOf(p.platform to LearnedShopRate(2.0, UserEconomy.MIN_SHOP_SAMPLES)))

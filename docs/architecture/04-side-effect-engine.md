@@ -125,6 +125,18 @@ dragged toward a fabricated 0). The #659 fuel/non-fuel split was already guarded
 (`distanceMiles > 0.0` → null split → 3-step waterfall), so no NaN can reach a frozen economics
 column and no `PROJECTOR_VERSION` bump was needed (historical evaluations froze the fabricated 1.0
 mile, so a refold reproduces them byte-identically).
+**A missing pay gets no verdict either (#1733).** `offer.payAmount ?: 0.0` once scored an unread pay as a `$0` offer: a
+negative net and `$/hr`, a DECLINE/BAD verdict, frozen into `offer_records` for every platform. A TOTAL quote with no
+pay now returns the same no-verdict shape as a missing distance, at the same precedence (the three pay-independent
+verdicts first; a review-listed store is not reviewed): `OfferEvaluation.payKnown` false, `payAmount`, `netPayAmount`,
+`dollarsPerMile` and `dollarsPerHour` `0.0` placeholders. Distance, operating cost, time and handling stay computed,
+since none reads pay, so `hasDistanceMetrics` stays true for them. **`OfferEvaluation.hasPayMetrics`**
+(`hasDistanceMetrics && payKnown`) gates every net, rate and score read: `OfferStories.build`, `FlowCardSnapshot.Offer.from`
+(the log's job score and accepted rates), `FlowCardMapper`'s co-hero, `JobAcceptFlow` (gross and net stay null, so the
+#691 offer-pay estimate never stamps `$0`) and `RecordFolds.foldOffer`. `payKnown` defaults to true so stored payloads
+decode; the fold and the card snapshot read through the parsed pay (`scoredFor`, `withVerdictFor`), so an event recorded
+before the fix also folds unscored with an UNKNOWN verdict (`PROJECTOR_VERSION` 20). The card and the voice did not
+change: the story already dropped every evaluated figure without a parsed pay.
 **The evaluator's minutes are its own (#1712).** `OfferEvaluator` times an offer as drive (miles ×
 `effectiveAvgMinutesPerMile`) plus handling (shop items at the learned pace, else the base pickup allowance per
 order) and never reads the platform's `timeToCompleteMinutes` or deadline; for a TOTAL-basis offer `OfferStories`

@@ -2,6 +2,7 @@ package cloud.trotter.log.gig.domain.model.cards
 
 import cloud.trotter.log.gig.domain.evaluation.OfferEvaluation
 import cloud.trotter.log.gig.domain.evaluation.OfferQuality
+import cloud.trotter.log.gig.domain.evaluation.scoredFor
 import cloud.trotter.log.gig.domain.model.event.AppEventType
 import cloud.trotter.log.gig.domain.model.offer.OfferQuoteBasis
 import cloud.trotter.log.gig.domain.model.offer.ParsedOffer
@@ -116,8 +117,9 @@ sealed class FlowCardSnapshot {
                 // renderer — the bubble offer card and the heads-up notification's custom views —
                 // already draws the "—" affordance / hides the score gauge for a null, so the
                 // honest value to hand them is null. `payAmount` (real, parsed) still shows, as do
-                // the action and the UNKNOWN quality chip ("No verdict").
-                val scored = evaluation?.takeIf { it.hasDistanceMetrics }
+                // the action and the UNKNOWN quality chip ("No verdict"). #1733: an unread pay is the same, for the
+                // score, net and rates; the parsed-pay check covers an offer stored before the evaluator knew it.
+                val scored = evaluation?.scoredFor(parsedOffer)
                 return Offer(
                     phaseStartedAt = phaseStartedAt,
                     phaseEndedAt = phaseEndedAt,

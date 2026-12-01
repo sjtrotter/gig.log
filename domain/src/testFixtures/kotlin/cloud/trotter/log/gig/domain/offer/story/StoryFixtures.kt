@@ -17,6 +17,14 @@ object StoryFixtures {
         evaluation.copy(payAmount = 12.5, distanceMiles = 0.0)), null, config, Platform.DoorDash)
     fun payUnknown() = OfferStories.build(OfferFixtures.pending(offer.copy(payAmount = null), evaluation),
         null, config, Platform.DoorDash)
+    /** #1733: the pay-less offer with the evaluation the evaluator gives it: no verdict, pay unknown. */
+    fun payUnread() = OfferStories.build(OfferFixtures.pending(offer.copy(payAmount = null),
+        OfferEvaluator().evaluate(offer.copy(payAmount = null), config.forPlatform(Platform.DoorDash))),
+        null, config, Platform.DoorDash)
+    /** The same offer with the evaluation the evaluator gave it before #1733, which scored the unread pay as $0. */
+    fun payUnreadScoredZero() = OfferStories.build(OfferFixtures.pending(offer.copy(payAmount = null),
+        OfferEvaluator().evaluate(offer.copy(payAmount = 0.0), config.forPlatform(Platform.DoorDash))),
+        null, config, Platform.DoorDash)
     val addOn = OfferFixtures.addon().copy(payAmount = 6.5, distanceMiles = 3.1, timeToCompleteMinutes = 8,
         orders = listOf(OfferFixtures.order("H-E-B"), OfferFixtures.order("New", 3)))
     val job = OfferFixtures.job().copy(acceptedOffers = listOf(OfferFixtures.accept().copy(

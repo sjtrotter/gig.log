@@ -1,5 +1,6 @@
 package cloud.trotter.log.gig.feature.bubble.cards
 
+import cloud.trotter.log.gig.domain.evaluation.scoredFor
 import cloud.trotter.log.gig.domain.model.offer.OfferQuoteBasis
 import cloud.trotter.log.gig.domain.model.event.AppEvent
 import cloud.trotter.log.gig.domain.model.cards.FlowCardSnapshot
@@ -106,9 +107,10 @@ object FlowCardMapper {
                     if (payload.outcome == AppEventType.OFFER_ACCEPTED) {
                         // #936: the co-hero is a live rate, so it reads only an evaluation that
                         // actually had a distance — a distance-less one carries 0.0 placeholders
-                        // and would render a fabricated $0.00/hr on every task card of the job.
+                        // and would render a fabricated $0.00/hr on every task card of the job. #1733: so does an
+                        // unread pay, whose net is a placeholder too; the distance alone keeps hasDistanceMetrics.
                         val scored = payload.evaluation?.takeIf { it.hasDistanceMetrics }
-                        acceptedNetPay = scored?.netPayAmount
+                        acceptedNetPay = scored?.scoredFor(payload.parsedOffer)?.netPayAmount
                         acceptedEstMin = payload.evaluation?.estimatedTimeMinutes
                             .takeIf { payload.parsedOffer.quoteBasis == OfferQuoteBasis.TOTAL }
                         acceptedDistanceMiles = scored?.distanceMiles ?: payload.parsedOffer.distanceMiles

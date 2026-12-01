@@ -26,6 +26,8 @@ class OfferStoryTextTest {
     @Test fun `unknown inputs are words rather than zero figures`() {
         assertEquals("H-E-B · $12.50 pay · Distance unknown", OfferStoryText.line(StoryFixtures.distanceUnknown(), res))
         assertEquals("H-E-B · Pay unknown", OfferStoryText.line(StoryFixtures.payUnknown(), res))
+        assertEquals("H-E-B · Pay unknown", OfferStoryText.line(StoryFixtures.payUnread(), res))
+        assertEquals("H-E-B · Pay unknown", OfferStoryText.line(StoryFixtures.payUnreadScoredZero(), res))
     }
     @Test fun `add on policy selects the same job or delta facts for text and card`() {
         val s = StoryFixtures.addOn()
