@@ -22,6 +22,8 @@ import org.junit.Test
  */
 class OfferEvaluatorMissingPayTest {
 
+    private val encodeAll = Json { encodeDefaults = true }
+
     private val evaluator = OfferEvaluator()
 
     /** A costly economy, so a net figure computed off a `$0` pay would be visibly negative. */
@@ -149,7 +151,7 @@ class OfferEvaluatorMissingPayTest {
     @Test
     fun `an evaluation stored without the field reads as pay known`() {
         val stored = evaluator.evaluate(offer(pay = 12.0), config())
-        val withField = Json { encodeDefaults = true }.encodeToJsonElement(stored).jsonObject
+        val withField = encodeAll.encodeToJsonElement(stored).jsonObject
         assertTrue("payKnown" in withField)
         val legacy = JsonObject(withField - "payKnown").toString()
         val decoded = Json.decodeFromString<OfferEvaluation>(legacy)
