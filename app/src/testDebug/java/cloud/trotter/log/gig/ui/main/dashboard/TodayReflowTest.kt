@@ -26,6 +26,7 @@ import cloud.trotter.log.gig.feature.dashboard.components.TodayHeader
 import cloud.trotter.log.gig.ui.ScreenshotData
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -39,9 +40,10 @@ import java.util.Locale
 import cloud.trotter.log.gig.feature.dashboard.R as DashboardR
 
 /**
- * #1498: Home's Today tiles and status pill on a phone width. At 100 % text the four figures sit in
- * one row and the pill beside the date; at 200 % the figures reflow to at most two per row with every
- * value on one line and every label broken only between words, and the pill drops under the date.
+ * #1498: Home's Today tiles and status pill. On a phone at 100 % text the four figures sit in one row
+ * and the pill beside the date; at 200 % they go two by two and the pill (and End shift) drop under
+ * the date. The column count is measured, so a narrow width goes one column and a wide one keeps four
+ * across at 200 %. Every value stays on one line, unclipped and unellipsized; labels break between words.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w412dp-h915dp-xxhdpi")
@@ -81,39 +83,86 @@ class TodayReflowTest {
     @Test fun `at 100 percent the four figures share one row and the pill sits beside the date`() {
         show()
 
-        val tops = values.map { bounds(it).top }
-        assertTrue("one row: $tops", tops.all { it == tops.first() })
+        assertRows(listOf(4))
         val lefts = values.map { bounds(it).left }
         assertEquals("left to right in order", lefts.sorted(), lefts)
-        values.forEach { assertEquals("'$it' on one line", 1, layout(it).lineCount) }
+        values.forEach(::assertWhole)
 
-        val date = bounds(formatLongWeekdayMonthDay(ScreenshotData.today))
-        assertTrue("pill beside the date", bounds(status).top < date.bottom)
-        assertEquals(1, layout(status).lineCount)
+        assertTrue("pill beside the date", bounds(status).top < bounds(date).bottom)
+        assertWhole(status)
     }
 
     @Test @Config(fontScale = 2f)
-    fun `at 200 percent the figures reflow, values stay whole and the pill drops under the date`() {
+    fun `at 200 percent on a phone the figures go two by two and the pill drops under the date`() {
         show()
 
-        val rows = values.groupBy { bounds(it).top }
-        assertTrue("not four across: ${rows.values}", rows.size > 1)
-        assertTrue("at most two per row: ${rows.values}", rows.values.all { it.size <= 2 })
-        values.forEach { assertEquals("'$it' on one line", 1, layout(it).lineCount) }
+        assertRows(listOf(2, 2))
+        values.forEach(::assertWhole)
         labels.forEach { assertBreaksBetweenWords(it, layout(it)) }
 
-        val date = bounds(formatLongWeekdayMonthDay(ScreenshotData.today))
-        assertTrue("pill under the date", bounds(status).top >= date.bottom)
-        assertEquals("'$status' on one line", 1, layout(status).lineCount)
+        assertTrue("pill under the date", bounds(status).top >= bounds(date).bottom)
+        assertWhole(status)
     }
 
-    private fun show() {
+    @Test @Config(qualifiers = "w240dp-h915dp-xxhdpi", fontScale = 2f)
+    fun `at 200 percent on a narrow width the figures go one column`() {
+        show()
+
+        assertRows(listOf(1, 1, 1, 1))
+        values.forEach(::assertWhole)
+        labels.forEach { assertBreaksBetweenWords(it, layout(it)) }
+    }
+
+    @Test @Config(qualifiers = "w960dp-h915dp-xxhdpi", fontScale = 2f)
+    fun `at 200 percent on a wide width the figures stay four across beside the date`() {
+        show()
+
+        assertRows(listOf(4))
+        values.forEach(::assertWhole)
+        assertTrue("pill beside the date", bounds(status).top < bounds(date).bottom)
+    }
+
+    @Test fun `at 100 percent the end-shift button sits under the pill, beside the date`() {
+        show(withEndShift = true)
+
+        val pill = bounds(status)
+        val button = bounds(endShift)
+        assertTrue("pill beside the date", pill.top < bounds(date).bottom)
+        assertTrue("button under the pill", button.top >= pill.bottom)
+        assertTrue("button at the end edge with the pill", button.left > bounds(date).right)
+        assertWhole(status)
+        assertWhole(endShift)
+    }
+
+    @Test @Config(fontScale = 2f)
+    fun `at 200 percent the pill and the end-shift button both drop under the date`() {
+        show(withEndShift = true)
+
+        val dateBox = bounds(date)
+        val pill = bounds(status)
+        val button = bounds(endShift)
+        assertTrue("pill under the date", pill.top >= dateBox.bottom)
+        assertTrue("button under the pill", button.top >= pill.bottom)
+        assertEquals("pill starts under the date", dateBox.left, pill.left, 0.5f)
+        assertWhole(status)
+        assertWhole(endShift)
+    }
+
+    private val date by lazy { formatLongWeekdayMonthDay(ScreenshotData.today) }
+    private val endShift by lazy { context.getString(DashboardR.string.dashboard_end_shift_action) }
+
+    private fun show(withEndShift: Boolean = false) {
         compose.mainClock.autoAdvance = false
         compose.setContent {
             GigLogTheme {
                 CompositionLocalProvider(LocalNowProvider provides ScreenshotData.clock) {
                     Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                        TodayHeader(today = ScreenshotData.today, statusText = status, dashing = false)
+                        TodayHeader(
+                            today = ScreenshotData.today,
+                            statusText = status,
+                            dashing = false,
+                            onEndShift = if (withEndShift) ({}) else null,
+                        )
                         Spacer(Modifier.height(16.dp))
                         TodayCard(
                             economics = economics,
@@ -126,6 +175,20 @@ class TodayReflowTest {
             }
         }
         compose.mainClock.advanceTimeBy(2_000)
+    }
+
+    /** The figures' row sizes, top to bottom: `[2, 2]` is two by two. */
+    private fun assertRows(expected: List<Int>) {
+        val rows = values.groupBy { bounds(it).top }.toSortedMap().values.map { it.size }
+        assertEquals("figures per row", expected, rows)
+    }
+
+    /** One line, nothing clipped, nothing ellipsized: a figure read whole or not at all. */
+    private fun assertWhole(text: String) {
+        val layout = layout(text)
+        assertEquals("'$text' on one line", 1, layout.lineCount)
+        assertFalse("'$text' overflows its box", layout.hasVisualOverflow)
+        assertFalse("'$text' ellipsized", layout.isLineEllipsized(0))
     }
 
     private fun node(text: String): SemanticsNodeInteraction = compose.onNodeWithText(text, useUnmergedTree = true)
