@@ -83,7 +83,9 @@ PR CI (`pr-check.yml`, job `build-and-test`) is the gate because the laptop cann
 - CI runs Gradle with `--parallel --max-workers=4 --build-cache` (#1547, CI command lines only; the laptop keeps its own
   limits). Master pushes and PR runs write the Gradle cache, and a PR reads master's and its own earlier runs'. Test
   tasks and `:core:database`'s KSP tasks are never cached (undeclared inputs and outputs), so a cache hit can never
-  pass a test or a schema export that did not run.
+  pass a test or a schema export that did not run. Robolectric's `android-all-instrumented` jars download at test
+  time into `~/.m2`, outside Gradle's cache, so the job caches that directory separately (#1690): keyed on the
+  Robolectric version plus a hash of the jar list, restored by every run, saved only by a green master push.
 
 ## Docs-only skips and the dispatch escape hatch
 

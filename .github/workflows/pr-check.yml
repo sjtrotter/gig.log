@@ -111,6 +111,28 @@ jobs:
         with:
           cache-read-only: ${{ github.event_name == 'workflow_dispatch' }}
 
+      - name: Robolectric version
+        if: ${{ env.RUN_GATE == 'true' }}
+        shell: bash
+        run: |
+          v="$(sed -nE 's/^robolectric = "([^"]+)"/\1/p' gradle/libs.versions.toml)"
+          test -n "$v"
+          echo "ROBOLECTRIC_VERSION=$v" >> "$GITHUB_ENV"
+          echo "ROBOLECTRIC_VERSION=$v"
+
+      - name: Restore Robolectric's Android jars (#1690)
+        # Robolectric fetches org.robolectric:android-all-instrumented at test time into ~/.m2, outside Gradle's
+        # dependency cache, so without this every run downloaded them from Maven Central and failed with it. Keyed on
+        # the Robolectric version; the suffix after it names the SDK jars an entry holds (see the save step). Every run
+        # restores; only a master push saves.
+        id: robolectric
+        if: ${{ env.RUN_GATE == 'true' }}
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: robolectric-${{ runner.os }}-${{ env.ROBOLECTRIC_VERSION }}
+          restore-keys: robolectric-${{ runner.os }}-${{ env.ROBOLECTRIC_VERSION }}-
+
       - name: Debug signing key (#1469)
         id: debugkey
         # One private key signs every test build, so CI APKs update the phone's install in place.
@@ -147,6 +169,7 @@ jobs:
 
       - name: Gate (debug APK, unit tests, release lint on a full gate)
         if: ${{ env.RUN_GATE == 'true' }}
+        id: gate
         # One invocation with --continue (#1450): a red module no longer hides the rest.
         # :domain is pure-JVM — its task is `test`, which the Android aggregate does NOT
         # include; without it every :domain test is CI-invisible (#617 review / #590 gap).
@@ -178,6 +201,28 @@ jobs:
           # #1465 — the version the APK carries; a clean checkout's build has no .dirty.
           "$aapt2" dump badging app/build/outputs/apk/debug/app-debug.apk | grep -o "versionName='[^']*'" || true
           echo "$dump" | grep -qE 'isAccessibilityTool[^=]*=true' || { echo '::error::app-debug.apk does not declare isAccessibilityTool="true"'; exit 1; }
+
+      - name: Robolectric cache key (master pushes only, #1690)
+        # After a green gate every Robolectric test has run, so the directory holds each SDK jar the suite uses. The key
+        # suffix hashes the jar list: a new SDK level saves a new entry, and an unchanged list skips the save.
+        if: ${{ github.event_name == 'push' && steps.gate.outcome == 'success' && env.RUN_GATE == 'true' }}
+        id: robolectric-key
+        shell: bash
+        run: |
+          dir="$HOME/.m2/repository/org/robolectric/android-all-instrumented"
+          [ -d "$dir" ] || { echo 'No Robolectric jars to save.'; exit 0; }
+          ls "$dir"
+          key="robolectric-$RUNNER_OS-$ROBOLECTRIC_VERSION-$(ls "$dir" | sort | sha256sum | cut -c1-16)"
+          if [ "$key" != "$MATCHED" ]; then echo "key=$key" >> "$GITHUB_OUTPUT"; else echo "Unchanged: $key"; fi
+        env:
+          MATCHED: ${{ steps.robolectric.outputs.cache-matched-key }}
+
+      - name: Save Robolectric's Android jars
+        if: ${{ steps.robolectric-key.outputs.key != '' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: ${{ steps.robolectric-key.outputs.key }}
 
       - name: Schemas committed (Room export drift)
         if: ${{ env.RUN_GATE == 'true' }}
