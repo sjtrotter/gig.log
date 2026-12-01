@@ -223,7 +223,9 @@ private fun PlatformRegionStepper.resolveOnLeave(
 /**
  * #1076: is this card frame older evidence of a card that already EXPIRED? True when a pool entry that left by its
  * expiry ([PoolEntryVia.EXPIRY_TIMER]) is the same card (same hash, or the same non-null presentation key, as
- * [isSamePresentation] reads it) and the frame is stamped at or before the moment it left. Crash recovery pools a
+ * [isSamePresentation] reads it) and the frame is stamped at or before that card's own expiry deadline
+ * ([expiryDeadline], read off the pooled copy; never `leftAt`, which a late live fire stamps after the deadline, Sol
+ * r2). Crash recovery pools a
  * restored card past its deadline at that deadline, and frames buffered during the restore are processed after it;
  * a refresh stamped inside the card's lifetime must not mint it again as a fresh presentation with a new expiry, which
  * a buffered accept and a task frame elsewhere would then consume. The same holds for a live frame that arrives after
@@ -232,14 +234,14 @@ private fun PlatformRegionStepper.resolveOnLeave(
 private fun expiredBefore(region: PlatformRegion, obs: Observation, incoming: ParsedFields.OfferFields): Boolean {
     val incomingKey = incoming.parsedOffer.presentationKey
     val entry = region.offerPool.lastOrNull {
-        it.via == PoolEntryVia.EXPIRY_TIMER && obs.timestamp <= it.leftAt &&
+        it.via == PoolEntryVia.EXPIRY_TIMER && obs.timestamp <= it.offer.expiryDeadline() &&
             (it.offer.offerHash == incoming.parsedOffer.offerHash ||
                 (incomingKey != null && it.offer.offerFields.parsedOffer.presentationKey == incomingKey))
     } ?: return false
     // P7: hashes and times only.
     Timber.tag("StateMachine").d(
         "#1076 card frame at %d for offer %s ignored: it expired at %d",
-        obs.timestamp, entry.offer.offerHash.take(8), entry.leftAt,
+        obs.timestamp, entry.offer.offerHash.take(8), entry.offer.expiryDeadline(),
     )
     return true
 }

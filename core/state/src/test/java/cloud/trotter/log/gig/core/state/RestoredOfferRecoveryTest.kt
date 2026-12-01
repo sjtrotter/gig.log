@@ -277,4 +277,13 @@ class RestoredOfferRecoveryTest {
             .step(PF.card(restoredPastTtl + 100, "hA"))
         assertEquals(PF.instanceOf(restoredPastTtl + 100), d.region.presentedOffer()?.instanceKey)
     }
+
+    @Test
+    fun `a re-presentation captured after the deadline survives a LATE live expiry fire`() {
+        // Sol r2 S3: deadline 121 000, the expiry fires late at 125 000 (leftAt 125 000), and a genuine same-hash
+        // re-presentation captured at 123 000 arrives after the fire. The boundary is the card's deadline, not leftAt.
+        val d = PoolDriver().step(PF.card(cardAt, "hA"), PF.expiry(125_000L, "hA", instance), PF.card(123_000L, "hA"))
+        assertEquals(125_000L, d.region.offerPool.single().leftAt)
+        assertEquals(PF.instanceOf(123_000L), d.region.presentedOffer()?.instanceKey)
+    }
 }

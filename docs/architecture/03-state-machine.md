@@ -257,8 +257,8 @@ state, not left to a 1 ms timer fire, because live events buffered during the re
 before any fire: an accept click among them would latch onto a card long gone from the platform, and
 the next task frame would consume it as an accepted survivor at any store (the phantom accept). A
 buffered refresh of that same card (same hash or presentation key) stamped at or before its deadline
-is then ignored by `pushOrReplaceOffer` (`expiredBefore`, keyed on the `EXPIRY_TIMER` pool entry's
-`leftAt`), so it cannot mint the card again with a fresh expiry; a frame stamped after it is a real
+is then ignored by `pushOrReplaceOffer` (`expiredBefore`, keyed on the `EXPIRY_TIMER` pool entry's own
+`expiryDeadline()`, never its `leftAt`, which a late live fire stamps past the deadline), so it cannot mint the card again with a fresh expiry; a frame stamped after it is a real
 re-presentation. A card
 a click already decided (a committed decline, an accept latch) keeps its decision and its re-armed
 timer, whose immediate fire resolves it through the ordinary expiry. The issue's other framing (a task
