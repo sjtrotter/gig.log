@@ -23,7 +23,6 @@ core/database/src/main/java/cloud/trotter/log/gig/core/database/DataTypeConverte
 core/datastore/src/main/java/cloud/trotter/log/gig/core/datastore/strategy/StrategyDataSource.kt 1
 core/location/src/main/java/cloud/trotter/log/gig/core/location/FusedLocationDataSource.kt 3
 core/network/src/main/java/cloud/trotter/log/gig/core/network/vehicle/efficiency/epa/EpaVehicleDataSource.kt 5
-core/pipeline/src/main/java/cloud/trotter/log/gig/core/pipeline/FrameGate.kt 1
 core/pipeline/src/main/java/cloud/trotter/log/gig/core/pipeline/PipelineStats.kt 1
 core/pipeline/src/main/java/cloud/trotter/log/gig/core/pipeline/PipelineSupervision.kt 1
 core/pipeline/src/main/java/cloud/trotter/log/gig/core/pipeline/accessibility/AccessibilityPipeline.kt 2

@@ -32,4 +32,13 @@ class NoOpCaptureBus @Inject constructor() : CaptureBus {
         envelopeJson: String,
         contentHash: Int?,
     ): String? = null
+
+    override fun offerDiskOnly(
+        captureId: String,
+        source: String,
+        classification: String?,
+        platform: String,
+        envelopeJson: String,
+        contentHash: Int?,
+    ): String? = null
 }

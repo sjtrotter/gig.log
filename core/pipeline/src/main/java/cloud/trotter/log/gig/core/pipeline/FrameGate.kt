@@ -87,7 +87,10 @@ internal class FrameGate(
 }
 
 /**
- * Rolling LRU seen-set + burst-window cap for UNKNOWN captures (#360/#597).
+ * Rolling LRU seen-set + burst-window cap for UNKNOWN frames (#360/#597). Since #1722, in the accessibility
+ * pipeline it gates the diagnostic stream (recognition health, the shadow worker, the parse-shortfall count, the
+ * census publisher), while what is saved to disk has its own per-platform limit, [UnknownCaptureLimiter]. The
+ * notification pipeline's gate still bounds its UNKNOWN notification captures as before.
  * Re-seeing a recent hash refreshes its recency, so an animation alternating
  * between two frames suppresses both after the first sighting of each.
  *
@@ -115,8 +118,8 @@ internal class UnknownSuppressor(
     @Synchronized
     fun shouldCapture(contentHash: Int, nowMs: Long): Boolean {
         if (lastAttemptMs != 0L && nowMs - lastAttemptMs > quietGapMs && captured > 0) {
-            Timber.d(
-                "UNKNOWN capture cap re-armed after %d min quiet (%d captured last burst)",
+            Timber.tag("Pipeline").d(
+                "UNKNOWN diagnostic cap re-armed after %d min quiet (%d admitted last burst)",
                 (nowMs - lastAttemptMs) / 60_000, captured,
             )
             captured = 0
@@ -135,8 +138,9 @@ internal class UnknownSuppressor(
             // No silent truncation: say so, once per burst.
             if (!capLogged) {
                 capLogged = true
-                Timber.w(
-                    "UNKNOWN capture cap (%d) reached — suppressing until a %d-min quiet gap",
+                Timber.tag("Pipeline").w(
+                    "UNKNOWN diagnostic cap (%d) reached — suppressing admission until a %d-min quiet gap " +
+                        "(screen captures to disk have their own per-platform cap)",
                     burstCap, quietGapMs / 60_000,
                 )
             }
