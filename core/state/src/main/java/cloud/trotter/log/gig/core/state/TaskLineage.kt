@@ -20,9 +20,9 @@ import timber.log.Timber
  * [PlatformRegionStepper.completeActiveJob] via the implicit receiver); [activatedDropoffsWithHash]
  * and [resolveFromPickupSet] are file-private helpers of [reconcileDropoffStore] only.
  *
- * The mode/grace/session/job arms, `mintId`, `completeActiveJob`, `retireActiveTask`, and the
- * top-level `Flow` task helpers deliberately stay in `PlatformRegionStepper.kt`; the task-arm
- * (`updateTaskLifecycle`) lives in the sibling `TaskLifecycle.kt`.
+ * `mintId` and the top-level `Flow` task helpers stay in `PlatformRegionStepper.kt`;
+ * `completeActiveJob` and `retireActiveTask` live in `JobTeardown.kt`, and the task-arm
+ * (`updateTaskLifecycle`) in the sibling `TaskLifecycle.kt`.
  */
 /**
  * #526/#733: a dropoff's store is resolved from the job's PICKUP lineage, not from the dropoff
