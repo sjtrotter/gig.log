@@ -50,7 +50,11 @@ internal fun PlatformRegionStepper.applyModeTransition(
                 // deliberately NOT cancelled here: a post-summary online flash
                 // must not resurrect a really-ended session. Only a task-flow
                 // observation cancels it (updateTaskLifecycle).
-                region = region.copy(pendingDestructive = null)
+                region = region.copy(
+                    pendingDestructive = null,
+                    // #1347: a grace armed out of a pause ends that pause here.
+                    lastResumedAt = if (pend.fromPause) startedAt else region.lastResumedAt,
+                )
             } else if (region.session == null) {
                 // No session — start a fresh one.
                 // #1029: a running-total read parked before this dash existed
@@ -76,6 +80,11 @@ internal fun PlatformRegionStepper.applyModeTransition(
             // confirmed or cancelled (one armer with the end-shift tap, #1668; it absorbs a
             // standing retire, #1078). Authoritative after a stale silence (#1698).
             region = StaleShiftEnd.armAtOfflineEdge(prev, region, obs, policy)
+            // #1347: carry the pause across the grace, so a resume inside it still ends the pause.
+            val end = region.pendingDestructive
+            if (prev.mode == Mode.Paused && end?.kind == DestructiveKind.SESSION_END) {
+                region = region.copy(pendingDestructive = end.copy(fromPause = true))
+            }
         }
     }
 

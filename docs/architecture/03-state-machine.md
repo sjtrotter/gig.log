@@ -403,8 +403,10 @@ that flips a pause at once passes as its own frame time. A new session mints it 
 The bubble's waiting anchor (`WaitingAnchor.resolve`, design #1333 §4.1) is the latest of dash start, job completed,
 job unassigned and this resume, so paused minutes never count and a declined or expired offer never restarts the
 wait. `idleEnteredAt` is NOT the anchor: every offer frame clears it, and it re-stamps when the dasher leaves the
-receipt rather than when the job completed. An Offline-to-Online resume inside the offline grace does not stamp it:
-that is the transient-flash path, and a flash must not reset the wait.
+receipt rather than when the job completed. A pause can also end through Offline (an offline screen or the
+pause-safety timeout) and come back inside the end grace: the grace armed out of Paused carries
+`PendingDestructive.fromPause`, and the resume that cancels it stamps the anchor. A plain Online-Offline-Online
+flash carries no such fact and does not stamp it, because a flash must not reset the wait.
 
 **The delivery-receipt window is receipt-SHAPE-keyed (#1033 layer 1):** a COLLAPSED receipt
 (`parsedPay == null`) arms `GraceConfig.receiptExpandGraceMs` (8 s, per-platform through

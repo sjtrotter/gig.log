@@ -12,9 +12,11 @@ import cloud.trotter.log.gig.domain.state.OfferIntent
 import cloud.trotter.log.gig.domain.state.ParsedFields
 import cloud.trotter.log.gig.domain.state.Platform
 import cloud.trotter.log.gig.domain.state.PlatformRegion
+import cloud.trotter.log.gig.domain.state.PoolEntryVia
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -86,7 +88,17 @@ class WaitAnchorResumeTest {
 
         state = state.then(offer(700_000, "first")).then(decline(705_000)).then(screen(706_000, Flow.Idle, Mode.Online))
         assertEquals("a declined offer is not an edge", resumeAt, state.region().lastResumedAt)
-        state = state.then(offer(800_000, "second")).then(screen(845_000, Flow.Idle, Mode.Online))
+        // Expiry through the offer's own OFFER_EXPIRY timer, not an idle frame.
+        val presented = machine.step(state, offer(800_000, "second"))
+        val expiry = presented.effects.filterIsInstance<AppEffect.ScheduleTimeout>()
+            .single { it.type == TimeoutType.OFFER_EXPIRY }
+        assertTrue(expiry.payload is ObservationPayload.OfferExpiry)
+        state = presented.newState.then(Observation.Timeout(
+            timestamp = 800_000 + expiry.durationMs, type = TimeoutType.OFFER_EXPIRY,
+            targetPlatform = platform, payload = expiry.payload,
+        ))
+        assertNull("the timer expired the offer", state.region().presentedOffer())
+        assertEquals(PoolEntryVia.EXPIRY_TIMER, state.region().offerPool.single { it.offer.offerHash == "second" }.via)
         assertEquals("an expired offer is not an edge", resumeAt, state.region().lastResumedAt)
         assertEquals("the same shift resumed", session, state.region().session)
     }
@@ -125,6 +137,44 @@ class WaitAnchorResumeTest {
         state = state.then(offer(700_000, "first")).then(decline(705_000)).then(screen(706_000, Flow.Idle, Mode.Online))
         state = wake(pausedWithResumePending(1_500_000, pauseAt = 1_000_000, from = state))
         assertEquals(1_500_000L, state.region().lastResumedAt)
+    }
+
+    @Test
+    fun `a pause that went offline and came back inside the end grace is still a resume`() {
+        var state = AppState().then(screen(1_000, Flow.Idle, Mode.Online)).then(pause(60_000))
+        state = state.then(screen(600_000, Flow.Idle, Mode.Offline))
+        assertEquals(Mode.Offline, state.region().mode)
+        val session = state.region().session
+        assertNotNull("the end is graced", state.region().pendingDestructive)
+        state = state.then(screen(601_000, Flow.Idle, Mode.Online))
+        assertEquals(Mode.Online, state.region().mode)
+        assertEquals("the same shift", session, state.region().session)
+        assertEquals("the pause ended here", 601_000L, state.region().lastResumedAt)
+    }
+
+    @Test
+    fun `a pause ended by its safety timeout and resumed inside the end grace is still a resume`() {
+        var state = AppState().then(screen(1_000, Flow.Idle, Mode.Online)).then(pause(60_000))
+        val safety = state.region().pauseSafety!!
+        state = state.then(Observation.Timeout(
+            timestamp = safety.deadline, type = TimeoutType.SESSION_PAUSED_SAFETY, targetPlatform = platform,
+            payload = ObservationPayload.GraceWake(safety.wakeId.value),
+        ))
+        assertEquals(Mode.Offline, state.region().mode)
+        val session = state.region().session
+        state = state.then(screen(safety.deadline + 1_000, Flow.Idle, Mode.Online))
+        assertEquals(Mode.Online, state.region().mode)
+        assertEquals("the same shift", session, state.region().session)
+        assertEquals(safety.deadline + 1_000, state.region().lastResumedAt)
+    }
+
+    @Test
+    fun `an online offline flash with no pause is not a resume`() {
+        var state = AppState().then(screen(1_000, Flow.Idle, Mode.Online))
+        state = state.then(screen(5_000, Flow.Idle, Mode.Offline)).then(screen(6_000, Flow.Idle, Mode.Online))
+        assertEquals(Mode.Online, state.region().mode)
+        assertNotNull(state.region().session)
+        assertNull(state.region().lastResumedAt)
     }
 
     @Test

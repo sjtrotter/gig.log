@@ -743,6 +743,12 @@ data class PendingDestructive(
      */
     val endFields: ParsedFields.SessionEndedFields? = null,
     /**
+     * #1347: this `SESSION_END` grace was armed by leaving a pause (an Offline screen or the pause-safety
+     * timeout out of Paused). A resume that cancels it ends that pause, so it stamps
+     * [PlatformRegion.lastResumedAt]; a plain Online-to-Offline flash leaves this false and does not.
+     */
+    val fromPause: Boolean = false,
+    /**
      * The [since] of a `TASK_RETIRE` this `SESSION_END` ABSORBED when it armed over it (#1078).
      *
      * A single-slot pending must not discard destructive evidence already standing: `endSession`
