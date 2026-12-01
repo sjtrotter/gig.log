@@ -50,11 +50,7 @@ internal fun PlatformRegionStepper.applyModeTransition(
                 // deliberately NOT cancelled here: a post-summary online flash
                 // must not resurrect a really-ended session. Only a task-flow
                 // observation cancels it (updateTaskLifecycle).
-                region = region.copy(
-                    pendingDestructive = null,
-                    // #1347: a grace armed out of a pause ends that pause here.
-                    lastResumedAt = if (pend.fromPause) startedAt else region.lastResumedAt,
-                )
+                region = region.copy(pendingDestructive = null)
             } else if (region.session == null) {
                 // No session — start a fresh one.
                 // #1029: a running-total read parked before this dash existed
@@ -68,11 +64,13 @@ internal fun PlatformRegionStepper.applyModeTransition(
                     // #1698: the new shift measures from its own evidence (a timer start's qualifying screen).
                     lastOnlineEvidenceAt = startEvidenceAt,
                     lastResumedAt = null, // #1347: a new shift's start anchors its wait
+                    pausedSince = null,
                 ))
             }
-            // #1347: a pause ending is a wait edge. `startedAt` is the graced resume's first hint.
-            if (prev.mode == Mode.Paused && prev.session != null) {
-                region = region.copy(lastResumedAt = startedAt)
+            // #1347: the shift's first Online after a pause ends that pause, whichever path it took (a resume,
+            // or Offline and back inside the end grace). This is the one site that moves `mode`.
+            if (prev.session != null && region.pausedSince != null) {
+                region = region.copy(lastResumedAt = startedAt, pausedSince = null)
             }
         }
         prev.mode != Mode.Offline && newMode == Mode.Offline -> {
@@ -80,11 +78,10 @@ internal fun PlatformRegionStepper.applyModeTransition(
             // confirmed or cancelled (one armer with the end-shift tap, #1668; it absorbs a
             // standing retire, #1078). Authoritative after a stale silence (#1698).
             region = StaleShiftEnd.armAtOfflineEdge(prev, region, obs, policy)
-            // #1347: carry the pause across the grace, so a resume inside it still ends the pause.
-            val end = region.pendingDestructive
-            if (prev.mode == Mode.Paused && end?.kind == DestructiveKind.SESSION_END) {
-                region = region.copy(pendingDestructive = end.copy(fromPause = true))
-            }
+        }
+        prev.mode != Mode.Paused && newMode == Mode.Paused -> {
+            // #1347: the earliest unresumed pause stands until the shift is Online again.
+            if (region.pausedSince == null) region = region.copy(pausedSince = obs.timestamp)
         }
     }
 

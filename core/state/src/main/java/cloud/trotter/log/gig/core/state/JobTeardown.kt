@@ -197,6 +197,7 @@ internal fun PlatformRegionStepper.endSession(
         pendingModeResume = region.pendingModeResume.takeIf { region.mode == Mode.Offline },
         idleEnteredAt = null,
         lastResumedAt = null, // #1347
+        pausedSince = null,
         // #438 B3: the session's over — pending/accepted offers must not leak into the next dash.
         pendingOffers = emptyList(),
         // #1033: the receipt marker belongs to the dash that just ended — a stale one must not

@@ -90,12 +90,18 @@ data class PlatformRegion(
     /** Timestamp when Flow entered Idle while mode is Online. Null otherwise. */
     val idleEnteredAt: Long? = null,
     /**
-     * When this shift last came back Online from a pause (#1347): the first online hint of the latest
-     * Paused-to-Online transition (`PendingModeResume.since` for a graced resume, the frame's own time
-     * for an offer that flips it at once). Null until the shift's first resume; cleared with the
-     * session. The bubble's waiting time restarts here, so paused minutes never count as waiting.
+     * When this shift last came back Online after a pause (#1347), by any path ([pausedSince]): the
+     * first online hint (`PendingModeResume.since` for a graced resume, the frame's own time otherwise).
+     * Null until the shift's first resume; cleared with the session. The bubble's waiting time restarts
+     * here, so paused minutes never count as waiting.
      */
     val lastResumedAt: Long? = null,
+    /**
+     * When this shift entered Paused and has not been Online since (#1347). It is held however the pause
+     * ends (a graced or immediate resume, or through Offline and back inside the end grace): the next
+     * move to Online with the session intact stamps [lastResumedAt] and clears it. Cleared with the session.
+     */
+    val pausedSince: Long? = null,
     /**
      * Per-task idempotency for the post-task announcement bubble. Set to the
      * dropoff `taskId` the moment EffectMap.diffPostTask emits the "Saved: $X"
@@ -742,12 +748,6 @@ data class PendingDestructive(
      * grace timeout, not the summary itself.
      */
     val endFields: ParsedFields.SessionEndedFields? = null,
-    /**
-     * #1347: this `SESSION_END` grace was armed by leaving a pause (an Offline screen or the pause-safety
-     * timeout out of Paused). A resume that cancels it ends that pause, so it stamps
-     * [PlatformRegion.lastResumedAt]; a plain Online-to-Offline flash leaves this false and does not.
-     */
-    val fromPause: Boolean = false,
     /**
      * The [since] of a `TASK_RETIRE` this `SESSION_END` ABSORBED when it armed over it (#1078).
      *

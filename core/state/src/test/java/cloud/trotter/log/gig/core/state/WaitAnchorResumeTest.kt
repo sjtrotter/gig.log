@@ -13,6 +13,8 @@ import cloud.trotter.log.gig.domain.state.ParsedFields
 import cloud.trotter.log.gig.domain.state.Platform
 import cloud.trotter.log.gig.domain.state.PlatformRegion
 import cloud.trotter.log.gig.domain.state.PoolEntryVia
+import cloud.trotter.log.gig.domain.state.SessionIntent
+import kotlinx.serialization.encodeToString
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -178,6 +180,58 @@ class WaitAnchorResumeTest {
     }
 
     @Test
+    fun `a pause left by the end-shift tap and resumed by an offer inside the grace is a resume`() {
+        var state = AppState().then(screen(1_000, Flow.Idle, Mode.Online)).then(pause(60_000))
+        state = state.then(click(61_000, SessionIntent.END_SHIFT_CONFIRM))
+        assertNotNull("the tap arms the end", state.region().pendingDestructive)
+        state = state.then(screen(62_000, Flow.Idle, Mode.Offline))
+        assertEquals(Mode.Offline, state.region().mode)
+        val session = state.region().session
+        // The offer cancels the tap-armed end before the mode moves (EndShiftTap.yieldToWork).
+        state = state.then(offer(65_000, "first"))
+        assertEquals(Mode.Online, state.region().mode)
+        assertEquals("the same shift", session, state.region().session)
+        assertEquals(65_000L, state.region().lastResumedAt)
+        state = state.then(decline(66_000)).then(screen(67_000, Flow.Idle, Mode.Online))
+        assertEquals("the decline does not move it", 65_000L, state.region().lastResumedAt)
+        assertNull(state.region().pausedSince)
+    }
+
+    @Test
+    fun `a pause survives a restore mid-pause and stamps at the resume`() {
+        var state = AppState().then(screen(1_000, Flow.Idle, Mode.Online)).then(pause(60_000))
+        assertEquals(60_000L, state.region().pausedSince)
+        state = restored(state)
+        assertEquals("the pause survives the snapshot", 60_000L, state.region().pausedSince)
+        state = wake(state.then(screen(600_000, Flow.Idle, Mode.Online)))
+        assertEquals(600_000L, state.region().lastResumedAt)
+        assertNull(state.region().pausedSince)
+    }
+
+    @Test
+    fun `a pause survives a restore mid-grace and stamps at the return`() {
+        var state = AppState().then(screen(1_000, Flow.Idle, Mode.Online)).then(pause(60_000))
+        state = restored(state.then(screen(600_000, Flow.Idle, Mode.Offline)))
+        state = state.then(screen(601_000, Flow.Idle, Mode.Online))
+        assertEquals(Mode.Online, state.region().mode)
+        assertEquals(601_000L, state.region().lastResumedAt)
+    }
+
+    @Test
+    fun `a pause whose end grace commits leaves nothing for the next shift`() {
+        var state = AppState().then(screen(1_000, Flow.Idle, Mode.Online)).then(pause(60_000))
+        state = state.then(screen(600_000, Flow.Idle, Mode.Offline))
+        val end = state.region().pendingDestructive!!
+        state = state.then(Observation.Timeout(
+            timestamp = end.deadline, type = TimeoutType.GRACE_COMMIT, targetPlatform = platform,
+            payload = ObservationPayload.GraceWake(end.wakeId.value),
+        ))
+        assertNull(state.region().session)
+        assertNull("the pause belongs to the ended shift", state.region().pausedSince)
+        assertNull(state.region().lastResumedAt)
+    }
+
+    @Test
     fun `the shift end clears the resume`() {
         var state = wake(pausedWithResumePending(600_000))
         assertEquals(600_000L, state.region().lastResumedAt)
@@ -186,5 +240,10 @@ class WaitAnchorResumeTest {
         state = state.then(screen(end.deadline + 1, Flow.Idle, Mode.Offline))
         assertNull(state.region().session)
         assertNull("a resume belongs to its shift", state.region().lastResumedAt)
+        assertNull(state.region().pausedSince)
     }
+
+    /** A crash and restore: the state is encoded, decoded and scrubbed, as `StateManagerV2` restores it. */
+    private fun restored(state: AppState): AppState =
+        StateJson.decodeFromString<AppState>(StateJson.encodeToString(state)).recoveryHygiene(state.timestamp)
 }
