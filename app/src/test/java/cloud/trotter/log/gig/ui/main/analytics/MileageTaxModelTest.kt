@@ -79,7 +79,7 @@ class MileageTaxModelTest {
         assertEquals("$76.00 est. IRS 2027 mileage deduction", labels.deductionLine)
         assertNull(labels.spansYearsNote)
         assertEquals(
-            "gig.log doesn't have the 2027 IRS rate; this uses the 2026 rate.",
+            "gig.log doesn't have the 2027 IRS rate; this uses the latest rate of 76¢ a mile.",
             labels.disclaimer,
         )
     }
@@ -156,7 +156,7 @@ class MileageTaxModelTest {
     @Test fun lifetimeOverAnUnknownYear_carriesThatYearsDisclaimer() {
         val miles = on(2024, 5, 1) + on(2026, 5, 1)
         val labels = MileageTaxModel.from(miles, noonUtc(2026, 7, 15), utc, AnalyticsWindows.LIFETIME)
-        assertEquals("gig.log doesn't have the 2024 IRS rate; this uses the 2026 rate.", labels.disclaimer)
+        assertEquals("gig.log doesn't have the 2024 IRS rate; this uses the latest rate of 76¢ a mile.", labels.disclaimer)
     }
 
     /** #1506: the card and the CSV summary price the same shifts to the same cent. */

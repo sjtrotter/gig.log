@@ -31,8 +31,8 @@ class IrsMileageTest {
         listOf(
             Case(2025, listOf(0.70), true, null),
             Case(2026, listOf(0.725, 0.76), true, null),
-            Case(2027, listOf(0.76), false, "gig.log doesn't have the 2027 IRS rate; this uses the 2026 rate."),
-            Case(2024, listOf(0.76), false, "gig.log doesn't have the 2024 IRS rate; this uses the 2026 rate."),
+            Case(2027, listOf(0.76), false, "gig.log doesn't have the 2027 IRS rate; this uses the latest rate of 76¢ a mile."),
+            Case(2024, listOf(0.76), false, "gig.log doesn't have the 2024 IRS rate; this uses the latest rate of 76¢ a mile."),
         ).forEach { (year, rates, known, note) ->
             assertEquals("year=$year", rates, IrsMileage.periodsIn(year).map { it.rate })
             assertEquals("year=$year known", known, IrsMileage.isKnown(year))
@@ -78,7 +78,7 @@ class IrsMileageTest {
 
     @Test fun `an unknown year falls back to the latest rate with the note`() {
         assertEquals(76.0, IrsMileage.deduction(listOf(miles(2027, 6, 15, 100.0))), 1e-9)
-        assertTrue(IrsMileage.fallbackNote(2027)!!.contains("2026 rate"))
+        assertTrue(IrsMileage.fallbackNote(2027)!!.endsWith("76¢ a mile."))
         assertNull(IrsMileage.fallbackNote(2026))
         assertFalse(IrsMileage.isKnown(2027))
     }

@@ -120,6 +120,16 @@ object Formats {
         return if (amount < 0.0 && !dropSign) "-$$magnitude" else "$$magnitude"
     }
 
+    /**
+     * "76¢", "72.5¢" — a per-mile rate in cents, to a tenth of a cent. [moneyOrCents] rounds to whole cents, which
+     * would print an IRS half-cent rate (72.5¢) as 73¢.
+     */
+    fun rateCents(amount: Double): String {
+        val cents = java.math.BigDecimal.valueOf(amount).movePointRight(2).setScale(1, java.math.RoundingMode.HALF_UP)
+        val digits = if (cents.stripTrailingZeros().scale() <= 0) 0 else 1
+        return String.format(locale, "%.${digits}f¢", cents)
+    }
+
     /** "4.2" — bare decimal with [digits] places (callers add units). */
     fun decimal(value: Double, digits: Int = 1): String =
         String.format(locale, "%.${digits}f", value)

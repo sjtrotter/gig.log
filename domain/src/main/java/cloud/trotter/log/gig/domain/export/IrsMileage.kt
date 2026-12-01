@@ -1,5 +1,6 @@
 package cloud.trotter.log.gig.domain.export
 
+import cloud.trotter.log.gig.domain.format.Formats
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -91,15 +92,13 @@ object IrsMileage {
     /**
      * The one disclaimer copy for a fallback-rate substitution — the CSV `rate_note` and the
      * Time-tab card render exactly this string (SSOT) — or `null` when [year] is present
-     * in [PERIODS]. Missing years use the same neutral fallback explanation.
+     * in [PERIODS]. It names the rate it used, since the latest year can have two.
      */
     fun fallbackNote(year: Int): String? {
-        val latestYear = latestKnown().start.year
-        return when {
-            isKnown(year) -> null
-            year > latestYear -> "gig.log doesn't have the $year IRS rate; this uses the $latestYear rate."
-            else -> "gig.log doesn't have the $year IRS rate; this uses the $latestYear rate."
-        }
+        if (isKnown(year)) return null
+        val rate = Formats.rateCents(latestKnown().rate)
+        // No comma: the note is a CSV cell, and a comma would make the writer quote it.
+        return "gig.log doesn't have the $year IRS rate; this uses the latest rate of $rate a mile."
     }
 
     /**

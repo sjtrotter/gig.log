@@ -440,10 +440,10 @@ class CsvExporterTest {
         assertTrue(summary.contains("estimated_mileage_deduction,76.00"))
         // Explicit, clearly-labelled disclaimer line (routed through Csv.textField — formula-safe).
         assertTrue(
-            summary.contains("rate_note,gig.log doesn't have the 2027 IRS rate; this uses the 2026 rate."),
+            summary.contains("rate_note,gig.log doesn't have the 2027 IRS rate; this uses the latest rate of 76¢ a mile."),
         )
         assertTrue(summary.contains(
-            "rate_note,gig.log doesn't have the 2027 IRS rate; this uses the 2026 rate.\n" +
+            "rate_note,gig.log doesn't have the 2027 IRS rate; this uses the latest rate of 76¢ a mile.\n" +
                 "vehicle_id,\nvehicle_label,Unknown vehicle\nvehicle_deductible_miles,100.00\n",
         ))
         // Disclaimer starts with gig.log, so no cell in the summary begins with a formula leader.
