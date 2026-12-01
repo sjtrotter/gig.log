@@ -3,7 +3,6 @@ package cloud.trotter.log.gig.test.util
 import org.junit.Assert.fail
 import java.io.File
 import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 
 object SnapshotLibrarian {
     private const val PROJECT_ROOT = "src/test/resources/snapshots"
@@ -152,11 +151,19 @@ object SnapshotLibrarian {
         return null
     }
 
-    /** Moves an at-cap [newcomer] out of [folder] into [holdingRoot]/<folder name>/; deletes nothing. */
+    /**
+     * Moves an at-cap [newcomer] out of [folder] into [holdingRoot]/<folder name>/; deletes nothing.
+     * Never overwrites an earlier held file: a name already taken gets a `__2`, `__3`, … suffix.
+     * Throws when the move cannot happen, leaving the newcomer where it was.
+     */
     private fun holdNewcomer(folder: File, newcomer: File, holdingRoot: File): HeldAtCap {
-        val holdingDir = File(holdingRoot, folder.name).apply { mkdirs() }
-        val heldAt = File(holdingDir, newcomer.name)
-        Files.move(newcomer.toPath(), heldAt.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        val holdingDir = File(holdingRoot, folder.name)
+        check(holdingDir.isDirectory || holdingDir.mkdirs()) {
+            "cannot create the at-cap holding folder ${holdingDir.path} for ${folder.name}/${newcomer.name}"
+        }
+        val heldAt = freeName(holdingDir, newcomer.name)
+        // No REPLACE_EXISTING: a held file is never overwritten.
+        Files.move(newcomer.toPath(), heldAt.toPath())
         println(
             "     🛡️ AT CAP: ${folder.name} already held $RETENTION_LIMIT distinct variants before " +
                 "${newcomer.name} arrived — keeping every incumbent and holding the newcomer at " +
@@ -165,23 +172,51 @@ object SnapshotLibrarian {
         return HeldAtCap(folder = folder.name, filename = newcomer.name, heldAt = heldAt)
     }
 
-    /**
-     * Fails the intake run when the at-cap safe held anything back (#1308), naming every held
-     * file and its folder. Called once at the end of `InboxProcessorTest` and
-     * `UnknownScreenAnalysisTest`.
-     */
-    fun failIfAnyHeldAtCap(held: List<HeldAtCap>) {
-        if (held.isEmpty()) return
-        val lines = held.joinToString("\n") {
-            "  - ${it.folder}/${it.filename} (held at ${it.heldAt.path})"
-        }
-        fail(
-            "${held.size} newcomer(s) were held back because their folder is past its cap of " +
-                "$RETENTION_LIMIT distinct variants:\n$lines\n" +
-                "No incumbent was evicted. Hand-place each held file: retire an incumbent in the PR, " +
-                "or raise the cap deliberately.",
-        )
+    /** [name] in [dir] if free, else the first free `<stem>__N.json` (N ≥ 2). */
+    private fun freeName(dir: File, name: String): File {
+        val first = File(dir, name)
+        if (!first.exists()) return first
+        val stem = name.removeSuffix(".json")
+        return generateSequence(2) { it + 1 }
+            .map { File(dir, "${stem}__$it.json") }
+            .first { !it.exists() }
     }
+
+    /**
+     * Fails the intake run when it did not finish cleanly (#1308): a newcomer the at-cap safe
+     * held back, or a file whose archive or prune threw. Names every held file with its folder
+     * and every failed file with its exception. Called once at the end of `InboxProcessorTest`
+     * and `UnknownScreenAnalysisTest`, so one bad file never stops the rest of the intake.
+     *
+     * @param errors one line per failed file, built by [intakeError].
+     */
+    fun failIfIntakeIncomplete(held: List<HeldAtCap>, errors: List<String>) {
+        if (held.isEmpty() && errors.isEmpty()) return
+        val sections = buildList {
+            if (held.isNotEmpty()) {
+                val lines = held.joinToString("\n") {
+                    "  - ${it.folder}/${it.filename} (held at ${it.heldAt.path})"
+                }
+                add(
+                    "${held.size} newcomer(s) were held back because their folder is past its cap of " +
+                        "$RETENTION_LIMIT distinct variants:\n$lines\n" +
+                        "No incumbent was evicted. Hand-place each held file: retire an incumbent in " +
+                        "the PR, or raise the cap deliberately.",
+                )
+            }
+            if (errors.isNotEmpty()) {
+                add(
+                    "${errors.size} file(s) failed to archive or prune; each is still where the " +
+                        "failure left it:\n" + errors.joinToString("\n") { "  - $it" },
+                )
+            }
+        }
+        fail(sections.joinToString("\n\n"))
+    }
+
+    /** One [failIfIntakeIncomplete] error line: the file and the exception that stopped it. */
+    fun intakeError(filename: String, e: Exception): String =
+        "$filename: ${e::class.simpleName}: ${e.message}"
 
     /**
      * True when the folder held [RETENTION_LIMIT] or more distinct content variants

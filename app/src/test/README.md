@@ -76,7 +76,9 @@ capture of identical content still replaces the stale one — that is the retent
 **An at-cap newcomer is held, and the intake run fails (#1308).** The pruner moves it, already
 redacted, to `snapshots/INBOX/AT_CAP/<folder>/` (inside the gitignored `INBOX/`; the flat INBOX
 loader never re-sorts it). At the end of the run `InboxProcessorTest` or `UnknownScreenAnalysisTest`
-fails with one message naming every held file and its folder. Hand-place each one: retire an
+fails with one message naming every held file and its folder, and every file whose archive or
+prune threw (the rest of the intake still runs). A held file is never overwritten: a second hold of
+the same name gets a `__2` suffix. Hand-place each one: retire an
 incumbent in the PR, or raise the cap deliberately; sweep it for PII as for any new fixture, then
 move it into the folder. `offer_popup` and `pickup_wait_survey` sit past the cap by hand, so every
 newcomer to them is held.

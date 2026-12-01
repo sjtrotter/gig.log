@@ -29,13 +29,19 @@ class UnknownScreenAnalysisTest(filename: String, node: UiNode) {
         /** Graduations the prune's at-cap safe held back this run (#1308); the class fails on any. */
         private val heldAtCap = mutableListOf<SnapshotLibrarian.HeldAtCap>()
 
+        /** Files whose archive or prune threw this run (#1308); the class fails on any. */
+        private val intakeErrors = mutableListOf<String>()
+
         @JvmStatic
         @BeforeClass
-        fun setUp() = heldAtCap.clear()
+        fun setUp() {
+            heldAtCap.clear()
+            intakeErrors.clear()
+        }
 
         @JvmStatic
         @AfterClass
-        fun tearDown() = SnapshotLibrarian.failIfAnyHeldAtCap(heldAtCap)
+        fun tearDown() = SnapshotLibrarian.failIfIntakeIncomplete(heldAtCap, intakeErrors)
 
         @JvmStatic
         @Parameterized.Parameters(name = "{0}")
@@ -84,6 +90,7 @@ class UnknownScreenAnalysisTest(filename: String, node: UiNode) {
                 }
             } catch (e: Exception) {
                 println("   ERROR graduating $myFilename: ${e.message}")
+                intakeErrors += SnapshotLibrarian.intakeError(myFilename, e)
             }
             return
         }

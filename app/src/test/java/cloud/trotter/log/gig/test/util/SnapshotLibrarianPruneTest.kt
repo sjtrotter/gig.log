@@ -132,13 +132,50 @@ class SnapshotLibrarianPruneTest {
     }
 
     @Test
+    fun `a second hold of the same filename lands beside the first and never overwrites it`() {
+        (1..15).forEach { write(dayName(it), "store$it") }
+        val earlierHold = holding.resolve("offer_popup").apply { mkdirs() }.resolve(dayName(30))
+        earlierHold.writeText("an earlier held capture")
+        val newcomer = write(dayName(30), "brand-new-store")
+        val newcomerBytes = newcomer.readText()
+
+        val held = prune(newcomer.name)
+
+        assertEquals("an earlier held file must survive untouched", "an earlier held capture", earlierHold.readText())
+        assertNotNull(held)
+        assertTrue("the newcomer must not reuse the taken name", held!!.heldAt != earlierHold)
+        assertEquals(earlierHold.parentFile, held.heldAt.parentFile)
+        assertEquals(newcomerBytes, held.heldAt.readText())
+        assertTrue("the newcomer left the capped folder", !newcomer.exists())
+    }
+
+    @Test
+    fun `a hold that cannot move throws and leaves the newcomer in place`() {
+        val incumbents = (1..15).map { write(dayName(it), "store$it") }
+        val newcomer = write(dayName(30), "brand-new-store")
+        val blockedRoot = temp.newFile("not-a-directory")
+
+        assertThrows(IllegalStateException::class.java) {
+            SnapshotLibrarian.pruneFolder(corpus, addedFilename = newcomer.name, holdingRoot = blockedRoot)
+        }
+
+        assertEquals(
+            "a failed hold deletes nothing",
+            (incumbents + newcomer).map { it.name }.toSet(),
+            surviving(),
+        )
+    }
+
+    @Test
     fun `the end-of-run check names every held file and its folder`() {
         val held = listOf(
             SnapshotLibrarian.HeldAtCap("offer_popup", "a.json", holding.resolve("offer_popup/a.json")),
             SnapshotLibrarian.HeldAtCap("pickup_wait_survey", "b.json", holding.resolve("pickup_wait_survey/b.json")),
         )
 
-        val error = assertThrows(AssertionError::class.java) { SnapshotLibrarian.failIfAnyHeldAtCap(held) }
+        val error = assertThrows(AssertionError::class.java) {
+            SnapshotLibrarian.failIfIntakeIncomplete(held, emptyList())
+        }
 
         val message = error.message.orEmpty()
         assertTrue(message, "offer_popup/a.json" in message)
@@ -147,8 +184,22 @@ class SnapshotLibrarianPruneTest {
     }
 
     @Test
-    fun `the end-of-run check passes when nothing was held`() {
-        SnapshotLibrarian.failIfAnyHeldAtCap(emptyList())
+    fun `the end-of-run check names every file whose archive or prune threw`() {
+        val errors = listOf(SnapshotLibrarian.intakeError("c.json", IllegalStateException("disk full")))
+
+        val error = assertThrows(AssertionError::class.java) {
+            SnapshotLibrarian.failIfIntakeIncomplete(emptyList(), errors)
+        }
+
+        val message = error.message.orEmpty()
+        assertTrue(message, "c.json" in message)
+        assertTrue(message, "IllegalStateException" in message)
+        assertTrue(message, "disk full" in message)
+    }
+
+    @Test
+    fun `the end-of-run check passes when nothing was held or failed`() {
+        SnapshotLibrarian.failIfIntakeIncomplete(emptyList(), emptyList())
     }
 
     @Test

@@ -54,10 +54,14 @@ class InboxProcessorTest(
         /** Newcomers the prune's at-cap safe held back this run (#1308); the class fails on any. */
         private val heldAtCap = mutableListOf<SnapshotLibrarian.HeldAtCap>()
 
+        /** Files whose archive or prune threw this run (#1308); the class fails on any. */
+        private val intakeErrors = mutableListOf<String>()
+
         @JvmStatic
         @BeforeClass
         fun setUp() {
             heldAtCap.clear()
+            intakeErrors.clear()
             sharedStats.printHeader()
         }
 
@@ -65,7 +69,7 @@ class InboxProcessorTest(
         @AfterClass
         fun tearDown() {
             sharedStats.printFooter()
-            SnapshotLibrarian.failIfAnyHeldAtCap(heldAtCap)
+            SnapshotLibrarian.failIfIntakeIncomplete(heldAtCap, intakeErrors)
         }
     }
 
@@ -124,6 +128,7 @@ class InboxProcessorTest(
 
         } catch (e: Exception) {
             println("     ERROR: ${e.message}")
+            intakeErrors += SnapshotLibrarian.intakeError(filename, e)
         }
     }
 
