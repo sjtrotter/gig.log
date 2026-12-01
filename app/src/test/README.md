@@ -69,9 +69,17 @@ strict: the leaf directory name decides.
 capture timestamp *parsed out of the filename* (both conventions: legacy `20260128_155954_491_…`
 and current `2026-07-17_18-08-53-720__…`, whose lexical orders are inverted against their real
 chronology — PR #926 deleted 9 fixtures over exactly that). And when the folder was already at cap
-**before** the run, the file the run just added is the one dropped: incumbents are never evicted to
-make room (PR #800's capped-additions-only discipline). Below cap, a fresher
+**before** the run, the file the run just added is the one that leaves: incumbents are never evicted
+to make room (PR #800's capped-additions-only discipline). Below cap, a fresher
 capture of identical content still replaces the stale one — that is the retention policy working.
+
+**An at-cap newcomer is held, and the intake run fails (#1308).** The pruner moves it, already
+redacted, to `snapshots/INBOX/AT_CAP/<folder>/` (inside the gitignored `INBOX/`; the flat INBOX
+loader never re-sorts it). At the end of the run `InboxProcessorTest` or `UnknownScreenAnalysisTest`
+fails with one message naming every held file and its folder. Hand-place each one: retire an
+incumbent in the PR, or raise the cap deliberately; sweep it for PII as for any new fixture, then
+move it into the folder. `offer_popup` and `pickup_wait_survey` sit past the cap by hand, so every
+newcomer to them is held.
 
 **The negative corpus (`snapshots/UNKNOWN/negative/`, #941).** Over-match is the dangerous
 recognition failure: under-match only drops a frame to UNKNOWN, but over-match *forges state*
