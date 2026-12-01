@@ -127,7 +127,13 @@ internal fun PlatformRegionStepper.leavePresentation(
  * waits in the pool. [leavePresentation] calls it for a card that left with no click outcome; crash recovery calls it
  * for a restored card whose expiry passed while the process was dead (#1076, `recoveryHygiene`).
  */
-internal fun PlatformRegion.pooling(offer: PendingOffer, leftAt: Long, via: PoolEntryVia, demoted: Boolean): PlatformRegion {
+internal fun PlatformRegion.pooling(
+    offer: PendingOffer,
+    leftAt: Long,
+    via: PoolEntryVia,
+    demoted: Boolean,
+    restoredAt: Long? = null,
+): PlatformRegion {
     val entry = PooledOffer(
         offer = offer.copy(targets = emptyMap()),
         leftAt = leftAt,
@@ -135,6 +141,7 @@ internal fun PlatformRegion.pooling(offer: PendingOffer, leftAt: Long, via: Pool
         sessionId = session?.sessionId,
         candidateStoreKeys = candidateStoreKeys(offer, activeJob),
         demoted = demoted,
+        restoredAt = restoredAt,
     )
     return copy(pendingOffers = pendingOffers.filterNot { it === offer }, offerPool = offerPool + entry)
 }

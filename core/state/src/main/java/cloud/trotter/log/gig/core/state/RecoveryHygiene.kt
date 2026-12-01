@@ -7,6 +7,7 @@ import cloud.trotter.log.gig.domain.state.PendingWake
 import cloud.trotter.log.gig.domain.state.Platform
 import cloud.trotter.log.gig.domain.state.PlatformRegion
 import cloud.trotter.log.gig.domain.state.PoolEntryVia
+import cloud.trotter.log.gig.domain.state.PooledOffer
 import cloud.trotter.log.gig.domain.state.wake
 import timber.log.Timber
 
@@ -212,8 +213,9 @@ fun AppState.recoveryHygiene(nowMs: Long): AppState {
  * would consume it as an accepted survivor at any store. Once pooled, the card links only to work at its own store,
  * as a live timeout does, and otherwise ends `OFFER_NOT_TAKEN` at the shift end: one outcome for the instance.
  *
- * A buffered refresh of the same card stamped at or before that deadline is ignored by the lifecycle
- * (`expiredBefore` in `OfferLifecycle.kt`), so it cannot re-present the card with a fresh expiry.
+ * The entry carries [PooledOffer.restoredAt]: a buffered refresh of the same card stamped at or before that
+ * deadline is ignored by the lifecycle (`expiredBefore` in `OfferLifecycle.kt`), so it cannot re-present the card
+ * with a fresh expiry. Only these entries carry it.
  *
  * Not demoted: the expiry demotion reads the confirm-sheet sighting, which the hygiene has already dropped.
  */
@@ -229,7 +231,9 @@ private fun PlatformRegion.timingOutExpiredOffers(nowMs: Long): PlatformRegion =
                 "Recovery: offer %s expired while the app was down, pooled as an expiry (#1076)",
                 offer.offerHash.take(8),
             )
-            region.pooling(offer, leftAt = offer.expiryDeadline(), via = PoolEntryVia.EXPIRY_TIMER, demoted = false)
+            region.pooling(
+                offer, leftAt = offer.expiryDeadline(), via = PoolEntryVia.EXPIRY_TIMER, demoted = false, restoredAt = nowMs,
+            )
         }
 
 /**

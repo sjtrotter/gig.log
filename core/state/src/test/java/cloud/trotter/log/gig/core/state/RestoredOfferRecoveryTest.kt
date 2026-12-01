@@ -74,6 +74,7 @@ class RestoredOfferRecoveryTest {
         assertEquals(PoolEntryVia.EXPIRY_TIMER, entry.via)
         assertEquals("left at its own deadline, when the live timer would have fired", ttlDeadline, entry.leftAt)
         assertFalse(entry.demoted)
+        assertEquals("marked as pooled by the restore", restoredPastTtl, entry.restoredAt)
         assertTrue(
             "nothing left to re-arm for it",
             restored.pendingDeadlineTimers().none { it.type == TimeoutType.OFFER_EXPIRY },
@@ -81,7 +82,8 @@ class RestoredOfferRecoveryTest {
 
         // The live run whose timer did fire leaves the same pool entry.
         val live = PoolDriver().step(PF.card(cardAt, "hA"), PF.expiry(ttlDeadline, "hA", instance))
-        assertEquals(live.region.offerPool.single(), entry)
+        assertEquals(live.region.offerPool.single(), entry.copy(restoredAt = null))
+        assertNull("a live expiry sets no restore marker", live.region.offerPool.single().restoredAt)
     }
 
     @Test
@@ -285,5 +287,13 @@ class RestoredOfferRecoveryTest {
         val d = PoolDriver().step(PF.card(cardAt, "hA"), PF.expiry(125_000L, "hA", instance), PF.card(123_000L, "hA"))
         assertEquals(125_000L, d.region.offerPool.single().leftAt)
         assertEquals(PF.instanceOf(123_000L), d.region.presentedOffer()?.instanceKey)
+    }
+
+    @Test
+    fun `a re-presentation after a wall-clock ROLLBACK and a live expiry presents`() {
+        // Sol r3: deadline 121 000, the clock rolls back 60 s, the live timer fires stamped 61 000, and the same
+        // batch genuinely reopens at 62 000. A live expiry sets no guard, so it presents.
+        val d = PoolDriver().step(PF.card(cardAt, "hA"), PF.expiry(61_000L, "hA", instance), PF.card(62_000L, "hA"))
+        assertEquals(PF.instanceOf(62_000L), d.region.presentedOffer()?.instanceKey)
     }
 }

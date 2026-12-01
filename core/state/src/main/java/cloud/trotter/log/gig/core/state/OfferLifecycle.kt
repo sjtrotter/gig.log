@@ -221,20 +221,18 @@ private fun PlatformRegionStepper.resolveOnLeave(
     .fold(region) { acc, offer -> leavePresentation(sink, acc, offer, obs, PoolEntryVia.FRAME, policy) }
 
 /**
- * #1076: is this card frame older evidence of a card that already EXPIRED? True when a pool entry that left by its
- * expiry ([PoolEntryVia.EXPIRY_TIMER]) is the same card (same hash, or the same non-null presentation key, as
- * [isSamePresentation] reads it) and the frame is stamped at or before that card's own expiry deadline
- * ([expiryDeadline], read off the pooled copy; never `leftAt`, which a late live fire stamps after the deadline, Sol
- * r2). Crash recovery pools a
- * restored card past its deadline at that deadline, and frames buffered during the restore are processed after it;
- * a refresh stamped inside the card's lifetime must not mint it again as a fresh presentation with a new expiry, which
- * a buffered accept and a task frame elsewhere would then consume. The same holds for a live frame that arrives after
- * its own card's expiry fire. A frame stamped after the leave is a real re-presentation and is not touched.
+ * #1076: is this card frame a refresh, buffered across a crash restore, of a card the recovery timed out? True only
+ * for a pool entry the recovery pooled ([cloud.trotter.log.gig.domain.state.PooledOffer.restoredAt] set) that is the
+ * same card (same hash, or the same non-null presentation key, as [isSamePresentation] reads it), when the frame is
+ * stamped at or before that card's own expiry deadline ([expiryDeadline]). Frames buffered during the restore are
+ * processed after the hygiene pooled the card; such a refresh must not mint it again with a fresh expiry, which a
+ * buffered accept and a task frame elsewhere would then consume. A card pooled by a LIVE expiry is never guarded:
+ * a late fire or a wall-clock rollback can put a genuine re-presentation inside that range (Sol r2, r3).
  */
 private fun expiredBefore(region: PlatformRegion, obs: Observation, incoming: ParsedFields.OfferFields): Boolean {
     val incomingKey = incoming.parsedOffer.presentationKey
     val entry = region.offerPool.lastOrNull {
-        it.via == PoolEntryVia.EXPIRY_TIMER && obs.timestamp <= it.offer.expiryDeadline() &&
+        it.restoredAt != null && obs.timestamp <= it.offer.expiryDeadline() &&
             (it.offer.offerHash == incoming.parsedOffer.offerHash ||
                 (incomingKey != null && it.offer.offerFields.parsedOffer.presentationKey == incomingKey))
     } ?: return false
