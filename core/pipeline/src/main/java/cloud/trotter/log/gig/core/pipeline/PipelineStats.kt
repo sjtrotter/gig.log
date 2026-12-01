@@ -73,6 +73,8 @@ class PipelineStats @Inject constructor(
     private val forwarded = AtomicLong()
     private val droppedAwaitingRules = AtomicLong()
     private val scrubbedUnknownCaptures = AtomicLong()
+    private val unknownCaptureSkippedDuplicate = AtomicLong()
+    private val unknownCaptureSkippedCap = AtomicLong()
     private val redactBackstopScrubs = AtomicLong()
     private val unknownCustomerScrubs = AtomicLong()
     private val notifRedactBackstopScrubs = AtomicLong()
@@ -207,6 +209,8 @@ class PipelineStats @Inject constructor(
     val forwardedCount: Long get() = forwarded.get()
     val droppedAwaitingRulesCount: Long get() = droppedAwaitingRules.get()
     val scrubbedUnknownCaptureCount: Long get() = scrubbedUnknownCaptures.get()
+    val unknownCaptureSkippedDuplicateCount: Long get() = unknownCaptureSkippedDuplicate.get()
+    val unknownCaptureSkippedCapCount: Long get() = unknownCaptureSkippedCap.get()
     val redactBackstopScrubCount: Long get() = redactBackstopScrubs.get()
     val unknownCustomerScrubCount: Long get() = unknownCustomerScrubs.get()
     val notifRedactBackstopScrubCount: Long get() = notifRedactBackstopScrubs.get()
@@ -266,6 +270,19 @@ class PipelineStats @Inject constructor(
      */
     fun onScrubbedUnknownCapture() {
         scrubbedUnknownCaptures.incrementAndGet()
+    }
+
+    /**
+     * #1722: an UNKNOWN screen `FrameGate` refused, then not saved to disk either, because its platform's capture
+     * limiter had just seen the layout. Separate from `dupSuppressed`, which still counts `FrameGate` refusals.
+     */
+    fun onUnknownCaptureSkippedDuplicate() {
+        unknownCaptureSkippedDuplicate.incrementAndGet()
+    }
+
+    /** #1722: as [onUnknownCaptureSkippedDuplicate], but a new layout skipped because its platform's cap is closed. */
+    fun onUnknownCaptureSkippedCap() {
+        unknownCaptureSkippedCap.incrementAndGet()
     }
 
     /** A RECOGNIZED frame whose rule shipped an un-redacted customer marker; the
@@ -597,6 +614,7 @@ class PipelineStats @Inject constructor(
             " overlaySnapshots=${overlaySnapshots.get()}" +
             " overlayScans=${overlayScans.get()}" +
             mapperLinkageRefusalsSuffix() +
+            unknownCaptureSkippedSuffix() +
             platformAppVersionsSuffix() +
             parseShortfallSuffix() +
             bindShortfallSuffix() +
@@ -609,6 +627,13 @@ class PipelineStats @Inject constructor(
             matchedSuffix() +
             clickedSuffix() +
             shadow.suffix()
+
+    /** `" unknownCaptureSkipped{dup=3,cap=0}"` (#1722), counts only; absent while both are zero (debug builds only). */
+    private fun unknownCaptureSkippedSuffix(): String {
+        val dup = unknownCaptureSkippedDuplicate.get()
+        val cap = unknownCaptureSkippedCap.get()
+        return if (dup == 0L && cap == 0L) "" else " unknownCaptureSkipped{dup=$dup,cap=$cap}"
+    }
 
     private fun mapperLinkageRefusalsSuffix(): String =
         mapperLinkageRefusals.get().let { if (it == 0L) "" else " mapperLinkageRefusals=$it" }

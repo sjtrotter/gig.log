@@ -33,15 +33,47 @@ import javax.inject.Singleton
  * ([ObservationClassifier.classifyFrame]), never the live rules (#1568).
  */
 @Singleton
-class CaptureWriter @Inject constructor(
+class CaptureWriter internal constructor(
     private val captureBus: CaptureBus,
     private val stats: PipelineStats,
+    /** #1722: the per-platform limit on UNKNOWN screens saved to disk. */
+    private val unknownLimiter: UnknownCaptureLimiter,
 ) {
 
+    @Inject constructor(captureBus: CaptureBus, stats: PipelineStats) : this(captureBus, stats, UnknownCaptureLimiter())
+
+    /**
+     * Whether captures persist at all (the bus declares it, #435 item 5). The pipeline asks before it spends any
+     * work on [captureUnadmittedScreen], so release (the no-op bus) does nothing extra.
+     */
+    val isEnabled: Boolean get() = captureBus.isEnabled
+
+    /** A screen `FrameGate` admitted: captured as before #1722, census envelope hold included. */
     fun captureScreen(
         obs: Observation.Screen,
         event: PipelineEvent.Screen,
         redaction: ScreenRedactionSource,
+    ): Observation.Screen = writeScreen(obs, event, redaction, gateAdmitted = true)
+
+    /**
+     * #1722: an UNKNOWN screen `FrameGate` refused (its shared diagnostic cap or dedup). It is saved to disk only,
+     * under [UnknownCaptureLimiter]'s per-platform limit, and never held for the census. A recognized screen is
+     * returned unchanged.
+     */
+    fun captureUnadmittedScreen(
+        obs: Observation.Screen,
+        event: PipelineEvent.Screen,
+        redaction: ScreenRedactionSource,
+    ): Observation.Screen {
+        if (obs.target != UNKNOWN_TARGET) return obs
+        return writeScreen(obs, event, redaction, gateAdmitted = false)
+    }
+
+    private fun writeScreen(
+        obs: Observation.Screen,
+        event: PipelineEvent.Screen,
+        redaction: ScreenRedactionSource,
+        gateAdmitted: Boolean,
     ): Observation.Screen {
         // #435 item 5: a disabled bus (release NoOpCaptureBus) discards every offer,
         // so skip the full tree→DTO→JSON→reparse→pretty-print envelope build here —
@@ -74,7 +106,29 @@ class CaptureWriter @Inject constructor(
                 ruleId = null,
             )
         ) return obs
-        val platform = Platform.fromPackage(event.packageName).wire
+        val platformId = Platform.fromPackage(event.packageName)
+        val platform = platformId.wire
+        // #1722: the per-platform UNKNOWN capture limit, AFTER the sensitive vetoes (a dropped frame spends no slot)
+        // and before the envelope build (a skipped frame costs no build). An admitted frame is only recorded here;
+        // FrameGate already bounded it, and its census hold must not change.
+        val limit = if (obs.target == UNKNOWN_TARGET) {
+            unknownLimiter.decide(platformId, event.tree.stableHash, obs.timestamp, enforce = !gateAdmitted)
+        } else {
+            null
+        }
+        if (!gateAdmitted) {
+            when (limit) {
+                UnknownCaptureLimiter.Decision.SKIP_DUPLICATE -> {
+                    stats.onUnknownCaptureSkippedDuplicate()
+                    return obs
+                }
+                UnknownCaptureLimiter.Decision.SKIP_CAP -> {
+                    stats.onUnknownCaptureSkippedCap()
+                    return obs
+                }
+                else -> Unit
+            }
+        }
         val winCtx = event.snapshot.windowContext?.let { wc ->
             WindowContextDto(
                 windowId = wc.windowId,
@@ -110,8 +164,9 @@ class CaptureWriter @Inject constructor(
         //    the node-ID scan beside it (see scrubUnknownTree) for the split-node
         //    shape a prefix scan structurally cannot own.
         // The VET V1 already-redacted skip keeps a rule's OWN redact output from
-        // re-tripping. FrameGate's UNKNOWN suppressor already dedups UNKNOWN frames
-        // upstream, so the WARN below is at most one per admitted frame — no storm.
+        // re-tripping. FrameGate's UNKNOWN suppressor (admitted frames) and the #1722 capture
+        // limiter (refused ones) dedup UNKNOWN frames first, so the WARN is at most one per
+        // newly saved layout — no storm.
         val payloadTree = scrubCustomerPii(redactedTree, obs.target, obs.ruleId, kind = "screen")
         val capture = EnvelopeBuilder.build(
             pipelineId = AccessibilityPipeline.SCREEN_PIPELINE_ID,
@@ -124,17 +179,30 @@ class CaptureWriter @Inject constructor(
             metadata = obs.metadata,
             windowContext = winCtx,
         )
-        val captureId = captureBus.offer(
-            captureId = capture.captureId,
-            source = PipelineRegistry.SCREEN_PIPELINE_ID,
-            classification = obs.target,
-            platform = platform,
-            envelopeJson = capture.envelopeJson,
-            contentHash = capture.contentHash,
-        )
+        val captureId = if (gateAdmitted) {
+            captureBus.offer(
+                captureId = capture.captureId,
+                source = PipelineRegistry.SCREEN_PIPELINE_ID,
+                classification = obs.target,
+                platform = platform,
+                envelopeJson = capture.envelopeJson,
+                contentHash = capture.contentHash,
+            )
+        } else {
+            captureBus.offerDiskOnly(
+                captureId = capture.captureId,
+                source = PipelineRegistry.SCREEN_PIPELINE_ID,
+                classification = obs.target,
+                platform = platform,
+                envelopeJson = capture.envelopeJson,
+                contentHash = capture.contentHash,
+            )
+        }
+        // The bus's own seen-set refused it: no file, so no slot spent.
+        if (limit == UnknownCaptureLimiter.Decision.SAVE && captureId == null) unknownLimiter.refund(platformId)
         Timber.d(
-            "Captured screen: target=%s  ruleId=%s  captured=%s",
-            obs.target, obs.ruleId, captureId != null,
+            "Captured screen: target=%s  ruleId=%s  captured=%s  admitted=%s",
+            obs.target, obs.ruleId, captureId != null, gateAdmitted,
         )
         return obs.copy(captureId = captureId)
     }

@@ -17,7 +17,20 @@ a fail-closed **rulesets-not-loaded** gate (#432), then **sensitive**/**noise** 
 gate, #399), then **disabled-platform** (defense-in-depth), then **UNKNOWN** (captured to disk for
 triage, never forwarded to the state machine). Snapshots are attributed to the window's *real*
 package (not the event's), so our own overlay is dropped (#4 / PR #334). Frame admission is
-`FrameGate` (identity dedup + content-hash rolling suppression of UNKNOWN frames, #360); envelope
+`FrameGate` (identity dedup + content-hash rolling suppression of UNKNOWN frames, #360). Its UNKNOWN suppressor
+(`UnknownSuppressor`: a 32-hash LRU, 200 frames per burst across every platform, re-armed after 30 quiet minutes,
+#597) gates the diagnostic stream: recognition health, the shadow worker, the parse-shortfall count, the census
+publisher and its boundary read, and the census envelope hold. What a debug build SAVES to disk has its own limit
+(#1722): `CaptureWriter`'s `UnknownCaptureLimiter`, keyed by `Platform`, with a 32-layout `stableHash` LRU, 300
+saves per burst and a 30-minute quiet re-arm per platform, so one platform's flood never hides another platform's
+new screens. A frame `FrameGate` refuses still reaches `captureUnadmittedScreen` (UNKNOWN screens with the bus
+enabled only) and `CaptureBus.offerDiskOnly`, which never holds a census envelope and dedups apart from `offer`, so
+a later admitted sighting is written and held exactly as before. An admitted frame is recorded by the limiter but
+never refused by it. The limiter runs after the sensitive vetoes, so a dropped frame spends no slot, and a write the
+bus dedups gives its slot back. Logs (tag `Pipeline`): one WARN per platform per burst at the cap, one DEBUG per
+distinct skipped layout (its hash hex, as in the file name; at most 512 per platform per burst), one DEBUG at re-arm;
+`PipelineStats` reports `unknownCaptureSkipped{dup,cap}`. Capture file names end `__<hash hex>__<captureId prefix>`
+(`CaptureFileNames`). Envelope
 assembly is the shared `CaptureWriter` (#361), which also applies **rule-declared capture
 redaction** (#598): a recognized rule's `redact` block masks customer name/address/gate-code node
 text in the serialized envelope only, so recognized captures are PII-hashed-at-edge on disk. The
