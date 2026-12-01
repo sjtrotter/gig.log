@@ -63,7 +63,12 @@ internal fun PlatformRegionStepper.applyModeTransition(
                     mintCounter = region.mintCounter + 1,
                     // #1698: the new shift measures from its own evidence (a timer start's qualifying screen).
                     lastOnlineEvidenceAt = startEvidenceAt,
+                    lastResumedAt = null, // #1347: a new shift's start anchors its wait
                 ))
+            }
+            // #1347: a pause ending is a wait edge. `startedAt` is the graced resume's first hint.
+            if (prev.mode == Mode.Paused && prev.session != null) {
+                region = region.copy(lastResumedAt = startedAt)
             }
         }
         prev.mode != Mode.Offline && newMode == Mode.Offline -> {

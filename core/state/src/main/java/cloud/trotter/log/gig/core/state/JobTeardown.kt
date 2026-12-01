@@ -196,6 +196,7 @@ internal fun PlatformRegionStepper.endSession(
         // A Paused resume belongs to the ended session; an Offline pending is a NEW start.
         pendingModeResume = region.pendingModeResume.takeIf { region.mode == Mode.Offline },
         idleEnteredAt = null,
+        lastResumedAt = null, // #1347
         // #438 B3: the session's over — pending/accepted offers must not leak into the next dash.
         pendingOffers = emptyList(),
         // #1033: the receipt marker belongs to the dash that just ended — a stale one must not

@@ -396,6 +396,16 @@ Sustained hints or the matching `MODE_RESUME_COMMIT` wake commit once; a newly m
 While pending there is no start event or session bubble. Recovery drops either origin and re-arms
 no resume timer (#1054); the next screen supplies fresh evidence.
 
+**The resume edge (`PlatformRegion.lastResumedAt`, #1347)** is the first online hint of the shift's latest
+Paused-to-Online transition: `applyModeTransition` stamps it from `startedAt`, which a graced resume passes as the
+pending's `since` (so a timer-committed resume, whose wake carries no frame, still gets the hint's time) and an offer
+that flips a pause at once passes as its own frame time. A new session mints it null and `endSession` clears it.
+The bubble's waiting anchor (`WaitingAnchor.resolve`, design #1333 §4.1) is the latest of dash start, job completed,
+job unassigned and this resume, so paused minutes never count and a declined or expired offer never restarts the
+wait. `idleEnteredAt` is NOT the anchor: every offer frame clears it, and it re-stamps when the dasher leaves the
+receipt rather than when the job completed. An Offline-to-Online resume inside the offline grace does not stamp it:
+that is the transient-flash path, and a flash must not reset the wait.
+
 **The delivery-receipt window is receipt-SHAPE-keyed (#1033 layer 1):** a COLLAPSED receipt
 (`parsedPay == null`) arms `GraceConfig.receiptExpandGraceMs` (8 s, per-platform through
 `TransitionPolicy`) instead of the 2.5 s `authoritativeGraceMs`, because a collapsed receipt states a

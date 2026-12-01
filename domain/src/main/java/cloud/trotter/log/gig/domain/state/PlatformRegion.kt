@@ -90,6 +90,13 @@ data class PlatformRegion(
     /** Timestamp when Flow entered Idle while mode is Online. Null otherwise. */
     val idleEnteredAt: Long? = null,
     /**
+     * When this shift last came back Online from a pause (#1347): the first online hint of the latest
+     * Paused-to-Online transition (`PendingModeResume.since` for a graced resume, the frame's own time
+     * for an offer that flips it at once). Null until the shift's first resume; cleared with the
+     * session. The bubble's waiting time restarts here, so paused minutes never count as waiting.
+     */
+    val lastResumedAt: Long? = null,
+    /**
      * Per-task idempotency for the post-task announcement bubble. Set to the
      * dropoff `taskId` the moment EffectMap.diffPostTask emits the "Saved: $X"
      * bubble for that delivery. Subsequent PostTask observations for the same

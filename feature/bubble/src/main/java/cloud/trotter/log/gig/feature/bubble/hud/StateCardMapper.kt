@@ -66,7 +66,8 @@ object StateCardMapper {
         }
         return StateCardModel.Waiting(
             WaitingAnchor.resolve(region?.session?.startedAt,
-                region?.let { it.recentTasks + listOfNotNull(it.activeTask) }.orEmpty(), stack),
+                region?.let { it.recentTasks + listOfNotNull(it.activeTask) }.orEmpty(), stack,
+                resumedAt = region?.lastResumedAt),
             region?.session?.startedAt, live?.deliveries, live?.offersAccepted, liveOffersReceived(live, region),
             outcome?.let { LastOffer(last?.payAmount, it) })
     }

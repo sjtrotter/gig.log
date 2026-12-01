@@ -125,6 +125,13 @@ class SerializationRoundTripTest {
     }
 
     @Test
+    fun `#1347 the last resume round-trips, and an old region blob decodes it null`() {
+        val region = PlatformRegion(platform = Platform.DoorDash, lastResumedAt = 1_400L)
+        assertEquals(region, StateJson.decodeFromString<PlatformRegion>(StateJson.encodeToString(region)))
+        assertNull(StateJson.decodeFromString<PlatformRegion>("""{"platform":"DoorDash"}""").lastResumedAt)
+    }
+
+    @Test
     fun `#1698 the online-evidence anchor round-trips, and an old region blob decodes it null`() {
         val region = PlatformRegion(platform = Platform.Uber, lastOnlineEvidenceAt = 1_300L)
         assertEquals(region, StateJson.decodeFromString<PlatformRegion>(StateJson.encodeToString(region)))

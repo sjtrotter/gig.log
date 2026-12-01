@@ -6,7 +6,10 @@ import cloud.trotter.log.gig.domain.state.Task
 import cloud.trotter.log.gig.domain.state.TaskPhase
 
 object WaitingAnchor {
-    /** Resume is a future seam; S2b deliberately lets the wait run through a pause. */
+    /**
+     * [resumedAt] is the region's `lastResumedAt` (#1347), the end of the shift's latest pause, so
+     * paused minutes never count. A declined or expired offer is not an edge.
+     */
     fun resolve(sessionStartedAt: Long?, tasks: List<Task>, stack: CardStack, resumedAt: Long? = null): Long? {
         val start = sessionStartedAt ?: return null
         val ownJobs = tasks.mapTo(HashSet()) { it.jobId }
