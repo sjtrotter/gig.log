@@ -1,9 +1,24 @@
 package cloud.trotter.log.gig.test.util
 
+import org.junit.Assert.fail
 import java.io.File
+import java.nio.file.Files
 
 object SnapshotLibrarian {
     private const val PROJECT_ROOT = "src/test/resources/snapshots"
+
+    /**
+     * Where the at-cap safe puts a newcomer it will not admit (#1308): `INBOX/AT_CAP/<folder>/`.
+     * It sits inside `INBOX/`, which is gitignored as a whole, and the staging loaders list
+     * `INBOX/` flat, so a held file is neither committed nor re-sorted on the next run.
+     */
+    private val AT_CAP_HOLDING_ROOT = File(PROJECT_ROOT, "INBOX/AT_CAP")
+
+    /**
+     * A newcomer the at-cap safe held back instead of admitting: [folder] is the corpus folder
+     * it was sorted into, [filename] its name, [heldAt] where it now sits.
+     */
+    data class HeldAtCap(val folder: String, val filename: String, val heldAt: File)
 
     /**
      * Maximum number of *distinct content variants* to keep per folder.
@@ -65,7 +80,11 @@ object SnapshotLibrarian {
      * an incumbent to admit it would silently drop a committed representative in exchange for
      * one that has not earned its place (the "capped-additions-only, never evict an existing
      * representative" discipline from PR #800). So in that case the newcomer, and ONLY the
-     * newcomer, is deleted. Below cap, the normal newest-per-fingerprint dedup still runs and
+     * newcomer, leaves the folder. It is moved, not deleted (#1308): it lands in
+     * `INBOX/AT_CAP/<folder>/` and is returned, so the intake run can fail naming it and the
+     * developer hand-places it (retire an incumbent in the PR, or raise the cap on purpose).
+     * A silent drop once lost every new generation of two folders placed past the cap by hand.
+     * Below cap, the normal newest-per-fingerprint dedup still runs and
      * may replace an incumbent with a fresher capture of the same content — that is the
      * intended refresh, not an eviction.
      *
@@ -73,9 +92,15 @@ object SnapshotLibrarian {
      * policy alone.
      *
      * @param addedFilename the file this run just added to [folder], if any.
+     * @param holdingRoot where a held newcomer goes, under a subfolder named after [folder].
+     * @return the newcomer the at-cap safe held back, or null when nothing was held.
      */
-    fun pruneFolder(folder: File, addedFilename: String? = null) {
-        val files = folder.listFiles { _, name -> name.endsWith(".json") } ?: return
+    fun pruneFolder(
+        folder: File,
+        addedFilename: String? = null,
+        holdingRoot: File = AT_CAP_HOLDING_ROOT,
+    ): HeldAtCap? {
+        val files = folder.listFiles { _, name -> name.endsWith(".json") } ?: return null
 
         // Newest first — within a fingerprint group we always keep the newest.
         // Filename is the tie-break so the order is total and reproducible.
@@ -111,24 +136,87 @@ object SnapshotLibrarian {
         }
 
         val guarded = addedFilename != null && wasAtCapBefore(fingerprints, addedFilename)
-        val effective = if (guarded && toDelete.isNotEmpty()) {
-            println(
-                "     🛡️ AT CAP: folder already held $RETENTION_LIMIT distinct variants before " +
-                    "$addedFilename arrived — dropping the newcomer, keeping every incumbent.",
-            )
-            sorted.filter { it.name == addedFilename }
-        } else {
-            toDelete
+        if (guarded && toDelete.isNotEmpty()) {
+            val newcomer = sorted.firstOrNull { it.name == addedFilename } ?: return null
+            return holdNewcomer(folder, newcomer, holdingRoot)
         }
 
-        if (effective.isNotEmpty()) {
-            println("     🧹 CLEANUP: Pruning ${effective.size} redundant/overflow snapshots...")
-            effective.forEach {
+        if (toDelete.isNotEmpty()) {
+            println("     🧹 CLEANUP: Pruning ${toDelete.size} redundant/overflow snapshots...")
+            toDelete.forEach {
                 it.delete()
                 println("        🗑️ Deleted: ${it.name}")
             }
         }
+        return null
     }
+
+    /**
+     * Moves an at-cap [newcomer] out of [folder] into [holdingRoot]/<folder name>/; deletes nothing.
+     * Never overwrites an earlier held file: a name already taken gets a `__2`, `__3`, … suffix.
+     * Throws when the move cannot happen, leaving the newcomer where it was.
+     */
+    private fun holdNewcomer(folder: File, newcomer: File, holdingRoot: File): HeldAtCap {
+        val holdingDir = File(holdingRoot, folder.name)
+        check(holdingDir.isDirectory || holdingDir.mkdirs()) {
+            "cannot create the at-cap holding folder ${holdingDir.path} for ${folder.name}/${newcomer.name}"
+        }
+        val heldAt = freeName(holdingDir, newcomer.name)
+        // No REPLACE_EXISTING: a held file is never overwritten.
+        Files.move(newcomer.toPath(), heldAt.toPath())
+        println(
+            "     🛡️ AT CAP: ${folder.name} already held $RETENTION_LIMIT distinct variants before " +
+                "${newcomer.name} arrived — keeping every incumbent and holding the newcomer at " +
+                "${heldAt.path}. This run will fail until it is hand-placed.",
+        )
+        return HeldAtCap(folder = folder.name, filename = newcomer.name, heldAt = heldAt)
+    }
+
+    /** [name] in [dir] if free, else the first free `<stem>__N.json` (N ≥ 2). */
+    private fun freeName(dir: File, name: String): File {
+        val first = File(dir, name)
+        if (!first.exists()) return first
+        val stem = name.removeSuffix(".json")
+        return generateSequence(2) { it + 1 }
+            .map { File(dir, "${stem}__$it.json") }
+            .first { !it.exists() }
+    }
+
+    /**
+     * Fails the intake run when it did not finish cleanly (#1308): a newcomer the at-cap safe
+     * held back, or a file whose archive or prune threw. Names every held file with its folder
+     * and every failed file with its exception. Called once at the end of `InboxProcessorTest`
+     * and `UnknownScreenAnalysisTest`, so one bad file never stops the rest of the intake.
+     *
+     * @param errors one line per failed file, built by [intakeError].
+     */
+    fun failIfIntakeIncomplete(held: List<HeldAtCap>, errors: List<String>) {
+        if (held.isEmpty() && errors.isEmpty()) return
+        val sections = buildList {
+            if (held.isNotEmpty()) {
+                val lines = held.joinToString("\n") {
+                    "  - ${it.folder}/${it.filename} (held at ${it.heldAt.path})"
+                }
+                add(
+                    "${held.size} newcomer(s) were held back because their folder is past its cap of " +
+                        "$RETENTION_LIMIT distinct variants:\n$lines\n" +
+                        "No incumbent was evicted. Hand-place each held file: retire an incumbent in " +
+                        "the PR, or raise the cap deliberately.",
+                )
+            }
+            if (errors.isNotEmpty()) {
+                add(
+                    "${errors.size} file(s) failed to archive or prune; each is still where the " +
+                        "failure left it:\n" + errors.joinToString("\n") { "  - $it" },
+                )
+            }
+        }
+        fail(sections.joinToString("\n\n"))
+    }
+
+    /** One [failIfIntakeIncomplete] error line: the file and the exception that stopped it. */
+    fun intakeError(filename: String, e: Exception): String =
+        "$filename: ${e::class.simpleName}: ${e.message}"
 
     /**
      * True when the folder held [RETENTION_LIMIT] or more distinct content variants

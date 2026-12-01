@@ -51,13 +51,26 @@ class InboxProcessorTest(
             return data
         }
 
+        /** Newcomers the prune's at-cap safe held back this run (#1308); the class fails on any. */
+        private val heldAtCap = mutableListOf<SnapshotLibrarian.HeldAtCap>()
+
+        /** Files whose archive or prune threw this run (#1308); the class fails on any. */
+        private val intakeErrors = mutableListOf<String>()
+
         @JvmStatic
         @BeforeClass
-        fun setUp() = sharedStats.printHeader()
+        fun setUp() {
+            heldAtCap.clear()
+            intakeErrors.clear()
+            sharedStats.printHeader()
+        }
 
         @JvmStatic
         @AfterClass
-        fun tearDown() = sharedStats.printFooter()
+        fun tearDown() {
+            sharedStats.printFooter()
+            SnapshotLibrarian.failIfIntakeIncomplete(heldAtCap, intakeErrors)
+        }
     }
 
     @Test
@@ -108,11 +121,14 @@ class InboxProcessorTest(
                 targetFolder = screenName
             )
             println("     MOVED: snapshots/$screenName/$filename")
-            // Name the newcomer so the prune's at-cap safe can protect the incumbents (#929).
+            // Name the newcomer so the prune's at-cap safe can protect the incumbents (#929);
+            // a held newcomer fails the run at the end, never silently (#1308).
             SnapshotLibrarian.pruneFolder(targetFolder, addedFilename = filename)
+                ?.let { heldAtCap += it }
 
         } catch (e: Exception) {
             println("     ERROR: ${e.message}")
+            intakeErrors += SnapshotLibrarian.intakeError(filename, e)
         }
     }
 

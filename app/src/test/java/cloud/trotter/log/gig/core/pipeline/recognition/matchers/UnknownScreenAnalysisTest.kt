@@ -6,7 +6,9 @@ import cloud.trotter.log.gig.test.util.SnapshotLibrarian
 import cloud.trotter.log.gig.test.util.SnapshotSecurityScanner
 import cloud.trotter.log.gig.test.util.TestResourceLoader
 import cloud.trotter.log.gig.test.util.TestRulesetFactory
+import org.junit.AfterClass
 import org.junit.Assert.fail
+import org.junit.BeforeClass
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
@@ -23,6 +25,23 @@ class UnknownScreenAnalysisTest(filename: String, node: UiNode) {
         private val screenRuleset: Ruleset<UiNode> by lazy {
             TestRulesetFactory.screenRuleset
         }
+
+        /** Graduations the prune's at-cap safe held back this run (#1308); the class fails on any. */
+        private val heldAtCap = mutableListOf<SnapshotLibrarian.HeldAtCap>()
+
+        /** Files whose archive or prune threw this run (#1308); the class fails on any. */
+        private val intakeErrors = mutableListOf<String>()
+
+        @JvmStatic
+        @BeforeClass
+        fun setUp() {
+            heldAtCap.clear()
+            intakeErrors.clear()
+        }
+
+        @JvmStatic
+        @AfterClass
+        fun tearDown() = SnapshotLibrarian.failIfIntakeIncomplete(heldAtCap, intakeErrors)
 
         @JvmStatic
         @Parameterized.Parameters(name = "{0}")
@@ -61,11 +80,17 @@ class UnknownScreenAnalysisTest(filename: String, node: UiNode) {
             println("   GRADUATED: now recognized as '$identifiedScreen' (was UNKNOWN).")
             try {
                 val target = SnapshotLibrarian.archiveSnapshot(myFilename, FOLDER, identifiedScreen)
-                // Name the newcomer so the prune's at-cap safe can protect the incumbents (#929).
-                SnapshotLibrarian.pruneFolder(target, addedFilename = myFilename)
-                println("   MOVED → snapshots/$identifiedScreen/$myFilename")
+                // Name the newcomer so the prune's at-cap safe can protect the incumbents (#929);
+                // a held newcomer fails the run at the end, never silently (#1308).
+                val held = SnapshotLibrarian.pruneFolder(target, addedFilename = myFilename)
+                if (held == null) {
+                    println("   MOVED → snapshots/$identifiedScreen/$myFilename")
+                } else {
+                    heldAtCap += held
+                }
             } catch (e: Exception) {
                 println("   ERROR graduating $myFilename: ${e.message}")
+                intakeErrors += SnapshotLibrarian.intakeError(myFilename, e)
             }
             return
         }
