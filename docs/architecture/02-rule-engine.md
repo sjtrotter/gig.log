@@ -478,6 +478,21 @@ selector that never resolves (the compiler checks names, not extraction), and th
 action gates are unchanged. `OfferTimeDeclarationGuardTest` keeps the bundled baseline rules declaring a time on every
 effective offer parse and extracting it on every corpus offer frame.
 
+**Click intents are a closed vocabulary (#1322).** A click rule's resolved `intent` (its own, or the name derived
+from its id) must be in `StateMachineContract.CLICK_INTENTS`, or `RuleCompiler` rejects the whole file; the error is
+not isolable. A bundled platform then loads nothing behind the #432 gate, and a remote generation is refused while the
+live one stays (`RulesFeedTest`). Five intents are read by the state layer (`STATE_CLICK_INTENTS`:
+`OfferIntent.ACCEPT` / `DECLINE`, `TaskIntent.COMPLETE_DELIVERY`, `SessionIntent.END_SHIFT_CONFIRM` / `GO_OFFLINE`);
+the other 14 are informational literals. Before this, a rename such as `complete_delivery_steps` compiled clean and the
+stepper stopped reacting to the tap. The editor schema enumerates the set on both click `intent` properties
+(`ClickIntentSchemaEnumPinTest`), and `RulesContractPinTest` fingerprints it. The check only narrows what loads, and
+every baseline and unbound rule already used a listed intent, so the fingerprint was re-pinned under contract 2: a
+rule valid here loads on every contract-2 app. A contract-2 generation that uses an unlisted click intent is refused
+by this build. Adding an intent later bumps the contract, because a rule that uses it fails on an app built before.
+Screen and notification intents stay open; an unlisted notification intent is informational (`EFFECT_INTENTS`).
+`ClickIntentContractTest` holds the shipped corpus to the set and prints, without failing, the state-consumed intents
+each platform has no click rule for.
+
 ## Drafting from the census (#1188)
 
 The Apache-2.0 `census-contract/authoring` package shares `RuleAuthoringVocabulary`, the bounded

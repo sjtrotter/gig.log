@@ -3,6 +3,9 @@ package cloud.trotter.log.gig.domain.pipeline
 import cloud.trotter.log.gig.domain.state.Flow
 import cloud.trotter.log.gig.domain.state.Mode
 import cloud.trotter.log.gig.domain.state.NotificationIntent
+import cloud.trotter.log.gig.domain.state.OfferIntent
+import cloud.trotter.log.gig.domain.state.SessionIntent
+import cloud.trotter.log.gig.domain.state.TaskIntent
 
 /**
  * The contract the state machine advertises to the rule loader. Rules that
@@ -14,7 +17,8 @@ import cloud.trotter.log.gig.domain.state.NotificationIntent
  * [REQUIRED_FIELDS_BY_FLOW] and [EFFECT_INTENTS] extend this from "which vocabulary tokens are
  * legal" to "which parse fields a rule that uses a token must actually produce" (#762 D6/D1) —
  * the prerequisite-parsed-fields guard ADR-0002 §"What stays in Kotlin" always reserved for Kotlin.
- * They are enforced at compile time by `RuleCompiler`; see each field's doc.
+ * They are enforced at compile time by `RuleCompiler`; see each field's doc. [CLICK_INTENTS] closes the
+ * click-rule `intent` vocabulary the same way (#1322).
  */
 object StateMachineContract {
     const val API_VERSION_MAJOR = 1
@@ -113,5 +117,45 @@ object StateMachineContract {
      */
     val EFFECT_INTENTS: Map<String, Set<String>> = mapOf(
         NotificationIntent.ADDITIONAL_TIP to setOf("amount", "storeName", "deliveredAt"),
+    )
+
+    /**
+     * The click intents the state layer branches on (#1322): offer accept and decline (`OfferLifecycle`,
+     * `OfferAcceptance`, `OfferPool`, `OfferEffects`), delivery completion (`PlatformRegionStepper`) and the
+     * end-of-shift requests (`SessionEndArm`). Each is the SSOT constant its consumer compares against, so a
+     * rename on either side fails to compile or fails to load, never silently.
+     */
+    val STATE_CLICK_INTENTS: Set<String> = setOf(
+        OfferIntent.ACCEPT,
+        OfferIntent.DECLINE,
+        TaskIntent.COMPLETE_DELIVERY,
+        SessionIntent.END_SHIFT_CONFIRM,
+        SessionIntent.GO_OFFLINE,
+    )
+
+    /**
+     * The closed vocabulary of click-rule intents (#1322). A CLICK rule or branch whose resolved `intent` (the
+     * explicit `intent`, or the name derived from the rule id when it has none) is not in this set is rejected by
+     * `RuleCompiler`, and the whole file with it: a renamed intent would otherwise compile clean while the state
+     * layer stops reacting to the tap. [STATE_CLICK_INTENTS] are the ones a Kotlin consumer reads; the literals
+     * below are informational (recorded on the click observation, read by nothing in the state layer). A new click
+     * intent is one entry here, in the editor schema's two click `intent` enums (`ClickIntentSchemaEnumPinTest`),
+     * and a rules contract bump (`RulesContractPinTest`).
+     */
+    val CLICK_INTENTS: Set<String> = STATE_CLICK_INTENTS + setOf(
+        "arrived_at_store",
+        "delivered",
+        "go_online",
+        "initial_decline",
+        "issue_with_order",
+        "open_chat",
+        "open_end_dash",
+        "open_inbox",
+        "order_verified",
+        "resume_dash",
+        "start_dash_set_end_time",
+        "start_navigation",
+        "submit_photo",
+        "take_photo",
     )
 }

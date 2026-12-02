@@ -60,7 +60,7 @@ class GenerationSwapCaptureTest {
               "require": { "exists": { "hasIdSuffix": "order_note" } }$screenRedact }
           ],
           "clicks": [
-            { "id": "doordash.click.order_note", "priority": 10, "intent": "order_note_tap",
+            { "id": "doordash.click.order_note", "priority": 10, "intent": "open_chat",
               "require": { "hasIdSuffix": "order_note" } }
           ],
           "notifications": [

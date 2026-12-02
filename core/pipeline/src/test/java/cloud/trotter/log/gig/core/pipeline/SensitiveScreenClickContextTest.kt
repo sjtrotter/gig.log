@@ -65,9 +65,9 @@ class SensitiveScreenClickContextTest {
               "parse": { "as": "noise" }, "require": { "exists": { "hasText": "Loading spinner" } } }
           ],
           "clicks": [
-            { "id": "$platform.click.order_confirm", "priority": 10, "intent": "order_confirm",
+            { "id": "$platform.click.order_confirm", "priority": 10, "intent": "order_verified",
               "screenIs": "order_card", "require": { "hasIdSuffix": "confirm_button" } },
-            { "id": "$platform.click.help", "priority": 20, "intent": "help_tap",
+            { "id": "$platform.click.help", "priority": 20, "intent": "open_chat",
               "require": { "hasIdSuffix": "help_button" } }
           ]
         }
@@ -139,7 +139,7 @@ class SensitiveScreenClickContextTest {
         assertEquals("order_card", classifier.classify(orderCard(DD)).target)
         assertEquals(
             "control: on X the tap matches X's click rule",
-            "order_confirm", classifier.classify(confirmTap(DD)).target,
+            "order_verified", classifier.classify(confirmTap(DD)).target,
         )
 
         assertSensitive(balanceSheet(DD, "Available Balance"))
@@ -159,7 +159,7 @@ class SensitiveScreenClickContextTest {
         assertSensitive(balanceSheet(DD, "Available Balance"))
 
         val click = classifier.classify(helpTap(DD))
-        assertEquals("help_tap", click.target)
+        assertEquals("open_chat", click.target)
         assertNull(click.screenTarget)
     }
 
@@ -176,7 +176,7 @@ class SensitiveScreenClickContextTest {
 
         classifier.classify(orderCard(DD))
         val click = classifier.classify(confirmTap(DD))
-        assertEquals("order_confirm", click.target)
+        assertEquals("order_verified", click.target)
         assertEquals("order_card", click.screenTarget)
         assertEquals("doordash.screen.order_card", click.screenRuleId)
     }
@@ -187,7 +187,7 @@ class SensitiveScreenClickContextTest {
         val loading = screen(DD, UiNode(text = "Loading spinner"))
         classifier.classify(orderCard(DD))
         assertTrue(classifier.classify(loading).parsed is ParsedFields.NoiseFields)
-        assertEquals("noise keeps X's context", "order_confirm", classifier.classify(confirmTap(DD)).target)
+        assertEquals("noise keeps X's context", "order_verified", classifier.classify(confirmTap(DD)).target)
 
         assertSensitive(balanceSheet(DD, "Available Balance"))
         classifier.classify(loading)
@@ -205,7 +205,7 @@ class SensitiveScreenClickContextTest {
         assertSensitive(balanceSheet(DD, "Available Balance"))
 
         val uberClick = classifier.classify(confirmTap(UBER))
-        assertEquals("order_confirm", uberClick.target)
+        assertEquals("order_verified", uberClick.target)
         assertEquals("order_card", uberClick.screenTarget)
         assertEquals("uber.screen.order_card", uberClick.screenRuleId)
         assertEquals(UNKNOWN_TARGET, classifier.classify(confirmTap(DD)).target)

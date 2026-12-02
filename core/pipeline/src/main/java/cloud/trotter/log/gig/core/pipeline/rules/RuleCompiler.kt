@@ -503,8 +503,9 @@ object RuleCompiler {
         val idleSurface = branchState.idleSurface ?: ruleIdleSurface
         validateIdleSurface(idleSurface, branchState.flow ?: ruleFlow, "$targetName-branch")
 
-        // Intent (explicit or derived)
+        // Intent (explicit or derived); a click intent is a closed vocabulary (#1322)
         val intent = obj["intent"]?.jsonPrimitive?.content ?: targetName
+        if (context == RuleContext.CLICK) validateClickIntent(intent, ruleId)
 
         // --- Bindings (screen rules only) ---
         val effectiveBindObj = if (context == RuleContext.SCREEN) {
