@@ -111,8 +111,12 @@ internal fun validateKnownKeys(
 
 // -- Click intent vocabulary (#1322) -----------------------------------------
 
-/** An intent name printable in a rejection line; anything else is described by length only (P7). */
-private val PRINTABLE_INTENT = Regex("^[a-z][a-z0-9_]{0,47}$")
+/** An identifier-shaped rule id or intent, printable in a rejection line (P7). */
+private val PRINTABLE_NAME = Regex("^[a-z][a-z0-9_.]{0,127}$")
+
+/** [value] quoted when it is identifier-shaped, else described by length only: rule text never reaches the log (P7). */
+private fun printable(value: String): String =
+    if (PRINTABLE_NAME.matches(value)) "'$value'" else "a non-identifier value (${value.length} chars)"
 
 /**
  * A CLICK rule/branch's resolved [intent] must be in [StateMachineContract.CLICK_INTENTS] (#1322). Not isolable: a
@@ -121,9 +125,9 @@ private val PRINTABLE_INTENT = Regex("^[a-z][a-z0-9_]{0,47}$")
  */
 internal fun validateClickIntent(intent: String, ruleId: String?) {
     if (intent in StateMachineContract.CLICK_INTENTS) return
-    val shown = if (PRINTABLE_INTENT.matches(intent)) "'$intent'" else "a non-identifier value (${intent.length} chars)"
     throw RuleCompileException(
-        "Click rule '${ruleId ?: "?"}' resolves intent $shown, which is not in StateMachineContract.CLICK_INTENTS. " +
+        "Click rule ${ruleId?.let(::printable) ?: "?"} resolves intent ${printable(intent)}, which is not in " +
+            "StateMachineContract.CLICK_INTENTS. " +
             "Use a listed intent, or add the new one to the contract (and the schema's click intent enums).",
     )
 }

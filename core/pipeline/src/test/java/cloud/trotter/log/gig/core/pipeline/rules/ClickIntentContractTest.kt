@@ -63,6 +63,16 @@ class ClickIntentContractTest {
     }
 
     @Test
+    fun `a derived intent from a non-identifier rule id echoes neither the id nor the intent`() {
+        val e = assertThrows(RuleCompileException::class.java) {
+            compileClicks("""[{ "id": "doordash.click.Alice Example", "priority": 20, "require": { "hasText": "Go" } }]""")
+        }
+        assertFalse(e.message!!, "Alice" in e.message!!)
+        assertTrue(e.message!!, "28 chars" in e.message!!)
+        assertTrue(e.message!!, "13 chars" in e.message!!)
+    }
+
+    @Test
     fun `an intent derived from an unlisted rule id is rejected`() {
         val derived = """{ "id": "doordash.click.complete_delivery_steps", "priority": 20, "require": { "hasText": "Complete" } }"""
         assertNull(compileRuleFile(file(listedClick, derived), "rules/doordash.json"))

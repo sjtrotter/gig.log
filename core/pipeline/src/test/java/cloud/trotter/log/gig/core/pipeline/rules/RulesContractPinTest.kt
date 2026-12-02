@@ -21,9 +21,9 @@ import java.util.Locale
  * fingerprint to the contract number, so a vocabulary change cannot ship without a decision.
  *
  * When it fails: if a rule written for the new vocabulary could fail to load on an app built
- * before the change (a new predicate, transform, shape, field, intent or a tighter cap), bump
+ * before the change (a new predicate, transform, shape, field, intent or a loosened cap), bump
  * [RuleEngineConstants.RULES_CONTRACT] and pin the printed fingerprint under the new number. If no
- * such rule exists (a loosened cap, a removed unused entry), re-pin it under the current number.
+ * such rule exists (a tighter cap, a removed unused entry), re-pin it under the current number.
  */
 class RulesContractPinTest {
 
