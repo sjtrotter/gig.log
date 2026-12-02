@@ -1,8 +1,13 @@
 package cloud.trotter.log.gig.core.pipeline
 
+import cloud.trotter.log.gig.core.pipeline.rules.CompiledBranch
+import cloud.trotter.log.gig.core.pipeline.rules.CompiledRule
+import cloud.trotter.log.gig.core.pipeline.rules.RuleGeneration
+import cloud.trotter.log.gig.core.pipeline.rules.Ruleset
 import cloud.trotter.log.gig.domain.census.HealthSink
 import cloud.trotter.log.gig.domain.census.ShadowFrameRecord
 import cloud.trotter.log.gig.domain.capture.ReplayMetadata
+import cloud.trotter.log.gig.domain.model.accessibility.UiNode
 import cloud.trotter.log.gig.domain.pipeline.Observation
 import cloud.trotter.log.gig.domain.pipeline.ParseShortfall
 import cloud.trotter.log.gig.domain.pipeline.RecognitionHealthReporter
@@ -192,6 +197,96 @@ class RecognitionHealthMonitorTest {
             separator(t + 1_000)
         }
         separator(tripAt)
+    }
+
+    /** A generation whose screen rules are [rules] (id to shape), one branch each. */
+    private fun generation(vararg rules: Pair<String, String?>) = RuleGeneration(
+        screens = Ruleset(
+            rules.mapIndexed { i, (id, shape) -> CompiledRule<UiNode>(id, priority = i, branches = listOf(CompiledBranch(shape = shape))) },
+        ),
+    )
+
+    private val instacart = requireNotNull(Platform.Instacart.packageName)
+    private val doordashRules = arrayOf("doordash.sensitive.known" to "sensitive", "doordash.screen.offer" to "offer")
+    private val doordashOnly = generation(*doordashRules)
+
+    private fun RecognitionHealthMonitor.feed(pkg: String, times: Int, rules: RuleGeneration) {
+        repeat(times) { onScreenAdmitted(pkg, screen(unknown = true), rules) }
+    }
+
+    // ── #1715: no notice for a platform the frame's rules cannot recognize ──
+
+    @Test
+    fun `a platform with no screen rules at 100 percent UNKNOWN raises no notice, card or WARN`() = runTest {
+        val reporter = Recorder()
+        val sink = Sink()
+        val monitor = monitor(reporter, sink)
+
+        monitor.feed(instacart, times = RecognitionHealth.WINDOW_SIZE * 3, rules = doordashOnly)
+        runCurrent()
+
+        assertTrue(reporter.calls.isEmpty())
+        assertTrue("no Home card", monitor.open.value.isEmpty())
+        assertTrue(warnings.none { it.contains("instacart") })
+        assertEquals("the census counts are unchanged: every frame and the one trip", 150, sink.screens.size)
+        assertEquals(listOf("instacart"), sink.trips.map { it.platform })
+    }
+
+    @Test
+    fun `a platform with only sensitive and noise rules raises no notice`() = runTest {
+        val reporter = Recorder()
+        val monitor = monitor(reporter)
+        val blockingOnly = generation(*doordashRules, "instacart.sensitive.known" to "sensitive", "instacart.screen.noise" to "noise")
+
+        monitor.feed(instacart, times = RecognitionHealth.WINDOW_SIZE * 2, rules = blockingOnly)
+        runCurrent()
+
+        assertTrue(reporter.calls.isEmpty())
+        assertTrue(monitor.open.value.isEmpty())
+    }
+
+    @Test
+    fun `a platform with screen rules still raises the notice when its UNKNOWN share crosses the threshold`() = runTest {
+        val reporter = Recorder()
+        val sink = Sink()
+        val monitor = monitor(reporter, sink)
+
+        monitor.feed(doordash, times = RecognitionHealth.WINDOW_SIZE, rules = doordashOnly)
+        runCurrent()
+
+        assertEquals(listOf("notice:doordash"), reporter.calls)
+        assertTrue(monitor.open.value.single().screensUnrecognized)
+        assertEquals(1, warnings.count { it.contains("100%") && it.contains("doordash") })
+        assertEquals(listOf("doordash"), sink.trips.map { it.platform })
+    }
+
+    @Test
+    fun `a generation that adds the platform's rules re-enables the notice, counting only frames since`() = runTest {
+        val reporter = Recorder()
+        val monitor = monitor(reporter)
+        val withInstacart = generation(*doordashRules, "instacart.screen.batch_offer" to "offer")
+
+        monitor.feed(instacart, times = RecognitionHealth.WINDOW_SIZE * 2, rules = doordashOnly)
+        monitor.feed(instacart, times = RecognitionHealth.WINDOW_SIZE - 1, rules = withInstacart)
+        runCurrent()
+        assertTrue("the UNKNOWN run before the rules does not fill the window", reporter.calls.isEmpty())
+
+        monitor.feed(instacart, times = 1, rules = withInstacart)
+        runCurrent()
+        assertEquals(listOf("notice:instacart"), reporter.calls)
+        assertEquals(1, warnings.count { it.contains("instacart") })
+    }
+
+    @Test
+    fun `an unknown generation fails open to the notice`() = runTest {
+        val reporter = Recorder()
+        val monitor = monitor(reporter)
+
+        monitor.feed(doordash, times = RecognitionHealth.WINDOW_SIZE, rules = RuleGeneration.EMPTY)
+        monitor.feed(uber, unknown = true, times = RecognitionHealth.WINDOW_SIZE) // no generation passed
+        runCurrent()
+
+        assertEquals(listOf("notice:doordash", "notice:uber"), reporter.calls)
     }
 
     // ── #937, kept: the UNKNOWN cause ───────────────────────────────────

@@ -11,6 +11,12 @@ internal val CompiledRule<*>.isSensitiveShape: Boolean
 
 internal const val SENSITIVE_SHAPE = "sensitive"
 
+/** The noise shape: a match the content gate drops, like [SENSITIVE_SHAPE], but without the block's pledge. */
+internal const val NOISE_SHAPE = "noise"
+
+/** The shapes whose match the content gate drops before admission, so they never recognize a frame (#1715). */
+internal val BLOCKING_SHAPES: Set<String> = setOf(SENSITIVE_SHAPE, NOISE_SHAPE)
+
 /**
  * The checks a rule from a remote source must pass, beyond compiling (#1568). Each is decided for
  * one rule; a refusal rejects the whole generation, so the live one stays.
