@@ -16,8 +16,15 @@ internal object DeliveryCorrections {
      * missing-terms-as-0 policy (net-additive). Machine rows flip to USER_CORRECTED with the machine
      * recompute (null when not computable). Net uses the row's OWN frozen cpm, never today's economy;
      * tip/basePay are left untouched.
+     *
+     * #1428: a [payTipLocked] row refuses the re-price exactly as `applyDelivery` refuses its pay term.
+     * A legacy pay edit carries nothing else, so the row is written back unchanged, without a
+     * `driverAdjustedAt` stamp, and the caller logs the block.
      */
     fun applyPay(row: DeliveryRecordEntity, fold: PayAdjustmentFold, occurredAt: Long): CorrectionOutcome.Write {
+        if (payTipLocked(row)) {
+            return CorrectionOutcome.Write(row.copy(), listOf(CorrectionFollowUp.PayTipBlockedOnSuspectReceipt))
+        }
         val manual = row.payBasis == PayBasis.MANUAL
         val net = when {
             manual -> NetProfit.net(fold.newPay, row.realizedMiles ?: 0.0, row.frozenCostPerMile ?: 0.0)
@@ -43,12 +50,9 @@ internal object DeliveryCorrections {
      */
     fun applyDelivery(row: DeliveryRecordEntity, fold: DeliveryAdjustmentFold, occurredAt: Long): CorrectionOutcome.Write {
         val followUps = mutableListOf<CorrectionFollowUp>()
-        // FIX 5 (#653 double-count guard): a SUSPECT_FULL_RECEIPT row's money was nulled because its
-        // siblings' shares already sum to the receipt — editing pay/tip back onto it re-opens the
-        // double count with one innocent tap. Block the pay+tip terms; store/cash/note still apply.
-        // `originalPayBasis` is the first-fold, never-rewritten basis, so this holds even after a
-        // prior non-pay edit. The dialog also disables the Pay field for these rows (a second gate).
-        val suspectReceipt = row.originalPayBasis == PayBasis.SUSPECT_FULL_RECEIPT
+        // FIX 5 (#653 double-count guard, [payTipLocked]): block the pay+tip terms; store/cash/note
+        // still apply. The dialog also disables the Pay field for these rows (a second gate).
+        val suspectReceipt = payTipLocked(row)
         if (suspectReceipt && (fold.newPay != null || fold.newTip != null)) {
             followUps += CorrectionFollowUp.PayTipBlockedOnSuspectReceipt
         }
@@ -240,6 +244,15 @@ internal object DeliveryCorrections {
         basePay = prior.priorBasePay,
         driverAdjustedAt = prior.priorDriverAdjustedAt,
     )
+
+    /**
+     * The #653 double-count guard, the one owner for every driver pay correction (`applyPay`, `applyDelivery`): a
+     * SUSPECT_FULL_RECEIPT row's money was nulled because its siblings' shares already sum to the receipt, so pay or
+     * tip put back onto it counts that money twice. Reads `originalPayBasis`, the first-fold basis no correction
+     * rewrites, so the lock holds after a prior non-pay edit.
+     */
+    private fun payTipLocked(row: DeliveryRecordEntity): Boolean =
+        row.originalPayBasis == PayBasis.SUSPECT_FULL_RECEIPT
 
     /** Cent-exact equality for two nullable money figures; two nulls are equal. */
     private fun sameCents(a: Double?, b: Double?): Boolean = when {

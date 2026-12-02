@@ -759,6 +759,7 @@ class AnalyticsProjector @Inject constructor(
         // 18: #1516 — offer_records.offerScope/quoteBasis and delivery/pickup_records.jobOfferHashes for the shift timeline
         // 19: #1517: offer_records.unassignedAt from TASK_UNASSIGNED and delivery_records.sourceOfferSeq from MANUAL_DELIVERY
         // 20: #1733 — an offer whose pay never parsed folds unscored (null est pay figures and score, UNKNOWN quality)
-        private const val PROJECTOR_VERSION = 20
+        // 21: #1428 — a legacy PAY_ADJUSTMENT no longer puts pay back onto a SUSPECT_FULL_RECEIPT row
+        private const val PROJECTOR_VERSION = 21
     }
 }

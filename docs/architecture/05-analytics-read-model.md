@@ -1375,7 +1375,8 @@ projector runs AFTER the upsert (#906: before it, the row still references the o
 reads, the missing-row skips, every log line byte-identical, the upsert and the transaction; corrections that touch other
 rows (session assignment, offer reconciliation, store-rename resolution) stay orchestrated there. The functions take the
 Room entity, not the domain `DeliveryRecord`, which lacks the frozen cost per mile, original pay basis, driver-adjusted
-time, store pin and re-price time. Known pinned gap: `applyPay` has no suspect-receipt guard (tracked separately).
+time, store pin and re-price time. Both driver pay corrections read one private predicate, `payTipLocked`
+(`originalPayBasis == SUSPECT_FULL_RECEIPT`), for the #653 block; see the #1428 section below.
 
 ### Shift timeline (#1516, Room v23, projector 18)
 
@@ -1514,6 +1515,17 @@ time, store pin and re-price time. Known pinned gap: `applyPay` has no suspect-r
 - The fold reads the stored evaluation through the payload's parsed pay (`OfferEvaluation.scoredFor`,
   `withVerdictFor`), not only through `payKnown`: an evaluation recorded before the field existed decodes as pay known
   and carries the `$0` score. The `PROJECTOR_VERSION` 19 to 20 refold rewrites those rows from the log. No schema change.
+
+### The legacy pay correction honours the suspect-receipt block (#1428, projector 21)
+
+- `PAY_ADJUSTMENT` is no longer written, but older logs may hold it. Before #1428 it re-priced a
+  `SUSPECT_FULL_RECEIPT` row, putting back money its siblings' receipt shares already counted. `applyPay` now asks
+  the same `payTipLocked` predicate as `applyDelivery`: on a locked row it writes the row back unchanged with no
+  `driverAdjustedAt` stamp, and the projector logs one WARN with the row id (`PAY_ADJUSTMENT: pay edit blocked on
+  SUSPECT_FULL_RECEIPT row %d`). An unlocked row re-prices as before.
+- The `PROJECTOR_VERSION` 20 to 21 refold applies the block to history; that is the only path by which it reaches an
+  already-folded legacy event, since the app writes no new ones. No schema change. Precedented side effect: the refold
+  re-stamps `CURRENT_FALLBACK` rows against today's economy.
 
 ### Store search (#1540)
 
