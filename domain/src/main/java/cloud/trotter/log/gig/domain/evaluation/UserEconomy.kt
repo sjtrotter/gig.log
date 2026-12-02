@@ -6,24 +6,19 @@ import cloud.trotter.log.gig.domain.model.vehicle.*
  * The persistent financial and time-estimation profile of the Dasher.
  * Assembled from stored preferences and passed into [EvaluationConfig].
  *
- * All cost components are entered in *human units* (cost per tire set + tire
- * lifetime miles, oil change cost + interval, monthly insurance, etc.) and
- * converted to per-mile internally so the evaluator can do a single
- * subtraction: `netPay = grossPay - distance * operatingCostPerMile`.
+ * Every vehicle cost comes from one owner, [vehicleProfile] (#1364): [vehicleInputs] resolves its human units
+ * (cost per tire set + tire lifetime miles, oil change cost + interval, monthly insurance, etc.) at this
+ * economy's prices, the editors show its per-part rows ([costPerMile]) and the evaluator subtracts their sum:
+ * `netPay = grossPay - distance * operatingCostPerMile`.
  *
  * Time-fixed costs (insurance, registration, phone) are amortized via
- * [expectedAnnualMiles] — the user's estimate of how many miles per year
- * they expect to dash. Fixed-cost per-mile = (annual cost) / annual dash miles.
+ * [expectedAnnualMiles], the vehicle's estimate of how many miles a year
+ * it dashes. Fixed-cost per-mile = (annual cost) / annual dash miles.
  *
- * Defaults come from the selected [vehicleClass]'s preset values. Switching
- * class shifts any field NOT in [userSetFields] to the new class's default;
- * user-set fields are preserved.
+ * `UserEconomy()` is a default sedan at default prices. Build an economy from a stored vehicle with [from].
  */
 data class UserEconomy(
-    val vehicleClass: VehicleClass = VehicleClass.SEDAN,
-    /** Derives from the class (#401) — the old 30.0 literal silently
-     *  duplicated SEDAN.defaultMpg. */
-    val vehicleMpg: Double = vehicleClass.defaultMpg,
+    val vehicleProfile: VehicleProfile = GasCar(),
     val gasPricePerGallon: Double = DEFAULT_GAS_PRICE_PER_GALLON,
 
     /** Minutes per mile of driving — default 2.5 (urban average). */
@@ -79,32 +74,7 @@ data class UserEconomy(
      */
     val itemsPerUnitRatioSeed: Double = DEFAULT_ITEMS_PER_UNIT_RATIO,
 
-    // Maintenance (paired: cost + interval/lifetime). Defaults are zero so a
-    // hand-constructed UserEconomy is cost-free for tests. Production paths
-    // populate these from the VehicleClass preset via the repository.
-    val tireSetCost: Double = 0.0,
-    val tireLifetimeMi: Double = 1.0,
-    val oilCost: Double = 0.0,
-    val oilIntervalMi: Double = 1.0,
-    val brakesCost: Double = 0.0,
-    val brakesIntervalMi: Double = 1.0,
-    val fluidsCost: Double = 0.0,
-    val fluidsIntervalMi: Double = 1.0,
-    val miscYearly: Double = 0.0,
-    val miscYearlyMi: Double = 1.0,
-
-    // Depreciation (gated by include-toggle; off by default so domain-only
-    // construction yields a cost-free economy)
-    val includeDepreciation: Boolean = false,
-    val purchasePrice: Double = 0.0,
-    val totalLifetimeMi: Double = 1.0,
-
-    // Fixed costs (amortized via expectedAnnualMiles)
-    val insuranceDeltaPerMonth: Double = 0.0,
-    val registrationDeltaPerYear: Double = 0.0,
-    val expectedAnnualMiles: Double = DEFAULT_ANNUAL_MI,
-
-    // Phone & data (NOT driven by VehicleClass; stored separately). Domain
+    // Phone & data (NOT driven by the vehicle; stored separately). Domain
     // default is zero plan cost — production populates via repository.
     val phonePlanTotal: Double = 0.0,
     val phonePlanLines: Int = 1,
@@ -113,46 +83,38 @@ data class UserEconomy(
     /** Which [EconomyField]s the user has explicitly set. The rest are class defaults. */
     val userSetFields: Set<EconomyField> = emptySet(),
     val electricityPricePerKwh: Double = SharedEconomy.DEFAULT_ELECTRICITY_PRICE_PER_KWH,
-    val chainCost: Double = 0.0, val chainLifeMi: Double = 1.0,
-    val batteryCost: Double = 0.0, val batteryLifeMi: Double = 1.0,
-    val beltCost: Double = 0.0, val beltLifeMi: Double = 1.0,
-    val kwhPer100Mi: Double = VehiclePresets.EV_KWH_PER_100_MI,
-    val whPerMile: Double = VehiclePresets.EBIKE_WH_PER_MILE,
     val activeVehicleId: String? = null,
-    val vehicleInputs: VehicleEconomyInputs? = null,
-
 ) {
-    /** Marginal fuel cost per mile. Zero for vehicle classes that don't burn fuel. */
-    val fuelCostPerMile: Double = vehicleInputs?.energyPerMile ?: if (!vehicleClass.burnsFuel) 0.0
-                                  else gasPricePerGallon / vehicleMpg.coerceAtLeast(1.0)
+    /** The vehicle's costs at this economy's prices: the one source of every cost figure below. */
+    val vehicleInputs: VehicleEconomyInputs =
+        VehicleEconomyInputs.from(vehicleProfile, gasPricePerGallon, electricityPricePerKwh)
 
-    val tireCostPerMile: Double = tireSetCost / tireLifetimeMi.coerceAtLeast(1.0)
-    val oilCostPerMile: Double = oilCost / oilIntervalMi.coerceAtLeast(1.0)
-    val brakesCostPerMile: Double = brakesCost / brakesIntervalMi.coerceAtLeast(1.0)
-    val fluidsCostPerMile: Double = fluidsCost / fluidsIntervalMi.coerceAtLeast(1.0)
-    val miscCostPerMile: Double = miscYearly / miscYearlyMi.coerceAtLeast(1.0)
-    val depreciationCostPerMile: Double =
-        if (includeDepreciation) purchasePrice / totalLifetimeMi.coerceAtLeast(1.0) else 0.0
-    val insuranceCostPerMile: Double =
-        (insuranceDeltaPerMonth * 12.0) / expectedAnnualMiles.coerceAtLeast(1.0)
-    val registrationCostPerMile: Double =
-        registrationDeltaPerYear / expectedAnnualMiles.coerceAtLeast(1.0)
+    private val consumption = vehicleProfile.resolvedConsumption()
+    val vehicleClass: VehicleClass get() = vehicleProfile.legacyClass
+    val vehicleMpg: Double get() = consumption.mpg
+    val kwhPer100Mi: Double get() = consumption.kwhPer100Mi
+    val whPerMile: Double get() = consumption.whPerMile
+
+    /** The vehicle's wear figures, resolved: a part the vehicle does not have costs 0. */
+    val wear: WearProfile get() = vehicleInputs.disclosure.wear
+    /** The vehicle's depreciation and fixed costs, resolved. */
+    val fixed: FixedCosts get() = vehicleInputs.disclosure.fixed
+    val expectedAnnualMiles: Double get() = fixed.expectedAnnualMiles ?: DEFAULT_ANNUAL_MI
+
+    /** The cost-per-mile row the editors show for [part]; with fuel and phone the rows add up to [operatingCostPerMile]. */
+    fun costPerMile(part: CostPart): Double = vehicleInputs.disclosure.perMile(part)
+
+    /** Marginal fuel or charging cost per mile. Zero for a vehicle with no energy cost. */
+    val fuelCostPerMile: Double get() = vehicleInputs.energyPerMile
+
     val phoneCostPerMile: Double = run {
         val yourLineShare = phonePlanTotal / phonePlanLines.coerceAtLeast(1)
         val dashingMonthly = yourLineShare * (phoneBusinessPercent / 100.0)
         (dashingMonthly * 12.0) / expectedAnnualMiles.coerceAtLeast(1.0)
     }
 
-    val chainCostPerMile: Double = chainCost / chainLifeMi.coerceAtLeast(1.0)
-    val batteryCostPerMile: Double = batteryCost / batteryLifeMi.coerceAtLeast(1.0)
-    val beltCostPerMile: Double = beltCost / beltLifeMi.coerceAtLeast(1.0)
-    val vehicleProfile: VehicleProfile get() = vehicleInputs?.disclosure?.profile ?: LegacyProfile(vehicleClass = vehicleClass).toTyped()
-
     val nonFuelCostPerMile: Double
-        get() = vehicleInputs?.let { it.wearPerMile + it.depreciationPerMile + it.fixedPerMile + phoneCostPerMile }
-            ?: tireCostPerMile + oilCostPerMile + brakesCostPerMile +
-            fluidsCostPerMile + miscCostPerMile + chainCostPerMile + batteryCostPerMile + beltCostPerMile + depreciationCostPerMile +
-            insuranceCostPerMile + registrationCostPerMile + phoneCostPerMile
+        get() = vehicleInputs.let { it.wearPerMile + it.depreciationPerMile + it.fixedPerMile + phoneCostPerMile }
 
     val operatingCostPerMile: Double get() = fuelCostPerMile + nonFuelCostPerMile
 
@@ -204,59 +166,30 @@ data class UserEconomy(
     val isUsingDefaults: Boolean get() = !userSetFields.containsAll(EconomyFieldGroups.fieldsFor(vehicleProfile))
 
     companion object {
-        fun from(inputs: VehicleEconomyInputs, shared: SharedEconomy): UserEconomy {
-            val detail = inputs.disclosure
-            val profile = detail?.profile ?: GasCar()
-            val consumption = profile.resolvedConsumption()
-            val wear = detail?.wear ?: WearProfile(miscYearly = inputs.wearPerMile, miscYearlyMi = 1.0)
-            val fixed = detail?.fixed ?: FixedCosts()
+        /** The economy for a stored vehicle: its costs and travel profile, the shared prices and settings. */
+        fun from(profile: VehicleProfile, shared: SharedEconomy): UserEconomy {
+            val travel = VehiclePresets.forProfile(profile).travel
             val fields = EconomyFieldGroups.userSetFields(profile) +
                 shared.userSetFields.filter { it !in EconomyFieldGroups.vehicleFields }
             return UserEconomy(
-                vehicleClass = profile.legacyClass,
-                vehicleMpg = consumption.mpg,
+                vehicleProfile = profile,
                 gasPricePerGallon = shared.gasPricePerGallon,
-                kwhPer100Mi = consumption.kwhPer100Mi,
-                whPerMile = consumption.whPerMile,
                 electricityPricePerKwh = shared.electricityPricePerKwh,
                 avgMinutesPerMile = if (EconomyField.AVG_MIN_PER_MILE in fields)
-                    shared.avgMinutesPerMile ?: inputs.travel.minutesPerMile else inputs.travel.minutesPerMile,
+                    shared.avgMinutesPerMile ?: travel.minutesPerMile else travel.minutesPerMile,
                 basePickupMinutes = if (EconomyField.BASE_PICKUP_MIN in fields)
-                    shared.basePickupMinutes ?: inputs.travel.basePickupMinutes else inputs.travel.basePickupMinutes,
+                    shared.basePickupMinutes ?: travel.basePickupMinutes else travel.basePickupMinutes,
                 learnedShopItemsPerMinute = shared.learnedShopItemsPerMinute,
                 shopRateSampleCount = shared.shopRateSampleCount,
                 shopSeedItemsPerMin = shared.shopSeedItemsPerMin,
                 learnedItemsPerUnitRatio = shared.learnedItemsPerUnitRatio,
                 itemsPerUnitRatioSampleCount = shared.itemsPerUnitRatioSampleCount,
                 itemsPerUnitRatioSeed = shared.itemsPerUnitRatioSeed,
-                tireSetCost = wear.tireSetCost ?: 0.0,
-                tireLifetimeMi = wear.tireLifetimeMi ?: 1.0,
-                oilCost = wear.oilCost ?: 0.0,
-                oilIntervalMi = wear.oilIntervalMi ?: 1.0,
-                brakesCost = wear.brakesCost ?: 0.0,
-                brakesIntervalMi = wear.brakesIntervalMi ?: 1.0,
-                fluidsCost = wear.fluidsCost ?: 0.0,
-                fluidsIntervalMi = wear.fluidsIntervalMi ?: 1.0,
-                chainCost = wear.chainCost ?: 0.0,
-                chainLifeMi = wear.chainLifeMi ?: 1.0,
-                batteryCost = wear.batteryCost ?: 0.0,
-                batteryLifeMi = wear.batteryLifeMi ?: 1.0,
-                beltCost = wear.beltCost ?: 0.0,
-                beltLifeMi = wear.beltLifeMi ?: 1.0,
-                miscYearly = wear.miscYearly ?: 0.0,
-                miscYearlyMi = wear.miscYearlyMi ?: 1.0,
-                includeDepreciation = fixed.includeDepreciation ?: false,
-                purchasePrice = fixed.purchasePrice ?: 0.0,
-                totalLifetimeMi = fixed.totalLifetimeMi ?: 1.0,
-                insuranceDeltaPerMonth = fixed.insuranceDeltaPerMonth ?: 0.0,
-                registrationDeltaPerYear = fixed.registrationDeltaPerYear ?: 0.0,
-                expectedAnnualMiles = fixed.expectedAnnualMiles ?: shared.expectedAnnualMiles,
                 phonePlanTotal = shared.phonePlanTotal, phonePlanLines = shared.phonePlanLines,
                 phoneBusinessPercent = shared.phoneBusinessPercent,
-                userSetFields = fields, vehicleInputs = inputs,
+                userSetFields = fields,
             )
         }
-
 
         /** Fallback price-per-gallon when no fetched price exists (#401). */
         const val DEFAULT_GAS_PRICE_PER_GALLON = 3.50

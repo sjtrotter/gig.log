@@ -1210,7 +1210,18 @@ GPS totals and session anchors, the odometer reading flow and `OdometerCue` are 
 
 **The garage is the vehicle list (#1355).** A `Vehicle` carries a typed `VehicleProfile` (identity, propulsion, wear and fixed-cost overrides, null meaning the type preset) and a `retiredAt` mark. `AppPreferencesRepository.userEconomy` converts the ACTIVE vehicle's profile through `VehicleEconomyInputs.from` and assembles it with shared preferences through `UserEconomy.from`, so switching the active vehicle changes the economy for every read from then on while frozen records keep theirs (§5); with no readable active vehicle it falls back to the preference values. `GarageSeeder` runs once (an `app_state` flag) from the application start: an empty garage gets the wizard's saved car as its first active vehicle; a garage with vehicles has the wizard's identity attached to the active one and never gains a duplicate. The wizard and the Economy editor write the active vehicle's profile. Retiring a vehicle hides it from the switcher and keeps its readings.
 
-**Vehicles as types (#1358).** `VehicleProfile` is sealed by type (gas car by class, hybrid, EV, motorcycle, scooter or moped, e-bike, bicycle). Each type produces the one `VehicleEconomyInputs` (energy per mile from its own consumption and price, wear per mile from part cost over part life, depreciation, fixed costs over annual miles, a travel profile) and `UserEconomy.from(inputs, shared)` assembles the economy the evaluator reads, so the evaluator never sees a type; the sedan with defaults is pinned to today's cost per mile to the cent. Presets are estimates in one `VehiclePresets` object. `VehicleStorage` is versioned: a v1 garage is read through a legacy mapping that keeps every typed figure and carries unknown keys as extras, and is rewritten on the first successful write. The current learning source is a Room observation query without vehicle provenance; production still materializes only platform medians. Producing vehicle-specific histories is blocked on the provenance decision and must not relabel historical samples using today's active vehicle. Frozen per-record economics are untouched.
+**Vehicles as types (#1358).** `VehicleProfile` is sealed by type (gas car by class, hybrid, EV, motorcycle, scooter or moped, e-bike, bicycle). Each type produces the one `VehicleEconomyInputs` (energy per mile from its own consumption and price, wear per mile from part cost over part life, depreciation, fixed costs over annual miles, a travel profile) and `UserEconomy.from(profile, shared)` assembles the economy the evaluator reads, so the evaluator never sees a type; the sedan with defaults is pinned to today's cost per mile to the cent. Presets are estimates in one `VehiclePresets` object. `VehicleStorage` is versioned: a v1 garage is read through a legacy mapping that keeps every typed figure and carries unknown keys as extras, and is rewritten on the first successful write. The current learning source is a Room observation query without vehicle provenance; production still materializes only platform medians. Producing vehicle-specific histories is blocked on the provenance decision and must not relabel historical samples using today's active vehicle. Frozen per-record economics are untouched.
+
+**One owner for every cost figure (#1364).** `UserEconomy` holds the vehicle profile, not copies of its costs:
+`UserEconomy()` is a default sedan at default prices, and `vehicleInputs` is always derived from the profile at the
+economy's own gas and electricity prices, so there is no no-vehicle cost fallback. Each cost part (`CostPart`: tires,
+oil, brakes, fluids, chain, battery, belt, misc, depreciation, insurance, registration) has one rate,
+`VehicleEconomyDisclosure.perMile`; the editor's rows read it through `UserEconomy.costPerMile` and
+`VehicleEconomyInputs` sums the same rates (wear in a fixed order, so the evaluator's figures are bit-identical to
+before). Insurance and registration stay one allocation in the evaluator, so the rows match it to rounding.
+`EconomyCostPartsTest` pins both: the rows plus fuel and phone equal `operatingCostPerMile` for every vehicle type,
+and every evaluation equals the pre-#1364 formula exactly. Tests build economies from a profile (`TestEconomies` in
+`:domain` test fixtures). The legacy settings store reads only the shared keys for `sharedEconomy`.
 
 **The bubble's headline (#1443).** `SessionNet`, `LedgerRepository.sessionNet` and
 `BubbleViewModel.sessionNet` are retired: the hero is the displayed shift's earnings, unlabelled,
@@ -1346,9 +1357,9 @@ partial/nonfinite/invalid tuples. Persisted values are raw medians/counts, never
 Replay, late joins, corrections and restart recompute the same snapshot; during rebuild the available
 qualifying rows determine the trust gate. Shop pace and items:units learning retain their own keys.
 
-`TimeConstantSeeds` owns per-platform lookup, initially an empty bespoke map referencing the existing
-`UserEconomy` numeric defaults. `forPlatform` clears absent learning and resolves each unset raw time
-field to its platform seed. Each explicit global override marker independently wins, even at the seed
+The seed is the active vehicle's travel profile (`EvaluationConfig.travelSeed`); `TimeConstantSeeds.DEFAULT` is the
+car's pair. (#1364 retired the empty per-platform seed map: the vehicle is always present, so it was never read.)
+`forPlatform` clears absent learning and resolves each unset raw time field to the seed. Each explicit global override marker independently wins, even at the seed
 value; clearing removes only that field's key/marker. Learned tuples live apart from app preferences,
 so vehicle reseeding and Reset defaults cannot touch them. The platformless simulation explicitly
 resolves Unknown (generic seeds plus global overrides). Evaluation uses effective pace/overhead,

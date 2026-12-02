@@ -4,17 +4,38 @@ import cloud.trotter.log.gig.domain.model.vehicle.*
 
 data class TravelProfile(val minutesPerMile: Double, val basePickupMinutes: Double)
 
-/** The evaluator's common denominator, with optional immutable detail for the hub/editor. */
+/**
+ * One vehicle cost the economy editors show as its own row. [VehicleEconomyDisclosure.perMile] owns each part's
+ * rate and [VehicleEconomyInputs] sums the same rates, so a row and the evaluator's cost per mile cannot disagree
+ * (#1364). The phone is a shared cost, not a vehicle part: [UserEconomy.phoneCostPerMile] owns it.
+ */
+enum class CostPart {
+    TIRES, OIL, BRAKES, FLUIDS, CHAIN, BATTERY, BELT, MISC, DEPRECIATION, INSURANCE, REGISTRATION;
+
+    companion object {
+        /** The wear parts, in the order [VehicleEconomyInputs.wearPerMile] adds them. */
+        val wear: List<CostPart> = listOf(TIRES, OIL, BRAKES, FLUIDS, CHAIN, BATTERY, BELT, MISC)
+    }
+}
+
+/** The evaluator's common denominator: energy plus the per-part rates of [disclosure], summed per kind. */
 data class VehicleEconomyInputs(
     val energyPerMile: Double,
-    val wearPerMile: Double,
-    val depreciationPerMile: Double,
-    val fixedPerMile: Double,
     val travel: TravelProfile,
-    val disclosure: VehicleEconomyDisclosure? = null,
+    val disclosure: VehicleEconomyDisclosure,
 ) {
+    val wearPerMile: Double = CostPart.wear.sumOf { disclosure.perMile(it) }
+    val depreciationPerMile: Double = disclosure.perMile(CostPart.DEPRECIATION)
+    /** Insurance and registration spread over the vehicle's annual miles, as one allocation. */
+    val fixedPerMile: Double = disclosure.fixed.let {
+        ((it.insuranceDeltaPerMonth ?: 0.0) * 12.0 + (it.registrationDeltaPerYear ?: 0.0)) / disclosure.annualMiles
+    }
+
     companion object {
-        fun from(profile: VehicleProfile, shared: SharedEconomy): VehicleEconomyInputs {
+        fun from(profile: VehicleProfile, shared: SharedEconomy): VehicleEconomyInputs =
+            from(profile, shared.gasPricePerGallon, shared.electricityPricePerKwh)
+
+        fun from(profile: VehicleProfile, gasPricePerGallon: Double, electricityPricePerKwh: Double): VehicleEconomyInputs {
             val preset = VehiclePresets.forProfile(profile)
             val active = EconomyFieldGroups.fieldsFor(profile)
             val w = profile.wear
@@ -45,29 +66,44 @@ data class VehicleEconomyInputs(
                 f.insuranceDeltaPerMonth ?: 0.0, f.registrationDeltaPerYear ?: 0.0,
                 f.expectedAnnualMiles ?: preset.fixed.expectedAnnualMiles ?: UserEconomy.DEFAULT_ANNUAL_MI,
             )
-            fun rate(cost: Double?, life: Double?) = (cost ?: 0.0) / (life ?: 1.0).coerceAtLeast(1.0)
             val energy = when (profile) {
-                is GasCar, is HybridCar, is Motorcycle -> shared.gasPricePerGallon /
+                is GasCar, is HybridCar, is Motorcycle -> gasPricePerGallon /
                     (profile.gasMpg?.takeIf { it > 0 } ?: preset.mpg).coerceAtLeast(1.0)
-                is ElectricCar -> (profile.kwhPer100Mi ?: VehiclePresets.EV_KWH_PER_100_MI) / 100.0 * shared.electricityPricePerKwh
-                is ScooterMoped -> if (profile.powertrain == Powertrain.GAS) shared.gasPricePerGallon /
+                is ElectricCar -> (profile.kwhPer100Mi ?: VehiclePresets.EV_KWH_PER_100_MI) / 100.0 * electricityPricePerKwh
+                is ScooterMoped -> if (profile.powertrain == Powertrain.GAS) gasPricePerGallon /
                     (profile.mpg?.takeIf { it > 0 } ?: preset.mpg).coerceAtLeast(1.0)
-                    else (profile.kwhPer100Mi ?: VehiclePresets.SCOOTER_KWH_PER_100_MI) / 100.0 * shared.electricityPricePerKwh
-                is EBike -> (profile.whPerMile ?: VehiclePresets.EBIKE_WH_PER_MILE) / 1000.0 * shared.electricityPricePerKwh
+                    else (profile.kwhPer100Mi ?: VehiclePresets.SCOOTER_KWH_PER_100_MI) / 100.0 * electricityPricePerKwh
+                is EBike -> (profile.whPerMile ?: VehiclePresets.EBIKE_WH_PER_MILE) / 1000.0 * electricityPricePerKwh
                 is Bicycle -> 0.0
             }
-            val maintenance = rate(wear.tireSetCost, wear.tireLifetimeMi) + rate(wear.oilCost, wear.oilIntervalMi) +
-                rate(wear.brakesCost, wear.brakesIntervalMi) + rate(wear.fluidsCost, wear.fluidsIntervalMi) +
-                rate(wear.chainCost, wear.chainLifeMi) + rate(wear.batteryCost, wear.batteryLifeMi) +
-                rate(wear.beltCost, wear.beltLifeMi) + rate(wear.miscYearly, wear.miscYearlyMi)
-            val depreciation = if (fixed.includeDepreciation == true) rate(fixed.purchasePrice, fixed.totalLifetimeMi) else 0.0
-            val allocated = ((fixed.insuranceDeltaPerMonth ?: 0.0) * 12.0 + (fixed.registrationDeltaPerYear ?: 0.0)) /
-                fixed.expectedAnnualMiles!!.coerceAtLeast(1.0)
-            return VehicleEconomyInputs(energy, maintenance, depreciation, allocated, preset.travel,
-                VehicleEconomyDisclosure(profile, wear, fixed))
+            return VehicleEconomyInputs(energy, preset.travel, VehicleEconomyDisclosure(profile, wear, fixed))
         }
     }
 }
 
-/** Retains resolved human units so disclosure rows show the same inputs as the aggregate rates. */
-data class VehicleEconomyDisclosure(val profile: VehicleProfile, val wear: WearProfile, val fixed: FixedCosts)
+/**
+ * The resolved human units (a value for every field; a part the vehicle does not have costs 0) behind the
+ * aggregate rates, so the editor rows show the same inputs the evaluator sums.
+ */
+data class VehicleEconomyDisclosure(val profile: VehicleProfile, val wear: WearProfile, val fixed: FixedCosts) {
+    /** The miles a year's fixed costs spread over. */
+    val annualMiles: Double get() = (fixed.expectedAnnualMiles ?: UserEconomy.DEFAULT_ANNUAL_MI).coerceAtLeast(1.0)
+
+    /** One part's cost per mile. */
+    fun perMile(part: CostPart): Double = when (part) {
+        CostPart.TIRES -> rate(wear.tireSetCost, wear.tireLifetimeMi)
+        CostPart.OIL -> rate(wear.oilCost, wear.oilIntervalMi)
+        CostPart.BRAKES -> rate(wear.brakesCost, wear.brakesIntervalMi)
+        CostPart.FLUIDS -> rate(wear.fluidsCost, wear.fluidsIntervalMi)
+        CostPart.CHAIN -> rate(wear.chainCost, wear.chainLifeMi)
+        CostPart.BATTERY -> rate(wear.batteryCost, wear.batteryLifeMi)
+        CostPart.BELT -> rate(wear.beltCost, wear.beltLifeMi)
+        CostPart.MISC -> rate(wear.miscYearly, wear.miscYearlyMi)
+        CostPart.DEPRECIATION ->
+            if (fixed.includeDepreciation == true) rate(fixed.purchasePrice, fixed.totalLifetimeMi) else 0.0
+        CostPart.INSURANCE -> (fixed.insuranceDeltaPerMonth ?: 0.0) * 12.0 / annualMiles
+        CostPart.REGISTRATION -> (fixed.registrationDeltaPerYear ?: 0.0) / annualMiles
+    }
+
+    private fun rate(cost: Double?, life: Double?) = (cost ?: 0.0) / (life ?: 1.0).coerceAtLeast(1.0)
+}

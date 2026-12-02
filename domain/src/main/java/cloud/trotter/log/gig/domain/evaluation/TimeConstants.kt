@@ -44,8 +44,6 @@ data class LearnedTimeConstants(val median: TimeConstantPair, val sampleCount: I
 
 object TimeConstantSeeds {
     val DEFAULT = TimeConstantPair(UserEconomy.DEFAULT_MINUTES_PER_MILE, UserEconomy.DEFAULT_BASE_PICKUP_MINUTES)
-    private val seeds: Map<Platform, TimeConstantPair> = emptyMap()
-    fun seedFor(platform: Platform): TimeConstantPair = seeds[platform] ?: DEFAULT
 }
 
 object TimeConstants {

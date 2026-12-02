@@ -4,10 +4,9 @@ import cloud.trotter.log.gig.domain.evaluation.EvaluationConfig
 import cloud.trotter.log.gig.domain.evaluation.MetricType
 import cloud.trotter.log.gig.domain.evaluation.OfferEvaluator
 import cloud.trotter.log.gig.domain.evaluation.ScoringRule
-import cloud.trotter.log.gig.domain.evaluation.UserEconomy
+import cloud.trotter.log.gig.domain.evaluation.TestEconomies
 import cloud.trotter.log.gig.domain.model.order.OrderType
 import cloud.trotter.log.gig.domain.model.order.ParsedOrder
-import cloud.trotter.log.gig.domain.model.vehicle.VehicleClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -113,7 +112,7 @@ class OfferDisplayStoreTest {
             rules = listOf(
                 ScoringRule.MetricRule(id = "payout", metricType = MetricType.PAYOUT, targetValue = 7.0f),
             ),
-            userEconomy = UserEconomy(vehicleClass = VehicleClass.E_BIKE),
+            userEconomy = TestEconomies.costFree(),
         ),
     ).merchantName
 

@@ -7,7 +7,13 @@ import cloud.trotter.log.gig.domain.model.offer.OfferQuoteBasis
 import cloud.trotter.log.gig.domain.model.offer.ParsedOffer
 import cloud.trotter.log.gig.domain.model.order.OrderType
 import cloud.trotter.log.gig.domain.model.order.ParsedOrder
-import cloud.trotter.log.gig.domain.model.vehicle.VehicleClass
+import cloud.trotter.log.gig.domain.model.vehicle.Bicycle
+import cloud.trotter.log.gig.domain.model.vehicle.ElectricCar
+import cloud.trotter.log.gig.domain.model.vehicle.FixedCosts
+import cloud.trotter.log.gig.domain.model.vehicle.GasCar
+import cloud.trotter.log.gig.domain.model.vehicle.GasCarClass
+import cloud.trotter.log.gig.domain.model.vehicle.VehiclePresets
+import cloud.trotter.log.gig.domain.model.vehicle.WearProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -60,7 +66,7 @@ class OfferEvaluatorTest {
      * Zero-cost economy used by all metric scoring tests so they can assert exact values
      * without fuel cost skewing the numbers. Fuel cost behavior has its own test section.
      */
-    private val noCostEconomy = UserEconomy(vehicleClass = VehicleClass.E_BIKE)
+    private val noCostEconomy = TestEconomies.costFree()
 
     // Default config: single PAYOUT rule, target $7.00, no fuel cost
     private val defaultConfig = EvaluationConfig(
@@ -125,20 +131,8 @@ class OfferEvaluatorTest {
      * Builds a [UserEconomy] where only fuel cost is non-zero. Used by fuel-cost
      * tests to isolate fuel behavior from the rest of the operating-cost model.
      */
-    private fun fuelOnlyEconomy(vehicleMpg: Double, gasPricePerGallon: Double) = UserEconomy(
-        vehicleClass = VehicleClass.SEDAN,
-        vehicleMpg = vehicleMpg,
-        gasPricePerGallon = gasPricePerGallon,
-        tireSetCost = 0.0,
-        oilCost = 0.0,
-        brakesCost = 0.0,
-        fluidsCost = 0.0,
-        miscYearly = 0.0,
-        includeDepreciation = false,
-        insuranceDeltaPerMonth = 0.0,
-        registrationDeltaPerYear = 0.0,
-        phonePlanTotal = 0.0,
-    )
+    private fun fuelOnlyEconomy(vehicleMpg: Double, gasPricePerGallon: Double) =
+        TestEconomies.fuelOnly(vehicleMpg, gasPricePerGallon)
 
     // -------------------------------------------------------------------------
     // Protect Stats Mode
@@ -427,7 +421,7 @@ class OfferEvaluatorTest {
 
     @Test
     fun `evaluation output - estimatedTimeMinutes uses UserEconomy constants`() {
-        val economy = UserEconomy(vehicleClass = VehicleClass.E_BIKE, avgMinutesPerMile = 4.0, basePickupMinutes = 10.0)
+        val economy = noCostEconomy.copy(avgMinutesPerMile = 4.0, basePickupMinutes = 10.0)
         val cfg = EvaluationConfig(rules = listOf(metricRule(MetricType.PAYOUT, 7.0f)), userEconomy = economy)
         // 5 miles * 4 min/mi + 10 = 30 min
         val result = evaluator.evaluate(offer(pay = 7.0, dist = 5.0), cfg)
@@ -814,8 +808,7 @@ class OfferEvaluatorTest {
     @Test
     fun `time estimate - custom minutesPerMile affects hourly calculation`() {
         // Rural market: slower pace, 5 min/mile instead of default 2.5
-        val ruralEconomy = UserEconomy(
-            vehicleClass = VehicleClass.E_BIKE, // no fuel cost so we isolate time
+        val ruralEconomy = noCostEconomy.copy( // no running cost so we isolate time
             avgMinutesPerMile = 5.0,
             basePickupMinutes = 7.0,
         )
@@ -834,8 +827,7 @@ class OfferEvaluatorTest {
     @Test
     fun `time estimate - custom basePickupMinutes affects hourly calculation`() {
         // Long-wait market: 15 min base overhead
-        val slowPickupEconomy = UserEconomy(
-            vehicleClass = VehicleClass.E_BIKE,
+        val slowPickupEconomy = noCostEconomy.copy(
             avgMinutesPerMile = UserEconomy.DEFAULT_MINUTES_PER_MILE,
             basePickupMinutes = 15.0,
         )
@@ -954,22 +946,28 @@ class OfferEvaluatorTest {
 
     @Test
     fun `operating cost - subtracts all cost components from gross pay`() {
-        // Construct a fully-populated economy and verify each per-mile component
+        // Construct a fully-populated vehicle and verify each per-mile component
         // contributes to net pay. Distance = 10 mi so per-mile values translate
         // directly to dollar amounts.
+        val car = GasCar(
+            mpg = 35.0,                                                       // fuel: $0.10/mi → $1.00
+            wear = WearProfile(
+                tireSetCost = 800.0, tireLifetimeMi = 40_000.0,               // tires: $0.02/mi → $0.20
+                oilCost = 60.0, oilIntervalMi = 5_000.0,                      // oil: $0.012/mi → $0.12
+                brakesCost = 400.0, brakesIntervalMi = 40_000.0,              // brakes: $0.01/mi → $0.10
+                fluidsCost = 150.0, fluidsIntervalMi = 30_000.0,              // fluids: $0.005/mi → $0.05
+                miscYearly = 600.0, miscYearlyMi = 12_000.0,                  // misc: $0.05/mi → $0.50
+            ),
+            fixed = FixedCosts(
+                includeDepreciation = true,
+                purchasePrice = 28_000.0, totalLifetimeMi = 200_000.0,        // depr: $0.14/mi → $1.40
+                insuranceDeltaPerMonth = 30.0,                                // insurance: $0.036/mi → $0.36
+                registrationDeltaPerYear = 100.0,                             // reg: $0.01/mi → $0.10
+                expectedAnnualMiles = 10_000.0,
+            ),
+        )
         val economy = UserEconomy(
-            vehicleClass = VehicleClass.SEDAN,
-            vehicleMpg = 35.0, gasPricePerGallon = 3.50,          // fuel: $0.10/mi → $1.00
-            tireSetCost = 800.0, tireLifetimeMi = 40_000.0,       // tires: $0.02/mi → $0.20
-            oilCost = 60.0, oilIntervalMi = 5_000.0,              // oil: $0.012/mi → $0.12
-            brakesCost = 400.0, brakesIntervalMi = 40_000.0,      // brakes: $0.01/mi → $0.10
-            fluidsCost = 150.0, fluidsIntervalMi = 30_000.0,      // fluids: $0.005/mi → $0.05
-            miscYearly = 600.0, miscYearlyMi = 12_000.0,          // misc: $0.05/mi → $0.50
-            includeDepreciation = true,
-            purchasePrice = 28_000.0, totalLifetimeMi = 200_000.0, // depr: $0.14/mi → $1.40
-            insuranceDeltaPerMonth = 30.0,
-            expectedAnnualMiles = 10_000.0,                    // insurance: $0.036/mi → $0.36
-            registrationDeltaPerYear = 100.0,                      // reg: $0.01/mi → $0.10
+            vehicleProfile = car, gasPricePerGallon = 3.50,
             phonePlanTotal = 80.0, phonePlanLines = 4, phoneBusinessPercent = 30.0, // phone: $0.0072/mi → $0.072
         )
         val cfg = EvaluationConfig(rules = listOf(metricRule(MetricType.PAYOUT, 10.0f)), userEconomy = economy)
@@ -981,13 +979,13 @@ class OfferEvaluatorTest {
         assertEquals(10.0 - 3.902, result.netPayAmount, 0.01)
     }
 
+    /** A vehicle whose parts cost nothing except the [fixed] costs a test sets; fuel is free. */
+    private fun fixedOnly(fixed: FixedCosts, phone: UserEconomy.() -> UserEconomy = { this }) =
+        noCostEconomy.copy(vehicleProfile = TestEconomies.partFreeCar.copy(fixed = fixed)).phone()
+
     @Test
     fun `operating cost - depreciation toggle off excludes depreciation`() {
-        val economy = UserEconomy(
-            vehicleClass = VehicleClass.SEDAN,
-            includeDepreciation = false,
-            purchasePrice = 28_000.0, totalLifetimeMi = 200_000.0,
-        )
+        val economy = fixedOnly(FixedCosts(includeDepreciation = false, purchasePrice = 28_000.0, totalLifetimeMi = 200_000.0))
         val cfg = EvaluationConfig(rules = listOf(metricRule(MetricType.PAYOUT, 10.0f)), userEconomy = economy)
         val result = evaluator.evaluate(offer(pay = 10.0, dist = 10.0), cfg)
         // Depreciation would be $0.14/mi × 10 = $1.40; with toggle off it's $0.
@@ -997,11 +995,7 @@ class OfferEvaluatorTest {
     @Test
     fun `operating cost - amortizes insurance delta correctly`() {
         // $30/mo × 12 / 10k dash mi = $0.036/mi; 5-mi offer → $0.18 insurance cost
-        val economy = UserEconomy(
-            vehicleClass = VehicleClass.SEDAN,
-            insuranceDeltaPerMonth = 30.0,
-            expectedAnnualMiles = 10_000.0,
-        )
+        val economy = fixedOnly(FixedCosts(includeDepreciation = false, insuranceDeltaPerMonth = 30.0, expectedAnnualMiles = 10_000.0))
         val cfg = EvaluationConfig(rules = listOf(metricRule(MetricType.PAYOUT, 10.0f)), userEconomy = economy)
         val result = evaluator.evaluate(offer(pay = 10.0, dist = 5.0), cfg)
         assertEquals(0.18, result.nonFuelCostEstimate, 0.001)
@@ -1010,11 +1004,7 @@ class OfferEvaluatorTest {
     @Test
     fun `operating cost - amortizes registration delta correctly`() {
         // $100/yr / 10k dash mi = $0.01/mi; 5-mi offer → $0.05 registration cost
-        val economy = UserEconomy(
-            vehicleClass = VehicleClass.SEDAN,
-            registrationDeltaPerYear = 100.0,
-            expectedAnnualMiles = 10_000.0,
-        )
+        val economy = fixedOnly(FixedCosts(includeDepreciation = false, registrationDeltaPerYear = 100.0, expectedAnnualMiles = 10_000.0))
         val cfg = EvaluationConfig(rules = listOf(metricRule(MetricType.PAYOUT, 10.0f)), userEconomy = economy)
         val result = evaluator.evaluate(offer(pay = 10.0, dist = 5.0), cfg)
         assertEquals(0.05, result.nonFuelCostEstimate, 0.001)
@@ -1024,13 +1014,9 @@ class OfferEvaluatorTest {
     fun `operating cost - amortizes phone correctly`() {
         // $80/mo plan / 4 lines = $20/mo your share × 30% dashing = $6/mo
         // × 12 = $72/yr / 10k dash mi = $0.0072/mi; 10-mi offer → $0.072
-        val economy = UserEconomy(
-            vehicleClass = VehicleClass.SEDAN,
-            phonePlanTotal = 80.0,
-            phonePlanLines = 4,
-            phoneBusinessPercent = 30.0,
-            expectedAnnualMiles = 10_000.0,
-        )
+        val economy = fixedOnly(FixedCosts(includeDepreciation = false, expectedAnnualMiles = 10_000.0)) {
+            copy(phonePlanTotal = 80.0, phonePlanLines = 4, phoneBusinessPercent = 30.0)
+        }
         val cfg = EvaluationConfig(rules = listOf(metricRule(MetricType.PAYOUT, 10.0f)), userEconomy = economy)
         val result = evaluator.evaluate(offer(pay = 10.0, dist = 10.0), cfg)
         assertEquals(0.072, result.nonFuelCostEstimate, 0.001)
@@ -1038,22 +1024,17 @@ class OfferEvaluatorTest {
 
     @Test
     fun `operating cost - phone not affected by vehicle class change`() {
-        // Same phone setup; only the vehicleClass differs. Phone cost should be identical.
-        val sedanEco = UserEconomy(vehicleClass = VehicleClass.SEDAN, phonePlanTotal = 100.0, phoneBusinessPercent = 50.0)
-        val truckEco = UserEconomy(vehicleClass = VehicleClass.TRUCK, phonePlanTotal = 100.0, phoneBusinessPercent = 50.0)
+        // Same phone setup; only the car class differs. Phone cost should be identical.
+        val sedanEco = UserEconomy(vehicleProfile = GasCar(GasCarClass.SEDAN), phonePlanTotal = 100.0, phoneBusinessPercent = 50.0)
+        val truckEco = UserEconomy(vehicleProfile = GasCar(GasCarClass.TRUCK), phonePlanTotal = 100.0, phoneBusinessPercent = 50.0)
         assertEquals(sedanEco.phoneCostPerMile, truckEco.phoneCostPerMile, 0.0001)
     }
 
     @Test
     fun `operating cost - zero expected annual dash miles does not divide by zero`() {
         // expectedAnnualMiles = 0 should be coerced; result must be finite.
-        val economy = UserEconomy(
-            vehicleClass = VehicleClass.SEDAN,
-            insuranceDeltaPerMonth = 30.0,
-            registrationDeltaPerYear = 100.0,
-            phonePlanTotal = 80.0,
-            expectedAnnualMiles = 0.0,
-        )
+        val economy = fixedOnly(FixedCosts(includeDepreciation = false, insuranceDeltaPerMonth = 30.0,
+            registrationDeltaPerYear = 100.0, expectedAnnualMiles = 0.0)) { copy(phonePlanTotal = 80.0) }
         val cfg = EvaluationConfig(rules = listOf(metricRule(MetricType.PAYOUT, 10.0f)), userEconomy = economy)
         val result = evaluator.evaluate(offer(pay = 10.0, dist = 5.0), cfg)
         // Should not be NaN/Infinity; finite even if large
@@ -1061,52 +1042,47 @@ class OfferEvaluatorTest {
     }
 
     @Test
-    fun `operating cost - e-bike preset yields zero operating cost`() {
-        // E_BIKE has all preset cost constants at zero/sentinel. UserEconomy default
-        // construction with E_BIKE class still has zero domain defaults for the
-        // paired fields, so total operating cost should be zero.
-        val economy = UserEconomy(vehicleClass = VehicleClass.E_BIKE)
-        assertEquals(0.0, economy.fuelCostPerMile, 0.0001)
-        assertEquals(0.0, economy.operatingCostPerMile, 0.0001)
+    fun `operating cost - a bicycle whose parts cost nothing has no operating cost at any pump price`() {
+        val bike = Bicycle(wear = WearProfile(tireSetCost = 0.0, brakesCost = 0.0, chainCost = 0.0, miscYearly = 0.0),
+            fixed = FixedCosts(includeDepreciation = false))
+        val economy = UserEconomy(vehicleProfile = bike, gasPricePerGallon = 100.0)
+        assertEquals(0.0, economy.fuelCostPerMile, 0.0)
+        assertEquals(0.0, economy.operatingCostPerMile, 0.0)
     }
 
     @Test
-    fun `operating cost - EV has non-fuel costs but zero fuel cost`() {
-        // EV: no fuel, but real tires/brakes/depreciation.
-        val economy = UserEconomy(
-            vehicleClass = VehicleClass.EV,
-            tireSetCost = 1_000.0, tireLifetimeMi = 35_000.0,
-            includeDepreciation = true,
-            purchasePrice = 40_000.0, totalLifetimeMi = 200_000.0,
+    fun `operating cost - EV has non-fuel costs and charges electricity, not gas`() {
+        val ev = ElectricCar(
+            wear = WearProfile(tireSetCost = 1_000.0, tireLifetimeMi = 35_000.0),
+            fixed = FixedCosts(includeDepreciation = true, purchasePrice = 40_000.0, totalLifetimeMi = 200_000.0),
         )
-        assertEquals(0.0, economy.fuelCostPerMile, 0.0001)
+        val economy = UserEconomy(vehicleProfile = ev, gasPricePerGallon = 100.0, electricityPricePerKwh = 0.20)
+        assertEquals(VehiclePresets.EV_KWH_PER_100_MI / 100.0 * 0.20, economy.fuelCostPerMile, 1e-12)
         assertTrue("EV non-fuel cost should be positive", economy.nonFuelCostPerMile > 0.0)
     }
 
     @Test
     fun `operating cost - isUsingDefaults true when userSetFields empty`() {
-        val economy = UserEconomy(vehicleClass = VehicleClass.SEDAN)
+        val economy = UserEconomy()
         assertTrue(economy.isUsingDefaults)
     }
 
     @Test
     fun `operating cost - isUsingDefaults false when every field is user-set`() {
         val allFields = EconomyField.entries.toSet()
-        val economy = UserEconomy(vehicleClass = VehicleClass.SEDAN, userSetFields = allFields)
+        val economy = UserEconomy(userSetFields = allFields)
         assertEquals(false, economy.isUsingDefaults)
     }
 
     @Test
     fun `operating cost - breakdown sums to total`() {
         // Invariant: fuelCostEstimate + nonFuelCostEstimate == totalOperatingCost
-        val economy = UserEconomy(
-            vehicleClass = VehicleClass.SEDAN,
-            vehicleMpg = 30.0, gasPricePerGallon = 3.50,
-            tireSetCost = 800.0, tireLifetimeMi = 40_000.0,
-            oilCost = 60.0, oilIntervalMi = 5_000.0,
-            includeDepreciation = true,
-            purchasePrice = 28_000.0, totalLifetimeMi = 200_000.0,
+        val car = GasCar(
+            mpg = 30.0,
+            wear = WearProfile(tireSetCost = 800.0, tireLifetimeMi = 40_000.0, oilCost = 60.0, oilIntervalMi = 5_000.0),
+            fixed = FixedCosts(includeDepreciation = true, purchasePrice = 28_000.0, totalLifetimeMi = 200_000.0),
         )
+        val economy = UserEconomy(vehicleProfile = car, gasPricePerGallon = 3.50)
         val cfg = EvaluationConfig(rules = listOf(metricRule(MetricType.PAYOUT, 10.0f)), userEconomy = economy)
         val result = evaluator.evaluate(offer(pay = 10.0, dist = 7.5), cfg)
         assertEquals(
@@ -1119,7 +1095,6 @@ class OfferEvaluatorTest {
     @Test
     fun `operating cost - evaluator carries isUsingDefaults through to result`() {
         val partial = UserEconomy(
-            vehicleClass = VehicleClass.SEDAN,
             userSetFields = setOf(EconomyField.VEHICLE_CLASS, EconomyField.GAS_PRICE),
         )
         val cfg = EvaluationConfig(rules = listOf(metricRule(MetricType.PAYOUT, 10.0f)), userEconomy = partial)
@@ -1168,7 +1143,7 @@ class OfferEvaluatorTest {
         val platform = Platform.entries.first { it != Platform.Unknown }
         for (n in listOf(10, 40)) {
             val learned = LearnedTimeConstants(TimeConstantPair(2.0, 8.0), n)
-            val automatic = TimeConstants.blend(TimeConstantSeeds.seedFor(platform), learned)
+            val automatic = TimeConstants.blend(defaultConfig.travelSeed, learned)
             for (overrides in listOf(emptySet(), setOf(EconomyField.AVG_MIN_PER_MILE),
                 setOf(EconomyField.BASE_PICKUP_MIN), setOf(EconomyField.AVG_MIN_PER_MILE, EconomyField.BASE_PICKUP_MIN))) {
                 val cfg = defaultConfig.copy(timeConstants = mapOf(platform to learned),
@@ -1191,7 +1166,7 @@ class OfferEvaluatorTest {
         assertEquals(null, switched.learnedStopOverheadMinutes)
         assertEquals(0, switched.timeConstantSampleCount)
         assertEquals(4.0, switched.effectiveAvgMinutesPerMile, 0.0)
-        assertEquals(TimeConstantSeeds.seedFor(other).stopOverheadMinutes, switched.effectiveBasePickupMinutes, 0.0)
+        assertEquals(cfg.travelSeed.stopOverheadMinutes, switched.effectiveBasePickupMinutes, 0.0)
         assertEquals(4 * 4.0 + 7.0, OfferSimulation.simulate(10.0, 4.0, cfg).estimatedTimeMinutes, 0.0)
     }
 

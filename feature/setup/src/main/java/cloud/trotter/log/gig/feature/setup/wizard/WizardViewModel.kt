@@ -154,8 +154,8 @@ class WizardViewModel @Inject constructor(
                     maxItems = maxItemsRule?.targetValue ?: 15.0f,
 
                     // Personal Economy v2 (#145)
-                    wear = storedEconomy.vehicleInputs?.disclosure?.wear ?: currentState.wear,
-                    fixed = storedEconomy.vehicleInputs?.disclosure?.fixed ?: currentState.fixed,
+                    wear = storedEconomy.wear,
+                    fixed = storedEconomy.fixed,
                     phonePlanTotal = storedEconomy.phonePlanTotal,
                     phonePlanLines = storedEconomy.phonePlanLines,
                     phoneBusinessPercent = storedEconomy.phoneBusinessPercent,

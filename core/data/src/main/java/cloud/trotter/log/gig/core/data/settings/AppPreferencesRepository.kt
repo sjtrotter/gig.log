@@ -13,7 +13,6 @@ import cloud.trotter.log.gig.domain.evaluation.EconomyFieldGroups
 import cloud.trotter.log.gig.domain.evaluation.EconomyDraft
 import cloud.trotter.log.gig.domain.evaluation.EconomyField
 import cloud.trotter.log.gig.domain.evaluation.UserEconomy
-import cloud.trotter.log.gig.domain.evaluation.VehicleEconomyInputs
 import cloud.trotter.log.gig.domain.evaluation.SharedEconomy
 import cloud.trotter.log.gig.domain.fuel.FuelArea
 import cloud.trotter.log.gig.domain.fuel.FuelAreaChoice
@@ -108,151 +107,50 @@ class AppPreferencesRepository @Inject constructor(
     }
 
     /**
-     * Combines stored prefs into a [UserEconomy] ready for [EvaluationConfig].
-     *
-     * Each cost field falls back to the current [VehicleClass]'s preset value if
-     * the DataStore key is missing — so switching class shifts any field NOT in
-     * [userSetEconomyFields] to the new class's defaults without overwriting
-     * user-set values. The `userSetFields` set on the returned [UserEconomy]
-     * tracks which fields the user has explicitly written.
-     *
-     * Combine fans into 4 sub-tuples (DataStore's `combine` is limited to ~5 args).
-     */
-    /**
      * The settings every vehicle shares (gas price, electricity tariff, time model, phone plan, the
      * user-set marks), BEFORE any vehicle is laid on top. One owner: [userEconomy] (the offer
      * evaluator's economy) and the Garage details page both build a vehicle's figures from it, so one
-     * car's overrides never leak into another's (#1383 review).
+     * car's overrides never leak into another's (#1383 review). Vehicle costs are not read here: the
+     * garage profile owns them (#1364).
      */
     val sharedEconomy: Flow<SharedEconomy> = combine(
-        // Identity + fuel + time
-        combine(
-            legacyVehicleClass,
-            dataSource.estimatedMpg,
-            dataSource.gasPrice,
-            dataSource.avgMinPerMile,
-            dataSource.basePickupMin,
-        ) { c, mpg, price, minPerMi, basePickup ->
-            IdentityTuple(c, mpg?.toDouble(), price?.toDouble(), minPerMi, basePickup)
-        },
-        // Maintenance (paired)
-        combine(
-            dataSource.tireSetCost, dataSource.tireLifetimeMi,
-            dataSource.oilCost, dataSource.oilIntervalMi,
-        ) { tireCost, tireLife, oilCost, oilInt ->
-            MaintenanceTupleA(tireCost, tireLife, oilCost, oilInt)
-        },
-        combine(
-            dataSource.brakesCost, dataSource.brakesIntervalMi,
-            dataSource.fluidsCost, dataSource.fluidsIntervalMi,
-            dataSource.miscYearly,
-        ) { brakesCost, brakesInt, fluidsCost, fluidsInt, misc ->
-            MaintenanceTupleB(brakesCost, brakesInt, fluidsCost, fluidsInt, misc)
-        },
-        // Depreciation + fixed-amortized + phone
-        combine(
-            dataSource.miscYearlyMi,
-            dataSource.includeDepreciation,
-            dataSource.purchasePrice,
-            dataSource.totalLifetimeMi,
-        ) { miscMi, includeDepr, price, lifetimeMi ->
-            DepreciationTuple(miscMi, includeDepr, price, lifetimeMi)
-        },
-        combine(
-            dataSource.insuranceDeltaPerMonth,
-            dataSource.registrationDeltaPerYear,
-            dataSource.expectedAnnualMi,
-            dataSource.phonePlanTotal,
-            dataSource.phonePlanLines,
-        ) { ins, reg, annualMi, phoneTotal, phoneLines ->
-            FixedAndPhoneTuple(ins, reg, annualMi, phoneTotal, phoneLines)
-        },
-    ) { id, maintA, maintB, depr, fixedPhone ->
-        val cls = id.vehicleClass
-        UserEconomy(
-            vehicleClass = cls,
-            vehicleMpg = id.mpg?.takeIf { it > 0 } ?: cls.defaultMpg,
-            gasPricePerGallon = id.gasPrice ?: UserEconomy.DEFAULT_GAS_PRICE_PER_GALLON,
-            avgMinutesPerMile = id.avgMinPerMi ?: UserEconomy.DEFAULT_MINUTES_PER_MILE,
-            basePickupMinutes = id.basePickupMin ?: UserEconomy.DEFAULT_BASE_PICKUP_MINUTES,
-            tireSetCost = maintA.tireCost ?: cls.tireSetCost,
-            tireLifetimeMi = maintA.tireLife ?: cls.tireLifetimeMi,
-            oilCost = maintA.oilCost ?: cls.oilCost,
-            oilIntervalMi = maintA.oilInt ?: cls.oilIntervalMi,
-            brakesCost = maintB.brakesCost ?: cls.brakesCost,
-            brakesIntervalMi = maintB.brakesInt ?: cls.brakesIntervalMi,
-            fluidsCost = maintB.fluidsCost ?: cls.fluidsCost,
-            fluidsIntervalMi = maintB.fluidsInt ?: cls.fluidsIntervalMi,
-            miscYearly = maintB.misc ?: cls.miscYearly,
-            miscYearlyMi = depr.miscMi ?: cls.miscYearlyMi,
-            includeDepreciation = depr.includeDepr ?: true,
-            purchasePrice = depr.price ?: cls.purchasePrice,
-            totalLifetimeMi = depr.lifetimeMi ?: cls.totalLifetimeMi,
-            insuranceDeltaPerMonth = fixedPhone.insurance ?: 0.0,
-            registrationDeltaPerYear = fixedPhone.registration ?: 0.0,
-            expectedAnnualMiles = fixedPhone.annualMi ?: UserEconomy.DEFAULT_ANNUAL_MI,
-            phonePlanTotal = fixedPhone.phoneTotal ?: UserEconomy.DEFAULT_PHONE_PLAN_TOTAL,
-            phonePlanLines = fixedPhone.phoneLines ?: UserEconomy.DEFAULT_PHONE_PLAN_LINES,
-            phoneBusinessPercent = UserEconomy.DEFAULT_PHONE_BUSINESS_PERCENT, // wired below via separate read
-            userSetFields = emptySet(), // populated by mergeUserSetFields below
+        dataSource.gasPrice,
+        dataSource.electricityPricePerKwh,
+        dataSource.avgMinPerMile,
+        dataSource.basePickupMin,
+        dataSource.expectedAnnualMi,
+    ) { price, tariff, minPerMi, basePickup, annualMi ->
+        SharedEconomy(
+            gasPricePerGallon = price?.toDouble() ?: UserEconomy.DEFAULT_GAS_PRICE_PER_GALLON,
+            electricityPricePerKwh = tariff ?: SharedEconomy.DEFAULT_ELECTRICITY_PRICE_PER_KWH,
+            avgMinutesPerMile = minPerMi ?: UserEconomy.DEFAULT_MINUTES_PER_MILE,
+            basePickupMinutes = basePickup ?: UserEconomy.DEFAULT_BASE_PICKUP_MINUTES,
+            expectedAnnualMiles = annualMi ?: UserEconomy.DEFAULT_ANNUAL_MI,
         )
     }
-    // Wire userSetFields + phoneBusinessPercent on top — combine has a 5-arg max so we
-    // do it as a final transform.
-    .combine(dataSource.phoneBusinessPercent) { eco, phoneBusinessPct ->
-        eco.copy(phoneBusinessPercent = phoneBusinessPct ?: UserEconomy.DEFAULT_PHONE_BUSINESS_PERCENT)
+    .combine(
+        combine(dataSource.phonePlanTotal, dataSource.phonePlanLines, dataSource.phoneBusinessPercent) { total, lines, percent ->
+            Triple(total, lines, percent)
+        },
+    ) { shared, (total, lines, percent) ->
+        shared.copy(
+            phonePlanTotal = total ?: UserEconomy.DEFAULT_PHONE_PLAN_TOTAL,
+            phonePlanLines = lines ?: UserEconomy.DEFAULT_PHONE_PLAN_LINES,
+            phoneBusinessPercent = percent ?: UserEconomy.DEFAULT_PHONE_BUSINESS_PERCENT,
+        )
     }
-    .combine(dataSource.userSetEconomyFields) { eco, savedNames ->
-        eco.copy(userSetFields = parseUserSetFields(savedNames))
+    .combine(dataSource.userSetEconomyFields) { shared, savedNames ->
+        shared.copy(userSetFields = parseUserSetFields(savedNames))
     }
-    .combine(dataSource.electricityPricePerKwh) { base, tariff ->
-        base.copy(electricityPricePerKwh = tariff ?: SharedEconomy.DEFAULT_ELECTRICITY_PRICE_PER_KWH)
-    }
-    .map { SharedEconomy.from(it) }
 
     val userEconomy: Flow<UserEconomy> = sharedEconomy
     .combine(dataSource.legacyVehicleProfile) { shared, legacy -> shared to legacy }
     .combine(garageRepository.garage) { (shared, legacy), garage ->
         val profile = garage.active?.profile ?: legacy ?: GasCar()
-        UserEconomy.from(VehicleEconomyInputs.from(profile, shared), shared).copy(activeVehicleId = garage.active?.id)
+        UserEconomy.from(profile, shared).copy(activeVehicleId = garage.active?.id)
     }
 
     val activeVehicleId: Flow<String?> = garageRepository.garage.map { it.active?.id }
-
-
-    private data class IdentityTuple(
-        val vehicleClass: VehicleClass,
-        val mpg: Double?,
-        val gasPrice: Double?,
-        val avgMinPerMi: Double?,
-        val basePickupMin: Double?,
-    )
-
-    private data class MaintenanceTupleA(
-        val tireCost: Double?, val tireLife: Double?,
-        val oilCost: Double?, val oilInt: Double?,
-    )
-
-    private data class MaintenanceTupleB(
-        val brakesCost: Double?, val brakesInt: Double?,
-        val fluidsCost: Double?, val fluidsInt: Double?,
-        val misc: Double?,
-    )
-
-    private data class DepreciationTuple(
-        val miscMi: Double?,
-        val includeDepr: Boolean?,
-        val price: Double?,
-        val lifetimeMi: Double?,
-    )
-
-    private data class FixedAndPhoneTuple(
-        val insurance: Double?,
-        val registration: Double?,
-        val annualMi: Double?,
-        val phoneTotal: Double?,
-        val phoneLines: Int?,
-    )
 
     // EconomyField owns its own legacy-name aliasing (#469) — see
     // EconomyField.fromPersistedName.

@@ -117,7 +117,7 @@ fun WizardState.toVehicleProfile(vehicle: VehicleDraftState): VehicleProfile =
 
 fun WizardState.toUserEconomy(vehicle: VehicleDraftState): UserEconomy {
     val shared = sharedDraft(vehicle)
-    return UserEconomy.from(VehicleEconomyInputs.from(toVehicleProfile(vehicle), shared), shared)
+    return UserEconomy.from(toVehicleProfile(vehicle), shared)
 }
 
 /**
@@ -127,22 +127,19 @@ fun WizardState.toUserEconomy(vehicle: VehicleDraftState): UserEconomy {
  */
 fun WizardState.toEconomyDraft(vehicle: VehicleDraftState): EconomyDraft {
     val resolved = toUserEconomy(vehicle)
-    val detail = resolved.vehicleInputs?.disclosure
-    val draft = draft(vehicle)
-    return draft.copy(
+    return draft(vehicle).copy(
         vehicleClass = resolved.vehicleClass, mpg = resolved.vehicleMpg,
         kwhPer100Mi = resolved.kwhPer100Mi, whPerMile = resolved.whPerMile,
-        wear = detail?.wear ?: draft.wear, fixed = detail?.fixed ?: draft.fixed,
+        wear = resolved.wear, fixed = resolved.fixed,
         userSetFields = resolved.userSetFields,
     )
 }
 
 fun WizardState.withTypeDefaults(vehicle: VehicleDraftState): WizardState {
     val resolved = toUserEconomy(vehicle)
-    val detail = resolved.vehicleInputs?.disclosure ?: return this
     return copy(
-        wear = detail.wear,
-        fixed = fixed.copy(purchasePrice = detail.fixed.purchasePrice, totalLifetimeMi = detail.fixed.totalLifetimeMi),
+        wear = resolved.wear,
+        fixed = fixed.copy(purchasePrice = resolved.fixed.purchasePrice, totalLifetimeMi = resolved.fixed.totalLifetimeMi),
         avgMinutesPerMile = resolved.avgMinutesPerMile, basePickupMinutes = resolved.basePickupMinutes,
     )
 }

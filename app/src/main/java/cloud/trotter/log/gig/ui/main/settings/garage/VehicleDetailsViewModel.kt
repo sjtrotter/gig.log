@@ -11,7 +11,6 @@ import cloud.trotter.log.gig.core.data.settings.AppPreferencesRepository
 import cloud.trotter.log.gig.core.data.settings.VehicleCostTransforms
 import cloud.trotter.log.gig.core.data.vehicle.*
 import cloud.trotter.log.gig.domain.evaluation.UserEconomy
-import cloud.trotter.log.gig.domain.evaluation.VehicleEconomyInputs
 import cloud.trotter.log.gig.domain.model.vehicle.*
 import cloud.trotter.log.gig.state.vehicle.VehicleSwapLock
 import cloud.trotter.log.gig.ui.main.navigation.Screen
@@ -52,7 +51,7 @@ class VehicleDetailsViewModel @Inject constructor(
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, GarageWriteFailure.NONE)
     val economy = combine(vehicle, appPreferencesRepository.sharedEconomy) { target, shared ->
-        target?.let { UserEconomy.from(VehicleEconomyInputs.from(it.profile, shared), shared) }
+        target?.let { UserEconomy.from(it.profile, shared) }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val facts = combine(vehicle, appPreferencesRepository.sharedEconomy, dashVehicleRepository.stamps,
         odometerRepository.totalMilesFlow, odometerReadingRepository.readings,

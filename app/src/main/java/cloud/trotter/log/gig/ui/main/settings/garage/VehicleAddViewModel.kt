@@ -9,7 +9,6 @@ import cloud.trotter.log.gig.core.data.vehicle.VehicleRepository
 import cloud.trotter.log.gig.core.data.vehicle.VehiclesUnreadableException
 import cloud.trotter.log.gig.domain.evaluation.EconomyField
 import cloud.trotter.log.gig.domain.evaluation.UserEconomy
-import cloud.trotter.log.gig.domain.evaluation.VehicleEconomyInputs
 import cloud.trotter.log.gig.domain.model.vehicle.*
 import cloud.trotter.log.gig.feature.setup.wizard.vehicle.VehicleDraft
 import cloud.trotter.log.gig.feature.setup.wizard.vehicle.VehicleDraftState
@@ -49,7 +48,7 @@ class VehicleAddViewModel @Inject constructor(
             if (!garage.readable) throw VehiclesUnreadableException()
             val shared = appPreferencesRepository.sharedEconomy.first()
             val profile = GasCar()
-            val economy = UserEconomy.from(VehicleEconomyInputs.from(profile, shared), shared)
+            val economy = UserEconomy.from(profile, shared)
             val lookupAllowed = appPreferencesRepository.vehicleLookupAllowed.first()
             draft.load(VehicleDraftState.from(
                 profile = null, economy = economy,
