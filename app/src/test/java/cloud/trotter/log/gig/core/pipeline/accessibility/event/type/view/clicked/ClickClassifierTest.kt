@@ -9,7 +9,13 @@ import cloud.trotter.log.gig.domain.capture.ReplayMetadataProvider
 import cloud.trotter.log.gig.core.pipeline.ObservationClassifier
 import cloud.trotter.log.gig.core.pipeline.PipelineEvent
 import cloud.trotter.log.gig.core.pipeline.rules.JsonRuleInterpreter
+import cloud.trotter.log.gig.core.pipeline.accessibility.TreeSnapshot
+import cloud.trotter.log.gig.core.pipeline.rules.RuleCompiler
+import cloud.trotter.log.gig.core.pipeline.rules.RuleContext
 import cloud.trotter.log.gig.core.pipeline.rules.RuleGeneration
+import cloud.trotter.log.gig.core.pipeline.rules.Ruleset
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
 import cloud.trotter.log.gig.test.util.TestRulesetFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -24,7 +30,7 @@ class ClickClassifierTest {
 
     private val classifier = ObservationClassifier(
         mock<JsonRuleInterpreter> {
-            on { generation } doReturn RuleGeneration(clicks = TestRulesetFactory.clickRuleset)
+            on { generation } doReturn RuleGeneration(screens = primingScreens, clicks = TestRulesetFactory.clickRuleset)
         },
         mock<ReplayMetadataProvider> { on { current() } doReturn ReplayMetadata.EMPTY },
         PlatformAppVersions.NONE,
@@ -47,28 +53,27 @@ class ClickClassifierTest {
     /**
      * Prime (or clear) a platform's cached screen context so rules with a `screenIs`
      * constraint can match (#438 item 2 — the classifier keys screen targets per
-     * platform wire). #910 turned the cache value into a `ScreenContext(target,
-     * ruleId)` pair — the click envelope now inherits the screen RULE's redact — and
-     * #1568 added the screen's generation, so this reflects the nested value type
-     * rather than a bare String.
+     * platform wire). Primed through the classifier's own screen path, never by
+     * reflection into its private cache: a synthetic screen whose only text is the
+     * prime marker matches one priming rule per target. `null` classifies a sensitive
+     * priming screen, which blocks the platform's context (#1693), so the click reads none.
      */
-    private fun primeScreenContext(wire: String, target: String?) {
-        @Suppress("UNCHECKED_CAST")
-        val contexts = ObservationClassifier::class.java
-            .getDeclaredField("lastScreenContexts").apply { isAccessible = true }
-            .get(classifier) as MutableMap<String, Any>
-        contexts.clear()
-        if (target == null) return
-        val ctor = Class.forName("cloud.trotter.log.gig.core.pipeline.ObservationClassifier\u0024ScreenContext")
-            .declaredConstructors.first().apply { isAccessible = true }
-        contexts[wire] = ctor.newInstance(target, null, RuleGeneration.EMPTY)
+    private fun primeScreenContext(platform: Platform, target: String?) {
+        val tree = UiNode(text = PRIME_PREFIX + (target ?: SENSITIVE_PRIME))
+        classifier.classify(
+            PipelineEvent.Screen(
+                System.currentTimeMillis(), tree,
+                TreeSnapshot(tree, packageName = platform.packageName),
+                packageName = platform.packageName,
+            ),
+        )
     }
 
     private fun classifyClick(node: UiNode, screenTarget: String? = null): Observation.Click {
         // Prime this platform's screen context so rules with screenIs constraints can
         // match (#438 item 2 — the classifier now keys screen targets per platform wire).
         // The click carries DoorDash's package so it resolves to the "doordash" wire.
-        primeScreenContext(Platform.DoorDash.wire, screenTarget)
+        primeScreenContext(Platform.DoorDash, screenTarget)
         return classifier.classify(
             PipelineEvent.Click(
                 System.currentTimeMillis(), node,
@@ -235,7 +240,7 @@ class ClickClassifierTest {
         // DoorDash click whose rule requires screenIs=pickup_arrival. Before item 2
         // the single global would have leaked Uber's screen and matched; now the
         // DoorDash click has no primed target of its own and stays Unknown.
-        primeScreenContext(Platform.Uber.wire, "pickup_arrival")
+        primeScreenContext(Platform.Uber, "pickup_arrival")
 
         val result = classifier.classify(
             PipelineEvent.Click(
@@ -253,5 +258,29 @@ class ClickClassifierTest {
         val fields = result.clickFields()
         assertNull(fields.nodeId)
         assertNotNull(fields.nodeText)
+    }
+
+    private companion object {
+        const val PRIME_PREFIX = "prime:"
+        const val SENSITIVE_PRIME = "sensitive"
+        val PRIMED_TARGETS = listOf("offer_popup", "offer_popup_confirm_decline", "pickup_arrival", "waiting_for_offer")
+
+        /** One priming screen rule per (platform, target), plus each platform's sensitive priming rule. */
+        val primingScreens: Ruleset<UiNode> by lazy {
+            val rules = listOf(Platform.DoorDash, Platform.Uber).flatMap { platform ->
+                val sensitive = """{ "id": "${platform.wire}.screen.prime_sensitive", "priority": 0,
+                    "overrideable": false, "parse": { "as": "sensitive" },
+                    "require": { "exists": { "hasText": "$PRIME_PREFIX$SENSITIVE_PRIME" } } }"""
+                listOf(sensitive) + PRIMED_TARGETS.map { target ->
+                    """{ "id": "${platform.wire}.screen.prime_$target", "priority": 10, "intent": "$target",
+                        "require": { "exists": { "hasText": "$PRIME_PREFIX$target" } } }"""
+                }
+            }
+            Ruleset(
+                RuleCompiler.compileRules<UiNode>(
+                    Json.parseToJsonElement(rules.joinToString(",", "[", "]")).jsonArray, RuleContext.SCREEN,
+                ),
+            )
+        }
     }
 }

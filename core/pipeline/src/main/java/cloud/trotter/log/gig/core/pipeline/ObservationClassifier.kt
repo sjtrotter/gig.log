@@ -104,7 +104,7 @@ class ObservationClassifier @Inject constructor(
          * #1693: the platform's last recognized screen was SENSITIVE. A tap on it must not be
          * classified as if it landed on the screen the dasher opened it from, so the platform's
          * clicks read NO context (a `screenIs` rule cannot match, the capture inherits no screen
-         * redact) until the next non-sensitive screen replaces this marker. Clicks still flow:
+         * redact) until the next screen the content gate admits replaces this marker (noise does not). Clicks still flow:
          * context-free click rules classify as before.
          */
         data object Blocked : ScreenContext
@@ -237,15 +237,18 @@ class ObservationClassifier @Inject constructor(
 
         // Cache this screen for click enrichment, keyed by THIS frame's platform (#438 item 2). An
         // Unknown/null-platform frame (null wire) is skipped so it can't clobber a real platform's
-        // screen context. A sensitive screen BLOCKS the platform's context (#1693) rather than leaving
-        // the previous screen's in place, so a tap on it never classifies against that screen.
+        // screen context. #1693: a sensitive screen BLOCKS the platform's context rather than leaving
+        // the previous screen's in place, so a tap on it never classifies against that screen; only a
+        // frame the content gate admits writes a context, so a noise frame (a spinner over the sheet)
+        // leaves whatever was there, the block included.
         if (platformWire != null) {
-            if (obs.parsed is ParsedFields.SensitiveFields) {
-                if (lastScreenContexts.put(platformWire, ScreenContext.Blocked) !is ScreenContext.Blocked) {
-                    Timber.tag("Classifier").d("Screen context blocked: sensitive screen (platform=%s)", platformWire)
-                }
-            } else {
-                obs.target?.let { lastScreenContexts[platformWire] = ScreenContext.Admitted(it, obs.ruleId, generation) }
+            when {
+                obs.parsed is ParsedFields.SensitiveFields ->
+                    if (lastScreenContexts.put(platformWire, ScreenContext.Blocked) !is ScreenContext.Blocked) {
+                        Timber.tag("Classifier").d("Screen context blocked: sensitive screen (platform=%s)", platformWire)
+                    }
+                passesContentGates(obs.parsed) ->
+                    obs.target?.let { lastScreenContexts[platformWire] = ScreenContext.Admitted(it, obs.ruleId, generation) }
             }
         }
 

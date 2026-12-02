@@ -394,9 +394,10 @@ and generation. A screen classified sensitive used to leave the previous screen'
 the dasher's own banking sheet classified as if it landed on the screen it was opened from: a `screenIs` click
 rule for that screen could match a same-id button and send its intent to the state machine, and the click
 envelope inherited that screen's `redact` and target. Now a sensitive frame writes `ScreenContext.Blocked` for its
-platform, and until the next recognized non-sensitive screen of that platform replaces it, the platform's clicks
+platform, and until the next screen of that platform the content gate admits replaces it, the platform's clicks
 read NO context: `screenTarget`/`screenRuleId` are null, a `screenIs` rule cannot match, and the click's redaction
-source is `RuleGeneration.EMPTY`. An UNKNOWN frame does not lift the block (UNKNOWN never wrote context). Clicks
+source is `RuleGeneration.EMPTY`. An UNKNOWN frame does not lift the block (UNKNOWN never wrote context), and only
+a frame passing `passesContentGates` writes one, so a noise frame leaves whatever was there, the block included. Clicks
 are not dropped and context-free click rules classify as before (whether every tap on a sensitive screen should be
 dropped is #1402's open question). The capture side is unchanged code: `CaptureWriter.captureClick` still runs the
 `SensitiveTextMarkers` drop on every click first, and with a null `screenRuleId` it inherits no screen redact and

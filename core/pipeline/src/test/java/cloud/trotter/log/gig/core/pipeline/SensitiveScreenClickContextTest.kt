@@ -47,8 +47,8 @@ class SensitiveScreenClickContextTest {
     private val bus = RecordingBus()
     private val writer = CaptureWriter(bus, PipelineStats())
 
-    /** Per platform: a sensitive rule, screen X (`order_card`) whose redact masks `order_note`, a
-     * `screenIs: order_card` click rule on the confirm button and a context-free click rule. */
+    /** Per platform: a sensitive rule, screen X (`order_card`) whose redact masks `order_note`, a noise
+     * rule, a `screenIs: order_card` click rule on the confirm button and a context-free click rule. */
     private fun ruleFile(platform: String, platformId: String, balanceText: String) = RuleFile.Bundled(
         "rules/$platform.json",
         """
@@ -60,7 +60,9 @@ class SensitiveScreenClickContextTest {
               "parse": { "as": "sensitive" }, "require": { "exists": { "hasText": "$balanceText" } } },
             { "id": "$platform.screen.order_card", "priority": 10, "intent": "order_card",
               "require": { "exists": { "hasIdSuffix": "order_card_root" } },
-              "redact": [ { "find": { "hasIdSuffix": "order_note" } } ] }
+              "redact": [ { "find": { "hasIdSuffix": "order_note" } } ] },
+            { "id": "$platform.screen.loading", "priority": 20,
+              "parse": { "as": "noise" }, "require": { "exists": { "hasText": "Loading spinner" } } }
           ],
           "clicks": [
             { "id": "$platform.click.order_confirm", "priority": 10, "intent": "order_confirm",
@@ -177,6 +179,22 @@ class SensitiveScreenClickContextTest {
         assertEquals("order_confirm", click.target)
         assertEquals("order_card", click.screenTarget)
         assertEquals("doordash.screen.order_card", click.screenRuleId)
+    }
+
+    @Test
+    fun `a noise frame neither lifts the block nor replaces an admitted context`() = runTest {
+        goLive()
+        val loading = screen(DD, UiNode(text = "Loading spinner"))
+        classifier.classify(orderCard(DD))
+        assertTrue(classifier.classify(loading).parsed is ParsedFields.NoiseFields)
+        assertEquals("noise keeps X's context", "order_confirm", classifier.classify(confirmTap(DD)).target)
+
+        assertSensitive(balanceSheet(DD, "Available Balance"))
+        classifier.classify(loading)
+        val click = classifier.classifyFrame(confirmTap(DD))
+        assertEquals("noise keeps the block", UNKNOWN_TARGET, click.observation.target)
+        assertNull(click.observation.screenRuleId)
+        assertSame(RuleGeneration.EMPTY, click.redaction)
     }
 
     @Test
