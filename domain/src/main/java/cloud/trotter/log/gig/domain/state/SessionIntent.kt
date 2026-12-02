@@ -3,7 +3,7 @@ package cloud.trotter.log.gig.domain.state
 /**
  * Wire identifiers for session intents. One source of truth shared by the ruleset click
  * classification (`ClickFields.intent`) and the stepper, as [TaskIntent] is for tasks.
- * Load validation of click intents is #1322.
+ * A click rule may use only an intent in [cloud.trotter.log.gig.domain.pipeline.StateMachineContract.CLICK_INTENTS] (#1322).
  */
 object SessionIntent {
     /**

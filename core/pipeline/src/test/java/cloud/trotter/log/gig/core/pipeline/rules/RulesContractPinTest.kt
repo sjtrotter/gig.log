@@ -21,9 +21,9 @@ import java.util.Locale
  * fingerprint to the contract number, so a vocabulary change cannot ship without a decision.
  *
  * When it fails: if a rule written for the new vocabulary could fail to load on an app built
- * before the change (a new predicate, transform, shape, field, intent or a tighter cap), bump
+ * before the change (a new predicate, transform, shape, field, intent or a loosened cap), bump
  * [RuleEngineConstants.RULES_CONTRACT] and pin the printed fingerprint under the new number. If no
- * such rule exists (a loosened cap, a removed unused entry), re-pin it under the current number.
+ * such rule exists (a tighter cap, a removed unused entry), re-pin it under the current number.
  */
 class RulesContractPinTest {
 
@@ -31,7 +31,9 @@ class RulesContractPinTest {
         // #1601 re-pinned under 1: a rule declaring `receiptTotalScope` still loads on an older app (it ignores the field).
         1 to "12344cc146b43e0f44513f72ef3419317cd0b6f03c51dd0d86acdd340e1c40a7",
         // #1712: an offer's platform time became optional; a timeless offer rule fails to load on a contract-1 app.
-        2 to "9d884facc3b3cc82a0f2bca1d23158f43e2077b52d5c6cc4d9ed58192f81428b",
+        // #1322 re-pinned under 2: click intents became a closed list holding every intent a shipped rule used, so a
+        // rule valid here loads on every contract-2 app (the change narrows what loads; it adds nothing).
+        2 to "f22fe3693f0f915e8d7651030a43166be6323978355bf62a2f993821de84691b",
     )
 
     @Test
@@ -62,6 +64,7 @@ class RulesContractPinTest {
         appendLine("triggers=${StateMachineContract.SUPPORTED_TRIGGERS.sorted()}")
         appendLine("requiredByFlow=${table(StateMachineContract.REQUIRED_FIELDS_BY_FLOW)}")
         appendLine("effectIntents=${table(StateMachineContract.EFFECT_INTENTS)}")
+        appendLine("clickIntents=${StateMachineContract.CLICK_INTENTS.sorted()}")
         appendLine("actions=${RuleAction.entries.map { it.wire }.sorted()}")
         appendLine(
             "caps=" + listOf(

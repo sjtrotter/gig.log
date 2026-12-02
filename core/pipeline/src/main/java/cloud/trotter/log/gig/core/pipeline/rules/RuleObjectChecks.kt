@@ -1,12 +1,14 @@
 package cloud.trotter.log.gig.core.pipeline.rules
 
+import cloud.trotter.log.gig.domain.pipeline.StateMachineContract
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 
 // Rule-object checks used by [RuleCompiler.compileRules], split out of it (a pure move): typed
-// id/priority reads, the known-key vocabulary (#293), and the per-rule isolation belt.
+// id/priority reads, the known-key vocabulary (#293), the click intent vocabulary (#1322), and the
+// per-rule isolation belt.
 
 /** A required string field on a rule object, typed (#293 item 3). */
 internal fun requireStringField(obj: JsonObject, field: String, ruleId: String?): String {
@@ -105,6 +107,34 @@ internal fun validateKnownKeys(
     if (unknown.isNotEmpty()) {
         throw ruleError(ruleId, "unknown $scope key(s) $unknown (allowed: ${allowed.sorted()})")
     }
+}
+
+// -- Click intent vocabulary (#1322) -----------------------------------------
+
+/**
+ * An identifier-shaped rule id or intent (`[a-z][a-z0-9_.]{0,127}`), printable in a rejection line (P7). A char scan,
+ * not a Kotlin `Regex`: the rule package builds no regex outside RegexSafety (RuleRegexEngineGuardTest, #1053).
+ */
+private fun isPrintableName(value: String): Boolean =
+    value.length in 1..128 && value[0] in 'a'..'z' &&
+        value.all { it in 'a'..'z' || it in '0'..'9' || it == '_' || it == '.' }
+
+/** [value] quoted when it is identifier-shaped, else described by length only: rule text never reaches the log (P7). */
+private fun printable(value: String): String =
+    if (isPrintableName(value)) "'$value'" else "a non-identifier value (${value.length} chars)"
+
+/**
+ * A CLICK rule/branch's resolved [intent] must be in [StateMachineContract.CLICK_INTENTS] (#1322). Not isolable: a
+ * renamed intent drops the whole file, bundled or remote (a remote generation is refused and the live one stays), so
+ * the rename fails loud instead of compiling clean while the state layer stops reacting to the tap.
+ */
+internal fun validateClickIntent(intent: String, ruleId: String?) {
+    if (intent in StateMachineContract.CLICK_INTENTS) return
+    throw RuleCompileException(
+        "Click rule ${ruleId?.let(::printable) ?: "?"} resolves intent ${printable(intent)}, which is not in " +
+            "StateMachineContract.CLICK_INTENTS. " +
+            "Use a listed intent, or add the new one to the contract (and the schema's click intent enums).",
+    )
 }
 
 // -- Per-rule fault isolation, sensitive-exempt (#293 item 4) -----------------

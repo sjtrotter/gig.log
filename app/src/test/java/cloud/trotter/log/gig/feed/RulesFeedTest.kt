@@ -240,6 +240,22 @@ class RulesFeedTest {
         assertNull(phone.recognizes("MarkerA"))
     }
 
+    @Test fun `a generation with a click intent outside the contract keeps the last good generation`() = runBlocking {
+        val phone = boot()
+        publish(TestRulesFeed.NOW, remote("MarkerA"))
+        assertEquals(RulesCheckOutcome.UPDATED, phone.feed.checkNow())
+        // #1322: a renamed click intent would load and silently stop the stepper reacting to the tap; the file is refused.
+        val renamed = remote("MarkerB").removeSuffix("}").trimEnd() + """,
+          "clicks": [ { "id": "doordash.click.complete_delivery", "priority": 20, "intent": "complete_delivery_steps",
+            "require": { "hasText": "Complete delivery" } } ] }"""
+        publish(TestRulesFeed.NOW + 1, renamed)
+        assertEquals(RulesCheckOutcome.FAILED, phone.feed.checkNow())
+        assertEquals(FeedError.Stage("generation_rejected"), phone.repository.state.value.lastError)
+        assertNull(phone.recognizes("MarkerB"))
+        assertEquals("doordash.screen.marker_MarkerA", phone.recognizes("MarkerA"))
+        assertEquals(TestRulesFeed.NOW, phone.feed.status.value.liveIssuedAt)
+    }
+
     @Test fun `offline, start-up uses the cache, then the bundled rules`() = runBlocking {
         publish(TestRulesFeed.NOW, remote("MarkerA"))
         assertEquals(RulesCheckOutcome.UPDATED, boot().feed.checkNow())

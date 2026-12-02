@@ -153,7 +153,8 @@
         },
         "intent": {
           "type": "string",
-          "description": "Output intent string for this branch."
+          "enum": ["accept_offer", "arrived_at_store", "complete_delivery", "decline_offer", "delivered", "end_shift_confirm", "go_offline", "go_online", "initial_decline", "issue_with_order", "open_chat", "open_end_dash", "open_inbox", "order_verified", "resume_dash", "start_dash_set_end_time", "start_navigation", "submit_photo", "take_photo"],
+          "description": "Output intent string for this branch. A click intent from the closed vocabulary StateMachineContract.CLICK_INTENTS (#1322): the compiler rejects the whole file when a click rule or branch resolves any other intent, including the one derived from the rule id when 'intent' is omitted. A new click intent is added to the contract and to both click intent enums here (ClickIntentSchemaEnumPinTest)."
         },
         "state": { "$ref": "#/$defs/stateBlock" },
         "reject": {
@@ -233,7 +234,8 @@
         },
         "intent": {
           "type": "string",
-          "description": "Output intent string. Auto-derived from rule ID if omitted."
+          "enum": ["accept_offer", "arrived_at_store", "complete_delivery", "decline_offer", "delivered", "end_shift_confirm", "go_offline", "go_online", "initial_decline", "issue_with_order", "open_chat", "open_end_dash", "open_inbox", "order_verified", "resume_dash", "start_dash_set_end_time", "start_navigation", "submit_photo", "take_photo"],
+          "description": "Output intent string. Auto-derived from rule ID if omitted. A click intent from the closed vocabulary StateMachineContract.CLICK_INTENTS (#1322): the compiler rejects the whole file when a click rule or branch resolves any other intent, including the one derived from the rule id when 'intent' is omitted. A new click intent is added to the contract and to both click intent enums here (ClickIntentSchemaEnumPinTest)."
         },
         "state": { "$ref": "#/$defs/stateBlock" },
         "reject": {
