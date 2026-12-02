@@ -155,8 +155,9 @@ class EconomyCostPartsTest {
             val depreciation = if (fixed.includeDepreciation == true) rate(fixed.purchasePrice, fixed.totalLifetimeMi) else 0.0
             val allocated = ((fixed.insuranceDeltaPerMonth ?: 0.0) * 12.0 + (fixed.registrationDeltaPerYear ?: 0.0)) /
                 fixed.expectedAnnualMiles!!.coerceAtLeast(1.0)
-            // UserEconomy: expectedAnnualMiles = fixed.expectedAnnualMiles ?: shared.expectedAnnualMiles, then the phone.
-            val annualMiles = fixed.expectedAnnualMiles ?: shared.expectedAnnualMiles
+            // UserEconomy: expectedAnnualMiles = fixed.expectedAnnualMiles ?: shared.expectedAnnualMiles, then the phone;
+            // the resolved fixed costs always hold the miles, so the shared value was never read.
+            val annualMiles = fixed.expectedAnnualMiles
             val yourLineShare = shared.phonePlanTotal / shared.phonePlanLines.coerceAtLeast(1)
             val dashingMonthly = yourLineShare * (shared.phoneBusinessPercent / 100.0)
             val phone = (dashingMonthly * 12.0) / annualMiles.coerceAtLeast(1.0)
