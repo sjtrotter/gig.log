@@ -44,7 +44,6 @@ import cloud.trotter.log.gig.domain.state.TaskSubFlow
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
-import cloud.trotter.log.gig.domain.pipeline.NodeRef
 import cloud.trotter.log.gig.domain.pipeline.ObservationPayload
 import cloud.trotter.log.gig.domain.state.UNKNOWN_STORE
 import cloud.trotter.log.gig.domain.state.customerLabel
@@ -314,7 +313,17 @@ class EffectMap @Inject constructor(
             ParsedFieldsGate.FieldEquals("isExpanded", false), flowObs.parsed,
         )
         if (!collapsed) return emptyList()
-        return listOf(settleUiArm(flowObs, action, target))
+        return listOf(
+            settleUiArm(
+                flowObs,
+                ObservationPayload.DeferredAction(
+                    action = action.wire,
+                    platform = flowObs.platform.wire,
+                    ruleId = flowObs.ruleId,
+                    target = target,
+                ),
+            ),
+        )
     }
 
     /**
@@ -336,7 +345,17 @@ class EffectMap @Inject constructor(
         // shared global R0 slot — re-keyed off `pendingOffers`, or auto-confirm silently dies.
         val hasLiveOffer = next.regions.platforms[flowObs.platform]?.presentedOffer() != null
         if (!hasLiveOffer) return emptyList()
-        return listOf(settleUiArm(flowObs, action, target))
+        return listOf(
+            settleUiArm(
+                flowObs,
+                ObservationPayload.DeferredAction(
+                    action = action.wire,
+                    platform = flowObs.platform.wire,
+                    ruleId = flowObs.ruleId,
+                    target = target,
+                ),
+            ),
+        )
     }
 
     /**
@@ -344,24 +363,19 @@ class EffectMap @Inject constructor(
      * [diffConfirmDeclineAction]. #1076: the arm carries its deadline (`obs.timestamp` + the settle
      * wait) as `deadlineMs`, so an arm queued behind other effects does not stretch the wait. It does
      * not make the tap survive a crash: the journal stores no screen targets, so the replay never
-     * re-emits this arm, and a tap pending at the crash is lost.
+     * re-emits this arm, and a tap pending at the crash is lost. Each caller builds its own
+     * `DeferredAction` from its `val action = RuleAction.X`, which `AutomationTriggerGuardTest` pins.
      */
     private fun settleUiArm(
         flowObs: Observation.Screen,
-        action: RuleAction,
-        target: NodeRef,
+        payload: ObservationPayload.DeferredAction,
     ): AppEffect.ScheduleTimeout {
         val settleMs = graceConfig.forPlatform(flowObs.platform).expandSettleMs
         return AppEffect.ScheduleTimeout(
             durationMs = settleMs,
             type = TimeoutType.SETTLE_UI,
             platform = flowObs.platform.takeIf { it != Platform.Unknown },
-            payload = ObservationPayload.DeferredAction(
-                action = action.wire,
-                platform = flowObs.platform.wire,
-                ruleId = flowObs.ruleId,
-                target = target,
-            ),
+            payload = payload,
             deadlineMs = flowObs.timestamp + settleMs,
         )
     }
