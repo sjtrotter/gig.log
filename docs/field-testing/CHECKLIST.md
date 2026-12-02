@@ -174,6 +174,7 @@ Ordered by first-line blame date; source order breaks ties. The five §1 proposa
 - [🆕 NEW — a decline you confirm fast must still be recorded as a decline, not a timeout](checklist/open/1104-a-decline-you-confirm-fast-must-still-be-recorded.md)
 - [🆕 NEW — #1054 — a pause survives a relaunch: the HUD stays PAUSED, and the dash still…](checklist/open/1054-a-pause-survives-a-relaunch-the-hud-stays-paused.md)
 - [🆕 NEW — #1054 — a grace that lapses while nothing is on screen still commits, and…](checklist/open/1054-a-grace-that-lapses-while-nothing-is-on-screen.md)
+- [🆕 NEW — #1076 — force-stop / restart with an offer card up: no phantom accept; the card…](checklist/open/1076-restart-with-an-offer-card-up.md)
 - [🆕 NEW — #1063 — an offer is recognized from its FIRST frame, before the Decline button…](checklist/open/1063-an-offer-is-recognized-from-its-first-frame-before.md)
 - [🆕 NEW — #1059 — the Persona verification flow, the Red Card wallet and the passport…](checklist/open/1059-the-persona-verification-flow-the-red-card-wallet.md)
 

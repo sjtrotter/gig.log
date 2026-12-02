@@ -251,22 +251,38 @@ internal fun EffectMap.diffHeldWorkTimer(prev: PlatformRegion, next: PlatformReg
  * 8.97.8 every ~3 s) that formula fires the timer a millisecond after any refreshed frame and
  * times out a live offer (Astra #1104 r3). The payload carries the presentation's instance key (#1119 S2) and its
  * offerHash, so the fire resolves by instance (by hash only for a pre-S2 timer, vet M5).
+ *
+ * #1076: the arm carries that deadline as `deadlineMs`, like every region timer, so an arm that waits behind a
+ * backlog in the engine's queue still fires on the deadline rather than a full window late.
  */
 private fun EffectMap.armOfferExpiry(
     offer: PendingOffer,
     platform: Platform,
     obs: Observation,
 ): List<AppEffect> {
-    val deadline = offer.countdownExpiresAt ?: (offer.presentedAt + EffectMap.OFFER_EXPIRY_DEFAULT_MS)
+    val deadline = offer.expiryDeadline()
     return listOf(
         AppEffect.ScheduleTimeout(
             durationMs = (deadline - obs.timestamp).coerceAtLeast(1L),
             type = TimeoutType.OFFER_EXPIRY,
             platform = platform,
-            payload = ObservationPayload.OfferExpiry(offer.offerHash, offer.instanceKey),
+            payload = offer.expiryPayload(),
+            deadlineMs = deadline,
         ),
     )
 }
+
+/**
+ * When a presented offer's [TimeoutType.OFFER_EXPIRY] fires: the card's own countdown end, else `presentedAt` plus
+ * the default TTL. The one definition, read by the live arm and by crash recovery (#1076), which times out a
+ * restored card past it and re-arms one before it.
+ */
+internal fun PendingOffer.expiryDeadline(): Long =
+    countdownExpiresAt ?: (presentedAt + EffectMap.OFFER_EXPIRY_DEFAULT_MS)
+
+/** The identity an [TimeoutType.OFFER_EXPIRY] fire resolves by: this presentation's instance key, then its hash. */
+internal fun PendingOffer.expiryPayload(): ObservationPayload.OfferExpiry =
+    ObservationPayload.OfferExpiry(offerHash, instanceKey)
 
 /**
  * The heads-up / bubble offer snapshot for [offer] (#578 — ONE builder so the two can't drift).

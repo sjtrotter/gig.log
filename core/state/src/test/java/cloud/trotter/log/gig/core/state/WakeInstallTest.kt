@@ -21,7 +21,7 @@ class WakeInstallTest {
     @Test
     fun `live keep move and kind replacement preserve mint counts and accounting`() {
         val first = initial()
-        val restored = first.withWakeIdIfDeadlineMoved(first.pendingDestructive, WindowStart.Restored(120L)) { id ->
+        val restored = first.withWakeIdIfDeadlineMoved(first.pendingDestructive, WindowStart.Restored(120L, lastSeen = 110L)) { id ->
             first.pendingDestructive!!.copy(wakeId = id)
         }
         val previous = restored.pendingDestructive!!
@@ -54,7 +54,7 @@ class WakeInstallTest {
     fun `restored equal deadline always mints and retains the live anchor`() {
         val first = initial()
         val before = first.pendingDestructive!!
-        val restored = first.withWakeIdIfDeadlineMoved(before, WindowStart.Restored(100L)) { id ->
+        val restored = first.withWakeIdIfDeadlineMoved(before, WindowStart.Restored(100L, lastSeen = 100L)) { id ->
             before.copy(deadline = before.deadline, wakeId = id)
         }
         assertEquals(2L, restored.wakeSeq)

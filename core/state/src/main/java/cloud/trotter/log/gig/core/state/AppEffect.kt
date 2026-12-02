@@ -138,8 +138,9 @@ sealed class AppEffect {
          * #1054 round 4, by every region-timer arm in `ModeEffects.diffDeadlineTimer`: a stepper
          * deadline IS a wall-clock instant (`obs.timestamp` is stamped from
          * `System.currentTimeMillis()` at capture), so handing it over makes a tail-REPLAYED arm
-         * land on time instead of a full window late. `OFFER_EXPIRY` and `SETTLE_UI` do not yet —
-         * they stay on #1076.
+         * land on time instead of a full window late. The `OFFER_EXPIRY` and `SETTLE_UI` arms carry
+         * it too since #1076, so every arm the state machine emits sets it (a settle arm is still
+         * never replayed: the journal stores no screen targets).
          */
         val deadlineMs: Long? = null,
     ) : AppEffect()

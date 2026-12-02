@@ -1163,14 +1163,20 @@ class SideEffectEngineTest {
         }
         runCurrent()
 
-        // `SETTLE_UI` and `OFFER_EXPIRY` are deliberately NOT in `REGION_TIMERS`: nothing re-arms
-        // them after a restore, so suppressing them would strand a deferred action or an offer
-        // (#1076). They keep replaying exactly as they always did.
+        // `SETTLE_UI` is deliberately NOT in `REGION_TIMERS`, so a recovering-mode arm still runs.
+        // (The production replay never emits one — the journal stores no screen targets — but the
+        // engine does not rely on that.) Since #1076 the arm carries its deadline: one already past
+        // fires at the 1 ms floor, not after the stale 10 s duration.
         engine.process(
-            AppEffect.ScheduleTimeout(durationMs = 10, type = TimeoutType.SETTLE_UI),
+            AppEffect.ScheduleTimeout(
+                durationMs = 10_000,
+                type = TimeoutType.SETTLE_UI,
+                deadlineMs = System.currentTimeMillis() - 1L,
+            ),
             recovering = true,
         )
-        advanceTimeBy(11)
+        runCurrent()
+        advanceTimeBy(5)
         runCurrent()
         assertEquals(1, fired.size)
     }

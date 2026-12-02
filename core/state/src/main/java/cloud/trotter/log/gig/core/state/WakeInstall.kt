@@ -26,7 +26,8 @@ private fun <T : WakeBearing> PlatformRegion.install(
 
 internal sealed interface WindowStart {
     data class Live(val at: Long) : WindowStart
-    data class Restored(val at: Long) : WindowStart
+    /** [lastSeen] is the state's newest observation at the restore (`PendingDestructive.servedLastSeen`). */
+    data class Restored(val at: Long, val lastSeen: Long) : WindowStart
 }
 
 /**
@@ -46,11 +47,11 @@ internal fun PlatformRegion.withWakeIdIfDeadlineMoved(
         build = build,
     )
     val installed = when (start) {
-        is WindowStart.Restored -> pending.copy(servedFrom = start.at)
+        is WindowStart.Restored -> pending.copy(servedFrom = start.at, servedLastSeen = start.lastSeen)
         is WindowStart.Live -> if (prev != null && region === this) {
-            pending.copy(windowFrom = prev.windowFrom, servedFrom = prev.servedFrom)
+            pending.copy(windowFrom = prev.windowFrom, servedFrom = prev.servedFrom, servedLastSeen = prev.servedLastSeen)
         } else {
-            pending.copy(windowFrom = start.at, servedFrom = null)
+            pending.copy(windowFrom = start.at, servedFrom = null, servedLastSeen = null)
         }
     }
     return region.copy(pendingDestructive = installed)

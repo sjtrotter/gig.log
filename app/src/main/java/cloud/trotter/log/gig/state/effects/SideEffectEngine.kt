@@ -250,8 +250,10 @@ class SideEffectEngine @Inject constructor(
         // replayed stamp happens to exceed. Round 4 tried to cancel these after the fact, which
         // cannot work: by the time the reconcile runs the coroutine has already fired.
         //
-        // `OFFER_EXPIRY` and `SETTLE_UI` are deliberately NOT in the set — nothing re-arms them
-        // after a restore, so suppressing them would strand an offer (#1076).
+        // `OFFER_EXPIRY` is in the set since #1076: the recovery re-arms a restored offer's expiry
+        // at the card's own deadline. `SETTLE_UI` is not, and is not recovered at all: a deferred tap
+        // lives only in its timer's payload, and the journal stores no screen targets, so the replay
+        // never re-emits one. A tap pending at the crash is lost; the dasher taps it by hand.
         val regionTimerType = when (effect) {
             is AppEffect.ScheduleTimeout -> effect.type
             is AppEffect.CancelTimeout -> effect.type

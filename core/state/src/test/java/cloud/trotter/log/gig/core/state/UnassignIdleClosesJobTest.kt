@@ -470,12 +470,12 @@ class UnassignIdleClosesJobTest {
         val timer = restored.pendingDeadlineTimers().single()
         assertEquals(TimeoutType.GRACE_COMMIT, timer.type)
         assertEquals(platform, timer.platform)
-        assertEquals(pending.deadline, timer.wake.deadline)
-        assertEquals(pending.wakeId.value, timer.wake.wakeId.value)
+        assertEquals(pending.deadline, timer.deadline)
+        assertEquals(ObservationPayload.GraceWake(pending.wakeId.value), timer.payload)
         val stale = machine.step(restored, wake(observed.newState, 100_001L))
         assertEquals(pending, region(stale.newState).pendingDestructive)
-        val fire = Observation.Timeout(timestamp = timer.wake.deadline, type = timer.type,
-            targetPlatform = timer.platform, payload = ObservationPayload.GraceWake(timer.wake.wakeId.value))
+        val fire = Observation.Timeout(timestamp = timer.deadline, type = timer.type,
+            targetPlatform = timer.platform, payload = timer.payload)
         val closed = machine.step(stale.newState, fire)
         assertAbandoned(closed.newState, original.since)
         assertNull(region(closed.newState).pendingDestructive)

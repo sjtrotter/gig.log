@@ -314,8 +314,9 @@ internal fun EffectMap.diffGraceTimer(
  * - The **`deadlineMs`** is what the engine waits on. A stepper deadline IS a wall-clock instant
  *   (`obs.timestamp` is stamped from `System.currentTimeMillis()` at capture), so handing it over
  *   makes a tail-REPLAYED arm land on time instead of a full window late — the timer is armed
- *   against a replayed frame's timestamp, but waited out against the real clock. (`OFFER_EXPIRY`
- *   and `SETTLE_UI` do not do this yet; they stay on #1076.)
+ *   against a replayed frame's timestamp, but waited out against the real clock. (The
+ *   `OFFER_EXPIRY` and `SETTLE_UI` arms carry it too since #1076; neither is replayed: the offer's is
+ *   re-armed by recovery, and a settle arm cannot be rebuilt from the journal.)
  */
 internal fun EffectMap.diffDeadlineTimer(
     prev: PendingWake?,

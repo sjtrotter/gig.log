@@ -1,10 +1,15 @@
 package cloud.trotter.log.gig.core.state
 
+import cloud.trotter.log.gig.domain.pipeline.ObservationPayload
 import cloud.trotter.log.gig.domain.pipeline.TimeoutType
 import cloud.trotter.log.gig.domain.state.AppState
 import cloud.trotter.log.gig.domain.state.PendingWake
 import cloud.trotter.log.gig.domain.state.Platform
+import cloud.trotter.log.gig.domain.state.PlatformRegion
+import cloud.trotter.log.gig.domain.state.PoolEntryVia
+import cloud.trotter.log.gig.domain.state.PooledOffer
 import cloud.trotter.log.gig.domain.state.wake
+import timber.log.Timber
 
 /**
  * Crash-recovery hygiene on a restored [AppState] (#1029, widened by #1054) — pure, total, and
@@ -74,6 +79,15 @@ import cloud.trotter.log.gig.domain.state.wake
  * That idempotence is what makes a crash LOOP safe: each restart re-bases from the same anchor and
  * serves the same remaining window, however many times it happens.
  *
+ * **Under a wall-clock rollback the fixed point needs a third anchor** (#1083):
+ * [PendingDestructive.servedLastSeen], the `lastSeen` that restore already counted. A restore at
+ * 90 000 over a last observation at 102 000 sets `servedFrom` BEHIND `lastSeen`; a second restart
+ * with nothing observed in between then measured `102 000 − 90 000` as observed window and committed
+ * at once. Observation time now counts only past both anchors. The cost is stated: a live frame after
+ * such a restore that is stamped before the old `lastSeen` is not counted, so the window served is at
+ * most that much longer, never shorter. (Clamping `observed` at the deadline, the other option the
+ * issue named, does not fix it: `min(102 000, 98 000) − 90 000` still spends the whole 8 000 ms.)
+ *
  * It is applied exactly ONCE per restore, though (#1054 round 6). Round 5 ran it twice so the served
  * window could start at the live boundary rather than before the snapshot load and tail replay — but
  * that made the durable checkpoint describe a DIFFERENT deadline from the state actually installed,
@@ -92,6 +106,12 @@ import cloud.trotter.log.gig.domain.state.wake
  * **The pause-safety deadline** (`pauseSafety`, #1054 round 4) is left alone here and
  * re-armed verbatim by [pendingDeadlineTimers]: it belongs to the PLATFORM and ran on the platform's
  * clock while we were dead. See the field's KDoc.
+ *
+ * **The presented offer's expiry** (#1076) is the same kind of countdown: the card left the
+ * platform's screen at its deadline whether or not we were alive. A card still before its deadline is
+ * re-armed at it; a card already past it timed out while we were dead and is pooled here, as its
+ * expiry would have pooled it ([timingOutExpiredOffers]), so nothing live can accept it on a stale
+ * card. A card a click already decided keeps its decision and its re-armed timer.
  *
  * ## Where and when
  *
@@ -139,6 +159,7 @@ fun AppState.recoveryHygiene(nowMs: Long): AppState {
                         ) else job
                     },
                 )
+                    .timingOutExpiredOffers(nowMs)
                 val pend = scrubbed.pendingDestructive ?: return@mapValues scrubbed
                 // The window is measured from the restore anchor once one exists, else from the
                 // observation that last MOVED the deadline, else from the arm. `since` is never an
@@ -146,7 +167,12 @@ fun AppState.recoveryHygiene(nowMs: Long): AppState {
                 // after a clock rollback a tighten can land BEHIND it, and measuring from `since`
                 // then computes zero remaining for a window that was never served (round 7).
                 val base = pend.servedFrom ?: pend.windowFrom ?: pend.since
-                val observed = (lastSeen - base).coerceAtLeast(0L)
+                // #1083: after a restore, only observation time past that restore's own newest
+                // observation counts. A rollback restore sets `servedFrom` BEHIND `lastSeen`, and a
+                // second restart with nothing seen in between otherwise measured that gap as
+                // observed window and committed at once.
+                val observedFrom = maxOf(base, pend.servedLastSeen ?: base)
+                val observed = (lastSeen - observedFrom).coerceAtLeast(0L)
                 val remaining = (pend.deadline - base - observed).coerceAtLeast(0L)
                 val rebasedDeadline = nowMs + remaining
                 // #1078 round 6: the absorbed retire's deadline is a FLOOR on this pending's own
@@ -161,7 +187,7 @@ fun AppState.recoveryHygiene(nowMs: Long): AppState {
                 // `absorbedRetireSince` is deliberately NOT shifted: it is a historical domain
                 // instant (#732 stamps the honored completion at it), not a window boundary.
                 val shift = rebasedDeadline - pend.deadline
-                scrubbed.withWakeIdIfDeadlineMoved(pend, WindowStart.Restored(nowMs)) { wakeId ->
+                scrubbed.withWakeIdIfDeadlineMoved(pend, WindowStart.Restored(nowMs, lastSeen)) { wakeId ->
                     pend.copy(
                         deadline = rebasedDeadline,
                         absorbedRetireDeadline = pend.absorbedRetireDeadline?.plus(shift),
@@ -174,6 +200,43 @@ fun AppState.recoveryHygiene(nowMs: Long): AppState {
 }
 
 /**
+ * #1076: a restored card whose expiry deadline ([expiryDeadline]) is already past at [nowMs] timed out while the
+ * process was dead. It leaves presentation now, exactly as its `OFFER_EXPIRY` fire would have left it: into the offer
+ * pool `via EXPIRY_TIMER`, at its own deadline. A card the dasher already decided by a click is left for the
+ * re-armed timer (see [pendingDeadlineTimers]), because its outcome is a logged decision this pure pass cannot emit,
+ * and a click cannot overturn it in the meantime: a committed decline stands (#594), and an accept latch is the real
+ * accept signal it carries.
+ *
+ * Doing it here, on the installed state, rather than only by a timer fire at the 1 ms floor is what closes the
+ * phantom accept: live events buffered during the restore are processed before any timer fire, and an accept click
+ * among them would otherwise latch onto a card that left the platform's screen long ago, and the next task frame
+ * would consume it as an accepted survivor at any store. Once pooled, the card links only to work at its own store,
+ * as a live timeout does, and otherwise ends `OFFER_NOT_TAKEN` at the shift end: one outcome for the instance.
+ *
+ * The entry carries [PooledOffer.restoredAt]: a buffered refresh of the same card stamped at or before that
+ * deadline is ignored by the lifecycle (`expiredBefore` in `OfferLifecycle.kt`), so it cannot re-present the card
+ * with a fresh expiry. Only these entries carry it.
+ *
+ * Not demoted: the expiry demotion reads the confirm-sheet sighting, which the hygiene has already dropped.
+ */
+private fun PlatformRegion.timingOutExpiredOffers(nowMs: Long): PlatformRegion =
+    pendingOffers
+        .filter {
+            it.acceptedAt == null && it.declineCommittedAt == null && !it.isAcceptLatched() &&
+                nowMs >= it.expiryDeadline()
+        }
+        .fold(this) { region, offer ->
+            // P7: the offer hash only.
+            Timber.tag("StateMachine").i(
+                "Recovery: offer %s expired while the app was down, pooled as an expiry (#1076)",
+                offer.offerHash.take(8),
+            )
+            region.pooling(
+                offer, leftAt = offer.expiryDeadline(), via = PoolEntryVia.EXPIRY_TIMER, demoted = false, restoredAt = nowMs,
+            )
+        }
+
+/**
  * A deadline-bearing pending that a restored [AppState] is still holding, and the wake timer it
  * needs (#1054).
  *
@@ -182,12 +245,19 @@ fun AppState.recoveryHygiene(nowMs: Long): AppState {
  * The enumerator states the deadline; `StateManagerV2`, which is the effect boundary, is where
  * "now" is read — and since round 3 it does not even do that: the absolute deadline rides the
  * effect and `SideEffectEngine` resolves the remainder when it actually schedules.
+ *
+ * [payload] is the identity the fire resolves by: a [ObservationPayload.GraceWake] generation for
+ * the region's own graces, the presentation's [ObservationPayload.OfferExpiry] for an offer (#1076).
  */
 internal data class PendingDeadline(
     val type: TimeoutType,
     val platform: Platform,
-    val wake: PendingWake,
-)
+    val deadline: Long,
+    val payload: ObservationPayload,
+) {
+    constructor(type: TimeoutType, platform: Platform, wake: PendingWake) :
+        this(type, platform, wake.deadline, ObservationPayload.GraceWake(wake.wakeId.value))
+}
 
 /**
  * What crash recovery RE-ARMS (#1054), and — just as importantly — what it does not.
@@ -205,13 +275,20 @@ internal data class PendingDeadline(
  *   pocketed phone whose countdown ended overnight leaving the session live for the next morning's
  *   dash to RESUME. Before round 4 this deadline lived only in the engine's in-memory timer map, so
  *   a restore into Paused had no timer of any kind.
+ * - **`STORELESS_HOLD`** (`heldWorkFrame`) — re-armed at its own deadline; the hygiene already
+ *   dropped a hold past its cap.
+ * - **`OFFER_EXPIRY`** (the presented offer, #1076) — re-armed AS-IS at [expiryDeadline], the same
+ *   instant the live arm used: the card's countdown is the platform's, like the pause net. A card
+ *   past it was already timed out by the hygiene unless a click decided it; the re-arm of such a
+ *   card fires at once and resolves it through the ordinary expiry (a committed decline logs its
+ *   `OFFER_DECLINED`; an accept latch no-ops, as it does live).
  * - **`MODE_RESUME_COMMIT`** and **`SESSION_PAY_SETTLE`** — NOT re-armed, because [recoveryHygiene]
  *   dropped the pendings as stale evidence. No cancel is needed either: the replay never armed one,
  *   because `SideEffectEngine` skips a region timer while recovering (round 5).
- * - **`OFFER_EXPIRY` / `SETTLE_UI`** — pre-existing gaps this issue does not close: a tail-replayed
- *   arm is scheduled against a replayed frame's timestamp and so fires late, and a restored pending
- *   offer gets no fresh expiry at all. Tracked as **#1076**; nothing here regresses them. (The three
- *   region timers no longer have the first half of that problem — their arms carry `deadlineMs`.)
+ * - **`SETTLE_UI`** — not recovered: a deferred tap lives only in its timer's payload, not in state,
+ *   and the journal stores no screen targets, so the tail replay cannot re-emit its arm either. A
+ *   tap pending at the crash is lost (the dasher taps by hand). Supporting it would need targets in
+ *   the journal; not built.
  *
  * Pure, total, and platform-agnostic: the platform comes from the region itself, never a literal
  * (Principle 8).
@@ -234,6 +311,9 @@ internal fun AppState.pendingDeadlineTimers(): List<PendingDeadline> =
             // #1119 S2: a store-less hold the hygiene kept (inside its cap) re-arms at its own deadline.
             region.heldWorkFrame?.let {
                 add(PendingDeadline(TimeoutType.STORELESS_HOLD, region.platform, it.wake))
+            }
+            region.presentedOffer()?.let {
+                add(PendingDeadline(TimeoutType.OFFER_EXPIRY, region.platform, it.expiryDeadline(), it.expiryPayload()))
             }
         }
     }

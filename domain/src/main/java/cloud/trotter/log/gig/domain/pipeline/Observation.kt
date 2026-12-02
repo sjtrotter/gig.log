@@ -262,12 +262,14 @@ enum class TimeoutType {
     /**
      * Expires a presented offer whose overlay can vanish without emitting a frame (#438 B3 /
      * vet H1). Armed by EffectMap on offer push ([cloud.trotter.log.gig.core.state.OfferEffects],
-     * the [GRACE_COMMIT] mechanism — NEVER inside a reducer), deadline `presentedAt +
-     * countdown*1000` else a 120s de-facto TTL; cancelled on resolution. The fire carries the
-     * offer's `offerHash` in its [Observation.Timeout.payload] and resolves BY hash, and NO-OPS on
-     * an accept-latched / accepted-pending-consumption offer — both TTLs land inside the accept
-     * grace, and timing-out an accepted survivor would log a false `OFFER_TIMEOUT` and destroy the
-     * mint (the #526 regression the survival rule prevents).
+     * the [GRACE_COMMIT] mechanism — NEVER inside a reducer), deadline the card's countdown end
+     * else `presentedAt` + a 120s de-facto TTL, carried as `deadlineMs`; cancelled on resolution.
+     * The fire carries the presentation's instance key and `offerHash` in its
+     * [Observation.Timeout.payload] and resolves by instance (by hash for a pre-#1119 timer), and
+     * NO-OPS on an accept-latched / accepted-pending-consumption offer — both TTLs land inside the
+     * accept grace, and timing-out an accepted survivor would pool a live accept and destroy the
+     * mint (the #526 regression the survival rule prevents). Crash recovery re-arms it for a
+     * restored card and times out one already past it (#1076).
      */
     OFFER_EXPIRY,
 
@@ -292,9 +294,11 @@ enum class TimeoutType {
          * COMMITS, it does not merely no-op) or log a spurious `Timer Expired` WARN into the
          * shareable log. The recovery reconcile is their sole authoritative armer.
          *
-         * `OFFER_EXPIRY` and `SETTLE_UI` are deliberately absent: they belong to an offer and to a
-         * deferred UI action, neither of which the recovery re-arms, so they keep replaying exactly
-         * as they did — the gap is #1076's, not this set's.
+         * `OFFER_EXPIRY` joined in #1076: the presented offer is region state, and the recovery
+         * re-arms its expiry at the card's own deadline (or times the card out), so a replayed arm
+         * has nothing to add. `SETTLE_UI` is deliberately absent: a deferred tap lives only in its
+         * timer's payload and is not recovered (the journal stores no screen targets, so the
+         * replay never re-emits its arm).
          */
         val REGION_TIMERS: Set<TimeoutType> = setOf(
             GRACE_COMMIT,
@@ -302,6 +306,7 @@ enum class TimeoutType {
             SESSION_PAY_SETTLE,
             SESSION_PAUSED_SAFETY,
             STORELESS_HOLD,
+            OFFER_EXPIRY,
         )
     }
 }

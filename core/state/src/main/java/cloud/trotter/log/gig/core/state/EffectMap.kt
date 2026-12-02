@@ -314,11 +314,9 @@ class EffectMap @Inject constructor(
         )
         if (!collapsed) return emptyList()
         return listOf(
-            AppEffect.ScheduleTimeout(
-                durationMs = graceConfig.forPlatform(flowObs.platform).expandSettleMs,
-                type = TimeoutType.SETTLE_UI,
-                platform = flowObs.platform.takeIf { it != Platform.Unknown },
-                payload = ObservationPayload.DeferredAction(
+            settleUiArm(
+                flowObs,
+                ObservationPayload.DeferredAction(
                     action = action.wire,
                     platform = flowObs.platform.wire,
                     ruleId = flowObs.ruleId,
@@ -348,17 +346,37 @@ class EffectMap @Inject constructor(
         val hasLiveOffer = next.regions.platforms[flowObs.platform]?.presentedOffer() != null
         if (!hasLiveOffer) return emptyList()
         return listOf(
-            AppEffect.ScheduleTimeout(
-                durationMs = graceConfig.forPlatform(flowObs.platform).expandSettleMs,
-                type = TimeoutType.SETTLE_UI,
-                platform = flowObs.platform.takeIf { it != Platform.Unknown },
-                payload = ObservationPayload.DeferredAction(
+            settleUiArm(
+                flowObs,
+                ObservationPayload.DeferredAction(
                     action = action.wire,
                     platform = flowObs.platform.wire,
                     ruleId = flowObs.ruleId,
                     target = target,
                 ),
             ),
+        )
+    }
+
+    /**
+     * The deferred app-owned tap behind a SETTLE_UI wait, shared by [diffExpandAction] and
+     * [diffConfirmDeclineAction]. #1076: the arm carries its deadline (`obs.timestamp` + the settle
+     * wait) as `deadlineMs`, so an arm queued behind other effects does not stretch the wait. It does
+     * not make the tap survive a crash: the journal stores no screen targets, so the replay never
+     * re-emits this arm, and a tap pending at the crash is lost. Each caller builds its own
+     * `DeferredAction` from its `val action = RuleAction.X`, which `AutomationTriggerGuardTest` pins.
+     */
+    private fun settleUiArm(
+        flowObs: Observation.Screen,
+        payload: ObservationPayload.DeferredAction,
+    ): AppEffect.ScheduleTimeout {
+        val settleMs = graceConfig.forPlatform(flowObs.platform).expandSettleMs
+        return AppEffect.ScheduleTimeout(
+            durationMs = settleMs,
+            type = TimeoutType.SETTLE_UI,
+            platform = flowObs.platform.takeIf { it != Platform.Unknown },
+            payload = payload,
+            deadlineMs = flowObs.timestamp + settleMs,
         )
     }
 

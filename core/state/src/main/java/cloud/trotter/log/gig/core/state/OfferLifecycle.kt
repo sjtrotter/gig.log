@@ -174,6 +174,7 @@ private fun PlatformRegionStepper.pushOrReplaceOffer(
         // (adversarial-review HIGH-1 red probe). Re-accepting the fresh copy re-creates the
         // survivor cleanly, so no double-count either.
         else -> {
+            if (expiredBefore(region, obs, offerFields)) return region
             val fresh = PendingOffer(
                 offerHash = newHash,
                 offerFields = offerFields,
@@ -218,6 +219,30 @@ private fun PlatformRegionStepper.resolveOnLeave(
     policy: TransitionPolicy,
 ): PlatformRegion = region.pendingOffers.filter { it.acceptedAt == null }
     .fold(region) { acc, offer -> leavePresentation(sink, acc, offer, obs, PoolEntryVia.FRAME, policy) }
+
+/**
+ * #1076: is this card frame a refresh, buffered across a crash restore, of a card the recovery timed out? True only
+ * for a pool entry the recovery pooled ([cloud.trotter.log.gig.domain.state.PooledOffer.restoredAt] set) that is the
+ * same card (same hash, or the same non-null presentation key, as [isSamePresentation] reads it), when the frame is
+ * stamped at or before that card's own expiry deadline ([expiryDeadline]). Frames buffered during the restore are
+ * processed after the hygiene pooled the card; such a refresh must not mint it again with a fresh expiry, which a
+ * buffered accept and a task frame elsewhere would then consume. A card pooled by a LIVE expiry is never guarded:
+ * a late fire or a wall-clock rollback can put a genuine re-presentation inside that range (Sol r2, r3).
+ */
+private fun expiredBefore(region: PlatformRegion, obs: Observation, incoming: ParsedFields.OfferFields): Boolean {
+    val incomingKey = incoming.parsedOffer.presentationKey
+    val entry = region.offerPool.lastOrNull {
+        it.restoredAt != null && obs.timestamp <= it.offer.expiryDeadline() &&
+            (it.offer.offerHash == incoming.parsedOffer.offerHash ||
+                (incomingKey != null && it.offer.offerFields.parsedOffer.presentationKey == incomingKey))
+    } ?: return false
+    // P7: hashes and times only.
+    Timber.tag("StateMachine").d(
+        "#1076 card frame at %d for offer %s ignored: it expired at %d",
+        obs.timestamp, entry.offer.offerHash.take(8), entry.offer.expiryDeadline(),
+    )
+    return true
+}
 
 /**
  * Is [incoming] a churned re-render of the [presented] offer's SAME physical presentation (#830)?
