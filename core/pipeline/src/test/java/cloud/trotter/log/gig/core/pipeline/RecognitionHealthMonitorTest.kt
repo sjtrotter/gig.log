@@ -289,6 +289,92 @@ class RecognitionHealthMonitorTest {
         assertEquals(listOf("notice:doordash", "notice:uber"), reporter.calls)
     }
 
+    /** One admitted frame at [t]: UNKNOWN, or a recognized offer, classified by [rules]. */
+    private fun RecognitionHealthMonitor.admit(
+        pkg: String,
+        t: Long,
+        rules: RuleGeneration,
+        unknown: Boolean = true,
+        version: String? = "7.1",
+    ) = onScreenAdmitted(
+        pkg,
+        if (unknown) frame(t, version = version) else frame(t, target = "offer", ruleId = "doordash.screen.offer", version = version),
+        rules,
+    )
+
+    private val uberOnly = generation("uber.sensitive.known" to "sensitive", "uber.screen.offer" to "offer")
+
+    @Test
+    fun `a ruled stream at exactly the threshold trips the incident and the census on the same admission`() = runTest {
+        val reporter = Recorder()
+        val sink = Sink()
+        val monitor = monitor(reporter, sink)
+
+        for (t in 1L..10L) monitor.admit(doordash, t, doordashOnly, unknown = false)
+        for (t in 11L..49L) monitor.admit(doordash, t, doordashOnly)
+        runCurrent()
+        assertTrue("39 of 49 is no window yet", sink.trips.isEmpty() && monitor.open.value.isEmpty())
+
+        monitor.admit(doordash, 50L, doordashOnly) // 40 of 50 UNKNOWN: 0.80
+        runCurrent()
+
+        assertEquals(listOf(ScreenCall(50L, dd, "7.1", null)), sink.trips)
+        assertEquals(50L, monitor.open.value.single().openedAt)
+        assertEquals(listOf("notice:doordash"), reporter.calls)
+    }
+
+    @Test
+    fun `the census keeps its trip from before the rules while the incident waits for its own window`() = runTest {
+        val reporter = Recorder()
+        val sink = Sink()
+        val monitor = monitor(reporter, sink)
+        val withInstacart = generation(*doordashRules, "instacart.screen.batch_offer" to "offer")
+
+        for (t in 1L..50L) monitor.admit(instacart, t, doordashOnly, version = "1.0")
+        for (t in 51L..99L) monitor.admit(instacart, t, withInstacart, version = "2.0")
+        runCurrent()
+        assertEquals(listOf(ScreenCall(50L, "instacart", "1.0", null)), sink.trips)
+        assertTrue(monitor.open.value.isEmpty())
+
+        monitor.admit(instacart, 100L, withInstacart, version = "2.0")
+        runCurrent()
+        assertEquals("the census trips once per process", listOf(ScreenCall(50L, "instacart", "1.0", null)), sink.trips)
+        assertEquals(100L, monitor.open.value.single().openedAt)
+        assertEquals(listOf("notice:instacart"), reporter.calls)
+    }
+
+    @Test
+    fun `unruled frames are skipped, not a reset - ruled samples count again when the rules return`() = runTest {
+        val reporter = Recorder()
+        val monitor = monitor(reporter)
+
+        for (t in 1L..30L) monitor.admit(doordash, t, doordashOnly)
+        for (t in 31L..80L) monitor.admit(doordash, t, uberOnly) // doordash's rules left the generation
+        for (t in 81L..99L) monitor.admit(doordash, t, doordashOnly)
+        runCurrent()
+        assertTrue("30 + 19 ruled samples", monitor.open.value.isEmpty())
+
+        monitor.admit(doordash, 100L, doordashOnly)
+        runCurrent()
+        assertEquals(100L, monitor.open.value.single().openedAt)
+        assertEquals(listOf("notice:doordash"), reporter.calls)
+    }
+
+    @Test
+    fun `an open incident keeps its course - a held notice posts on an unruled frame`() = runTest {
+        val reporter = Recorder()
+        val monitor = monitor(reporter, store = Store(persisted = mapOf(dd to 0L)))
+
+        for (t in 1L..50L) monitor.admit(doordash, t, doordashOnly)
+        runCurrent()
+        assertEquals("open, but yesterday's notice holds this one back", dd, monitor.open.value.single().platformWire)
+        assertTrue(reporter.calls.isEmpty())
+
+        monitor.admit(doordash, day, uberOnly)
+        runCurrent()
+        assertEquals(listOf("notice:doordash"), reporter.calls)
+    }
+
     // ── #937, kept: the UNKNOWN cause ───────────────────────────────────
 
     @Test

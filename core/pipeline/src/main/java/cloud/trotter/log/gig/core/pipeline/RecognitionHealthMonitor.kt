@@ -59,9 +59,16 @@ import javax.inject.Singleton
  * run side by side: [censusHealth] samples every admitted frame and feeds only the census trip count
  * ([HealthSink.onTrip]), which this change leaves as it was; [incidentHealth] samples only frames whose
  * generation recognizes the platform and alone raises the cause, its WARN and so the notice and the Home
- * card. For a platform with rules the two see the same frames and trip on the same frame. A platform
- * whose rules arrive in a later generation starts its incident window empty, with only ruled frames, so
- * the UNKNOWN run from before the rules cannot trip it. The rules question fails open: a frame with no
+ * card. The two windows see the same frames, and so trip on the same frame, only while every admission of
+ * the platform is ruled: 49 unruled UNKNOWN frames then 1 ruled one fill and trip the census window while
+ * the incident window holds one sample. A platform whose rules arrive in a later generation starts its
+ * incident window empty, so the UNKNOWN run from before the rules cannot trip it.
+ *
+ * What is guaranteed is narrow: an unruled frame adds no sample to the incident window, so it can never
+ * trip a NEW UNKNOWN cause. It is skipped, not a reset: ruled samples taken before the platform's rules
+ * left a generation still count when they return. And an incident already open keeps its course on any
+ * frame: an unruled frame still steps the parse-rot tracker, and a notice held back by the daily limit
+ * can become due, and post, on an unruled frame. The rules question fails open: a frame with no
  * classifying generation, or a failed read, counts as ruled, because a missed real notice is the silent
  * failure this alarm exists to catch and a spurious one is only the noise #1715 removes.
  *

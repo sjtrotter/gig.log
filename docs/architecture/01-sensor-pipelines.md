@@ -1549,9 +1549,14 @@ every admitted frame and feeds only `HealthSink.onTrip`, so the daily health rep
 are as before. The incident window samples only frames whose classifying generation (`Classified.redaction`, passed by
 `AccessibilityPipeline`) recognizes the platform, `Ruleset.recognizingPlatforms`: a rule-id namespace with a branch that
 is neither `sensitive` nor `noise`, since those matches never reach admission. Only the incident window raises the
-UNKNOWN cause, its WARN, the notice and the Home card; a census trip without one logs at DEBUG. With rules the two
-windows see the same frames and trip together. A generation that adds a platform's rules starts its incident window
-empty, so the run before the rules cannot trip it. No platform literal and no build flag decide it (P8). Fail-open: a
+UNKNOWN cause, its WARN, the notice and the Home card; a census trip without one logs at DEBUG. The two windows see
+the same frames and trip together only while every admission of the platform is ruled (49 unruled UNKNOWN frames then
+1 ruled one trip the census window and leave one sample in the incident window). A generation that adds a platform's
+rules starts its incident window empty, so the run before the rules cannot trip it. The guarantee is narrow: an unruled
+frame adds no incident sample, so it never trips a NEW UNKNOWN cause. It is skipped, not a reset (ruled samples from
+before a rules removal still count after the rules return), and an incident already open keeps its course on any
+frame: the parse-rot tracker still steps, and a notice held back by the daily limit can post on an unruled frame. No
+platform literal and no build flag decide it (P8). Fail-open: a
 frame without a generation (`RuleGeneration.EMPTY`, or a caller that passes none) or a failed read counts as ruled,
 because a missed real notice is the silent death #937 exists to catch. The census server's own alarms still see the
 `trips` of a platform without rules; ruling them out is the server's call (its `ruleCounts` are empty for such a row).
