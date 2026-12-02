@@ -265,14 +265,19 @@ class ClickClassifierTest {
         const val SENSITIVE_PRIME = "sensitive"
         val PRIMED_TARGETS = listOf("offer_popup", "offer_popup_confirm_decline", "pickup_arrival", "waiting_for_offer")
 
-        /** One priming screen rule per (platform, target), plus each platform's sensitive priming rule. */
+        /**
+         * One priming screen rule per (platform, target), plus each platform's sensitive priming rule. They
+         * compile as ONE screen list, and `compileRules` rejects a duplicate priority within a list, so every
+         * rule takes the next number (click rules are a separate list and cannot collide).
+         */
         val primingScreens: Ruleset<UiNode> by lazy {
+            var priority = 0
             val rules = listOf(Platform.DoorDash, Platform.Uber).flatMap { platform ->
-                val sensitive = """{ "id": "${platform.wire}.screen.prime_sensitive", "priority": 0,
+                val sensitive = """{ "id": "${platform.wire}.screen.prime_sensitive", "priority": ${priority++},
                     "overrideable": false, "parse": { "as": "sensitive" },
                     "require": { "exists": { "hasText": "$PRIME_PREFIX$SENSITIVE_PRIME" } } }"""
                 listOf(sensitive) + PRIMED_TARGETS.map { target ->
-                    """{ "id": "${platform.wire}.screen.prime_$target", "priority": 10, "intent": "$target",
+                    """{ "id": "${platform.wire}.screen.prime_$target", "priority": ${priority++}, "intent": "$target",
                         "require": { "exists": { "hasText": "$PRIME_PREFIX$target" } } }"""
                 }
             }
