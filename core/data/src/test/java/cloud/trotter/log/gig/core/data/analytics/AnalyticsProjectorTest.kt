@@ -1447,11 +1447,31 @@ class AnalyticsProjectorTest {
         )
         projector().catchUp()
         assertEquals("both correction events reach the same row", afterPay, analyticsDao.deliveryRecord(seq))
+    }
 
-        // The PROJECTOR_VERSION bump's from-zero refold applies the same block to history.
-        analyticsDao.setWatermark(AnalyticsProjectionStateEntity(watermarkSequenceId = seq + 2, projectorVersion = 99))
+    @Test
+    fun `the v21 refold repairs a suspect row a v20 fold re-priced from a legacy PAY_ADJUSTMENT (#1428)`() = runBlocking {
+        val seq = seedSuspectFullReceiptRow()
         projector().catchUp()
-        assertEquals(afterPay, analyticsDao.deliveryRecord(seq))
+        val suspect = analyticsDao.deliveryRecord(seq)!!
+        val paSeq = insert(
+            AppEventType.PAY_ADJUSTMENT, "S1", 6_000,
+            PayAdjustmentPayload(targetEventSequenceId = seq, sessionId = "S1", newPay = 10.0),
+        )
+        // The erroneous v20 state: the legacy correction put pay back, flipped the basis and stamped ownership.
+        analyticsDao.upsertDelivery(
+            suspect.copy(realizedPay = 10.0, payBasis = "USER_CORRECTED", netProfit = 9.5, driverAdjustedAt = 6_000),
+        )
+        analyticsDao.setWatermark(AnalyticsProjectionStateEntity(watermarkSequenceId = paSeq, projectorVersion = 20))
+
+        projector().catchUp()
+
+        val repaired = analyticsDao.deliveryRecord(seq)!!
+        assertNull("the refold drops the double-counted pay", repaired.realizedPay)
+        assertEquals("SUSPECT_FULL_RECEIPT", repaired.payBasis)
+        assertNull("the blocked correction stamps no ownership", repaired.driverAdjustedAt)
+        assertEquals(suspect, repaired)
+        assertEquals(21, analyticsDao.getWatermark()!!.projectorVersion)
     }
 
     /** A prior identity-bearing drop of J1, then an identity-less whole-receipt drop → SUSPECT_FULL_RECEIPT. */
