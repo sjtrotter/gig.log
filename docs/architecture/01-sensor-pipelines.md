@@ -388,6 +388,24 @@ character (`CaptureScrubTest`). The runtime gate is deliberately wider than the 
 stays the intake's one owner). `CaptureBackstopCorpusTest` asserts no recognized fixture trips it after its
 rule's redact and audits its raw-tree hits (one: the #994 decoy on a recognized timeline fixture).
 
+**A sensitive screen blocks its platform's click context (#1693).** `ObservationClassifier` keeps one
+screen context per platform for that platform's clicks (#438 item 2): the last recognized screen's target, rule
+and generation. A screen classified sensitive used to leave the previous screen's context in place, so a tap on
+the dasher's own banking sheet classified as if it landed on the screen it was opened from: a `screenIs` click
+rule for that screen could match a same-id button and send its intent to the state machine, and the click
+envelope inherited that screen's `redact` and target. Now a sensitive frame writes `ScreenContext.Blocked` for its
+platform, and until the next recognized non-sensitive screen of that platform replaces it, the platform's clicks
+read NO context: `screenTarget`/`screenRuleId` are null, a `screenIs` rule cannot match, and the click's redaction
+source is `RuleGeneration.EMPTY`. An UNKNOWN frame does not lift the block (UNKNOWN never wrote context). Clicks
+are not dropped and context-free click rules classify as before (whether every tap on a sensitive screen should be
+dropped is #1402's open question). The capture side is unchanged code: `CaptureWriter.captureClick` still runs the
+`SensitiveTextMarkers` drop on every click first, and with a null `screenRuleId` it inherits no screen redact and
+treats the click as having no screen authority (a recognized click masks its text inputs, #919; an UNKNOWN click
+gets the full UNKNOWN scrub). Census click evidence (#1634) is unaffected: it classifies the tap's own window with
+`clickGeneration` and never reads the cached context; a tap that used to match the stale `screenIs` rule is now
+UNKNOWN and reaches `publishClick`, which refuses a sensitive window as `BLOCKED`. Other platforms' contexts are
+untouched. Pinned by `SensitiveScreenClickContextTest`.
+
 **Two #910 additions close the SPLIT-NODE class**
 (marker and PII in different nodes — a `user_name_label` reading `"Delivery for"` beside a BARE
 `user_name`): (1) a **click envelope inherits the SCREEN rule's `redact`** —
