@@ -111,12 +111,17 @@ internal fun validateKnownKeys(
 
 // -- Click intent vocabulary (#1322) -----------------------------------------
 
-/** An identifier-shaped rule id or intent, printable in a rejection line (P7). */
-private val PRINTABLE_NAME = Regex("^[a-z][a-z0-9_.]{0,127}$")
+/**
+ * An identifier-shaped rule id or intent (`[a-z][a-z0-9_.]{0,127}`), printable in a rejection line (P7). A char scan,
+ * not a Kotlin `Regex`: the rule package builds no regex outside RegexSafety (RuleRegexEngineGuardTest, #1053).
+ */
+private fun isPrintableName(value: String): Boolean =
+    value.length in 1..128 && value[0] in 'a'..'z' &&
+        value.all { it in 'a'..'z' || it in '0'..'9' || it == '_' || it == '.' }
 
 /** [value] quoted when it is identifier-shaped, else described by length only: rule text never reaches the log (P7). */
 private fun printable(value: String): String =
-    if (PRINTABLE_NAME.matches(value)) "'$value'" else "a non-identifier value (${value.length} chars)"
+    if (isPrintableName(value)) "'$value'" else "a non-identifier value (${value.length} chars)"
 
 /**
  * A CLICK rule/branch's resolved [intent] must be in [StateMachineContract.CLICK_INTENTS] (#1322). Not isolable: a
