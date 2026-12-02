@@ -5,7 +5,6 @@ import cloud.trotter.log.gig.domain.evaluation.EconomyField
 import cloud.trotter.log.gig.domain.evaluation.EconomyFieldGroups
 import cloud.trotter.log.gig.domain.evaluation.SharedEconomy
 import cloud.trotter.log.gig.domain.evaluation.UserEconomy
-import cloud.trotter.log.gig.domain.evaluation.VehicleEconomyInputs
 import cloud.trotter.log.gig.domain.model.vehicle.*
 import cloud.trotter.log.gig.feature.setup.wizard.VEHICLE_NOT_LISTED
 import kotlinx.coroutines.CoroutineScope
@@ -34,7 +33,7 @@ class VehicleDraftTest {
         val profile = ElectricCar(kwhPer100Mi = 27.0, wear = WearProfile(tireSetCost = 900.0))
         val shared = SharedEconomy(electricityPricePerKwh = .22,
             userSetFields = setOf(EconomyField.ELECTRICITY_PRICE))
-        val economy = UserEconomy.from(VehicleEconomyInputs.from(profile, shared), shared)
+        val economy = UserEconomy.from(profile, shared)
 
         val state = VehicleDraftState.from(profile, economy, "", "", "", "", 1f, false)
 
@@ -50,7 +49,7 @@ class VehicleDraftTest {
     fun `from maps a sedan identity and falls back to the economy profile`() {
         val profile = GasCar(mpg = 32.0, year = "2020", make = "Toyota", model = "Corolla")
         val shared = SharedEconomy()
-        val economy = UserEconomy.from(VehicleEconomyInputs.from(profile, shared), shared)
+        val economy = UserEconomy.from(profile, shared)
         val expected = VehicleDraftState(
             profile = profile, year = "2020", make = "Toyota", model = "Corolla", trim = "Automatic",
             mpg = 32f, manualMpgEntry = true, lookupAllowed = true,

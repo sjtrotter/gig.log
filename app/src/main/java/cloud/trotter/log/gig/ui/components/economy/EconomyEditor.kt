@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import cloud.trotter.log.gig.R
 import cloud.trotter.log.gig.domain.format.Formats
 import cloud.trotter.log.gig.core.designsystem.theme.GigLogTheme
+import cloud.trotter.log.gig.domain.evaluation.CostPart
 import cloud.trotter.log.gig.domain.evaluation.EconomyField
 import cloud.trotter.log.gig.domain.evaluation.UserEconomy
 import cloud.trotter.log.gig.domain.model.vehicle.*
@@ -68,6 +69,9 @@ fun EconomyEditor(
 ) {
     val userSet = economy.userSetFields
     val fields = EconomyFieldGroups.fieldsFor(economy.vehicleProfile)
+    val wear = economy.wear
+    val fixed = economy.fixed
+    val includeDepreciation = fixed.includeDepreciation == true
     if (EconomyField.KWH_PER_100_MI in fields || EconomyField.WH_PER_MILE in fields) {
         DecimalInput(
             label = stringResource(if (EconomyField.WH_PER_MILE in fields) R.string.vehicle_wh_per_mile else R.string.vehicle_kwh_per_100_mi),
@@ -89,16 +93,16 @@ fun EconomyEditor(
     // -------- Tires --------
     EconomyAccordionRow(enabled = enabled,
         title = stringResource(R.string.economy_editor_tires_title),
-        summary = stringResource(R.string.economy_editor_per_mile_format, Formats.money3(economy.tireCostPerMile)),
+        summary = stringResource(R.string.economy_editor_per_mile_format, Formats.money3(economy.costPerMile(CostPart.TIRES))),
         isUserSet = EconomyField.TIRE_COST in userSet || EconomyField.TIRE_LIFETIME in userSet,
     ) {
         PairedCurrencyAndIntervalInput(
             costLabel = stringResource(R.string.economy_editor_tires_cost_label),
-            costValue = economy.tireSetCost,
+            costValue = wear.tireSetCost ?: 0.0,
             onCostChange = onTireCostChange, onIntervalChange = onTireLifetimeChange,
             costKey = "TIRE_COST", intervalKey = "TIRE_LIFETIME", enabled = enabled,
             intervalLabel = stringResource(R.string.economy_editor_lifetime_label),
-            intervalValue = economy.tireLifetimeMi
+            intervalValue = wear.tireLifetimeMi ?: 1.0
         )
     }
 
@@ -106,16 +110,16 @@ fun EconomyEditor(
     // -------- Oil changes --------
     EconomyAccordionRow(enabled = enabled,
         title = stringResource(R.string.economy_editor_oil_title),
-        summary = stringResource(R.string.economy_editor_per_mile_format, Formats.money3(economy.oilCostPerMile)),
+        summary = stringResource(R.string.economy_editor_per_mile_format, Formats.money3(economy.costPerMile(CostPart.OIL))),
         isUserSet = EconomyField.OIL_COST in userSet || EconomyField.OIL_INTERVAL in userSet,
     ) {
         PairedCurrencyAndIntervalInput(
             costLabel = stringResource(R.string.economy_editor_each_label),
-            costValue = economy.oilCost,
+            costValue = wear.oilCost ?: 0.0,
             onCostChange = onOilCostChange, onIntervalChange = onOilIntervalChange,
             costKey = "OIL_COST", intervalKey = "OIL_INTERVAL", enabled = enabled,
             intervalLabel = stringResource(R.string.economy_editor_every_label),
-            intervalValue = economy.oilIntervalMi
+            intervalValue = wear.oilIntervalMi ?: 1.0
         )
     }
 
@@ -124,16 +128,16 @@ fun EconomyEditor(
     // -------- Brakes --------
     EconomyAccordionRow(enabled = enabled,
         title = stringResource(R.string.economy_editor_brakes_title),
-        summary = stringResource(R.string.economy_editor_per_mile_format, Formats.money3(economy.brakesCostPerMile)),
+        summary = stringResource(R.string.economy_editor_per_mile_format, Formats.money3(economy.costPerMile(CostPart.BRAKES))),
         isUserSet = EconomyField.BRAKES_COST in userSet || EconomyField.BRAKES_INTERVAL in userSet,
     ) {
         PairedCurrencyAndIntervalInput(
             costLabel = stringResource(R.string.economy_editor_each_label),
-            costValue = economy.brakesCost,
+            costValue = wear.brakesCost ?: 0.0,
             onCostChange = onBrakesCostChange, onIntervalChange = onBrakesIntervalChange,
             costKey = "BRAKES_COST", intervalKey = "BRAKES_INTERVAL", enabled = enabled,
             intervalLabel = stringResource(R.string.economy_editor_every_label),
-            intervalValue = economy.brakesIntervalMi
+            intervalValue = wear.brakesIntervalMi ?: 1.0
         )
     }
 
@@ -141,16 +145,16 @@ fun EconomyEditor(
     // -------- Fluids --------
     EconomyAccordionRow(enabled = enabled,
         title = stringResource(R.string.economy_editor_fluids_title),
-        summary = stringResource(R.string.economy_editor_per_mile_format, Formats.money3(economy.fluidsCostPerMile)),
+        summary = stringResource(R.string.economy_editor_per_mile_format, Formats.money3(economy.costPerMile(CostPart.FLUIDS))),
         isUserSet = EconomyField.FLUIDS_COST in userSet || EconomyField.FLUIDS_INTERVAL in userSet,
     ) {
         PairedCurrencyAndIntervalInput(
             costLabel = stringResource(R.string.economy_editor_each_label),
-            costValue = economy.fluidsCost,
+            costValue = wear.fluidsCost ?: 0.0,
             onCostChange = onFluidsCostChange, onIntervalChange = onFluidsIntervalChange,
             costKey = "FLUIDS_COST", intervalKey = "FLUIDS_INTERVAL", enabled = enabled,
             intervalLabel = stringResource(R.string.economy_editor_every_label),
-            intervalValue = economy.fluidsIntervalMi
+            intervalValue = wear.fluidsIntervalMi ?: 1.0
         )
     }
 
@@ -160,16 +164,16 @@ fun EconomyEditor(
     // -------- Misc repairs --------
     EconomyAccordionRow(enabled = enabled,
         title = stringResource(R.string.economy_editor_misc_title),
-        summary = stringResource(R.string.economy_editor_per_mile_format, Formats.money3(economy.miscCostPerMile)),
+        summary = stringResource(R.string.economy_editor_per_mile_format, Formats.money3(economy.costPerMile(CostPart.MISC))),
         isUserSet = EconomyField.MISC_YEARLY in userSet || EconomyField.MISC_YEARLY_MI in userSet,
     ) {
         PairedCurrencyAndIntervalInput(
             costLabel = stringResource(R.string.economy_editor_misc_cost_label),
-            costValue = economy.miscYearly,
+            costValue = wear.miscYearly ?: 0.0,
             onCostChange = onMiscYearlyChange, onIntervalChange = onMiscMilesChange,
             costKey = "MISC_YEARLY", intervalKey = "MISC_YEARLY_MI", enabled = enabled,
             intervalLabel = stringResource(R.string.economy_editor_misc_interval_label),
-            intervalValue = economy.miscYearlyMi,
+            intervalValue = wear.miscYearlyMi ?: 1.0,
             intervalSuffix = stringResource(R.string.economy_editor_misc_interval_suffix),
             helperText = stringResource(R.string.economy_editor_misc_helper),
         )
@@ -179,45 +183,45 @@ fun EconomyEditor(
 
     if (EconomyField.CHAIN_COST in fields) {
         EconomyAccordionRow(enabled = enabled, title = stringResource(R.string.vehicle_chain),
-            summary = stringResource(R.string.economy_editor_per_mile_format, Formats.money3(economy.chainCostPerMile)),
+            summary = stringResource(R.string.economy_editor_per_mile_format, Formats.money3(economy.costPerMile(CostPart.CHAIN))),
             isUserSet = EconomyField.CHAIN_COST in userSet || EconomyField.CHAIN_LIFETIME in userSet) {
             PairedCurrencyAndIntervalInput(costLabel = stringResource(R.string.economy_editor_each_label),
-                costValue = economy.chainCost, onCostChange = onChainCostChange, onIntervalChange = onChainLifetimeChange,
+                costValue = wear.chainCost ?: 0.0, onCostChange = onChainCostChange, onIntervalChange = onChainLifetimeChange,
                 costKey = "CHAIN_COST", intervalKey = "CHAIN_LIFETIME", enabled = enabled,
                 intervalLabel = stringResource(R.string.economy_editor_lifetime_label),
-                intervalValue = economy.chainLifeMi)
+                intervalValue = wear.chainLifeMi ?: 1.0)
         }
     }
 
     if (EconomyField.BATTERY_COST in fields) {
         EconomyAccordionRow(enabled = enabled, title = stringResource(R.string.vehicle_battery),
-            summary = stringResource(R.string.economy_editor_per_mile_format, Formats.money3(economy.batteryCostPerMile)),
+            summary = stringResource(R.string.economy_editor_per_mile_format, Formats.money3(economy.costPerMile(CostPart.BATTERY))),
             isUserSet = EconomyField.BATTERY_COST in userSet || EconomyField.BATTERY_LIFETIME in userSet) {
             PairedCurrencyAndIntervalInput(costLabel = stringResource(R.string.economy_editor_each_label),
-                costValue = economy.batteryCost, onCostChange = onBatteryCostChange, onIntervalChange = onBatteryLifetimeChange,
+                costValue = wear.batteryCost ?: 0.0, onCostChange = onBatteryCostChange, onIntervalChange = onBatteryLifetimeChange,
                 costKey = "BATTERY_COST", intervalKey = "BATTERY_LIFETIME", enabled = enabled,
                 intervalLabel = stringResource(R.string.economy_editor_lifetime_label),
-                intervalValue = economy.batteryLifeMi)
+                intervalValue = wear.batteryLifeMi ?: 1.0)
         }
     }
 
     if (EconomyField.BELT_COST in fields) {
         EconomyAccordionRow(enabled = enabled, title = stringResource(R.string.vehicle_belt),
-            summary = stringResource(R.string.economy_editor_per_mile_format, Formats.money3(economy.beltCostPerMile)),
+            summary = stringResource(R.string.economy_editor_per_mile_format, Formats.money3(economy.costPerMile(CostPart.BELT))),
             isUserSet = EconomyField.BELT_COST in userSet || EconomyField.BELT_LIFETIME in userSet) {
             PairedCurrencyAndIntervalInput(costLabel = stringResource(R.string.economy_editor_each_label),
-                costValue = economy.beltCost, onCostChange = onBeltCostChange, onIntervalChange = onBeltLifetimeChange,
+                costValue = wear.beltCost ?: 0.0, onCostChange = onBeltCostChange, onIntervalChange = onBeltLifetimeChange,
                 costKey = "BELT_COST", intervalKey = "BELT_LIFETIME", enabled = enabled,
                 intervalLabel = stringResource(R.string.economy_editor_lifetime_label),
-                intervalValue = economy.beltLifeMi)
+                intervalValue = wear.beltLifeMi ?: 1.0)
         }
     }
 
     // -------- Depreciation --------
     EconomyAccordionRow(enabled = enabled,
         title = stringResource(R.string.economy_editor_depreciation_title),
-        summary = if (economy.includeDepreciation) {
-            stringResource(R.string.economy_editor_per_mile_format, Formats.money3(economy.depreciationCostPerMile))
+        summary = if (includeDepreciation) {
+            stringResource(R.string.economy_editor_per_mile_format, Formats.money3(economy.costPerMile(CostPart.DEPRECIATION)))
         } else {
             stringResource(R.string.economy_editor_depreciation_off)
         },
@@ -228,18 +232,18 @@ fun EconomyEditor(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.economy_editor_depreciation_include_label), modifier = Modifier.weight(1f))
             Switch(enabled = enabled,
-                checked = economy.includeDepreciation,
+                checked = includeDepreciation,
                 onCheckedChange = onDepreciationIncludeChange,
             )
         }
-        if (economy.includeDepreciation) {
+        if (includeDepreciation) {
             PairedCurrencyAndIntervalInput(
                 costLabel = stringResource(R.string.economy_editor_purchase_price_label),
-                costValue = economy.purchasePrice,
+                costValue = fixed.purchasePrice ?: 0.0,
                 onCostChange = onPurchasePriceChange, onIntervalChange = onLifetimeMilesChange,
                 costKey = "PURCHASE_PRICE", intervalKey = "TOTAL_LIFETIME_MI", enabled = enabled,
                 intervalLabel = stringResource(R.string.economy_editor_lifetime_label),
-                intervalValue = economy.totalLifetimeMi,
+                intervalValue = fixed.totalLifetimeMi ?: 1.0,
                 helperText = stringResource(R.string.economy_editor_depreciation_helper),
             )
         }
@@ -248,12 +252,12 @@ fun EconomyEditor(
     // -------- Insurance --------
     EconomyAccordionRow(enabled = enabled,
         title = stringResource(R.string.economy_editor_insurance_title),
-        summary = stringResource(R.string.economy_editor_per_mile_asterisk_format, Formats.money3(economy.insuranceCostPerMile)),
+        summary = stringResource(R.string.economy_editor_per_mile_asterisk_format, Formats.money3(economy.costPerMile(CostPart.INSURANCE))),
         isUserSet = EconomyField.INSURANCE_DELTA in userSet,
     ) {
         CurrencyInput(enabled = enabled,
             label = stringResource(R.string.economy_editor_insurance_label),
-            value = economy.insuranceDeltaPerMonth,
+            value = fixed.insuranceDeltaPerMonth ?: 0.0,
             onValueChange = onInsuranceChange, fieldKey = "INSURANCE_DELTA",
             suffix = stringResource(R.string.economy_editor_per_month_suffix),
         )
@@ -267,12 +271,12 @@ fun EconomyEditor(
     // -------- Registration --------
     EconomyAccordionRow(enabled = enabled,
         title = stringResource(R.string.economy_editor_registration_title),
-        summary = stringResource(R.string.economy_editor_per_mile_asterisk_format, Formats.money3(economy.registrationCostPerMile)),
+        summary = stringResource(R.string.economy_editor_per_mile_asterisk_format, Formats.money3(economy.costPerMile(CostPart.REGISTRATION))),
         isUserSet = EconomyField.REGISTRATION_DELTA in userSet,
     ) {
         CurrencyInput(enabled = enabled,
             label = stringResource(R.string.economy_editor_registration_label),
-            value = economy.registrationDeltaPerYear,
+            value = fixed.registrationDeltaPerYear ?: 0.0,
             onValueChange = onRegistrationChange, fieldKey = "REGISTRATION_DELTA",
             suffix = stringResource(R.string.economy_editor_per_year_suffix),
         )

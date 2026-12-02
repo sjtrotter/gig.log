@@ -9,6 +9,7 @@ import cloud.trotter.log.gig.core.datastore.settings.StoredPreference
 import cloud.trotter.log.gig.core.datastore.settings.StoredGasPrice
 import cloud.trotter.log.gig.core.datastore.vehicle.VehicleDataSource
 import cloud.trotter.log.gig.domain.model.vehicle.VehicleClass
+import cloud.trotter.log.gig.domain.evaluation.CostPart
 import cloud.trotter.log.gig.domain.evaluation.EconomyField
 import cloud.trotter.log.gig.domain.fuel.FuelPriceStamp
 import cloud.trotter.log.gig.domain.evaluation.EconomyDraft
@@ -44,10 +45,10 @@ class VehicleEconomyPreferenceTest {
         garage.addVehicle("EV", 2, ElectricCar())
         repo.updateElectricityPrice(.20)
         assertEquals(.06, repo.userEconomy.first().fuelCostPerMile, 1e-12)
-        assertEquals(0.0, repo.userEconomy.first().oilCostPerMile, 0.0)
+        assertEquals(0.0, repo.userEconomy.first().costPerMile(CostPart.OIL), 0.0)
         val bike = garage.addVehicle("E-bike", 3, EBike())
         assertEquals(.004, repo.userEconomy.first().fuelCostPerMile, 1e-12)
-        assertEquals(500.0 / 15_000, repo.userEconomy.first().batteryCostPerMile, 1e-12)
+        assertEquals(500.0 / 15_000, repo.userEconomy.first().costPerMile(CostPart.BATTERY), 1e-12)
         assertEquals(5.0, repo.userEconomy.first().effectiveAvgMinutesPerMile, 0.0)
         assertEquals(bike.id, repo.userEconomy.first().activeVehicleId)
         garage.addVehicle("Bicycle", 4, Bicycle())
@@ -67,8 +68,8 @@ class VehicleEconomyPreferenceTest {
         vehicleSource.save("unreadable", "old")
         val repo = AppPreferencesRepository(source, GarageRepository(vehicleSource), FuelFeedSwitch(source, backgroundScope))
         val economy = repo.userEconomy.first()
-        assertEquals(0.0, economy.tireSetCost, 0.0)
-        assertEquals(45_000.0, economy.tireLifetimeMi, 0.0)
+        assertEquals(0.0, economy.wear.tireSetCost!!, 0.0)
+        assertEquals(45_000.0, economy.wear.tireLifetimeMi!!, 0.0)
         assertTrue(economy.vehicleProfile is GasCar)
         assertNull(economy.activeVehicleId)
         assertEquals("unreadable", vehicleSource.stored.first().json)

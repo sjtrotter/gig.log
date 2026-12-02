@@ -33,7 +33,7 @@ object VehicleFactsMapper {
     fun map(vehicle: Vehicle, shared: SharedEconomy, usage: VehicleUsage, lastReading: LastOdometerReading?): VehicleFactsModel {
         val profile = vehicle.profile
         val inputs = VehicleEconomyInputs.from(profile, shared)
-        val disclosure = requireNotNull(inputs.disclosure)
+        val disclosure = inputs.disclosure
         val w = disclosure.wear
         val fixed = disclosure.fixed
         val own = EconomyFieldGroups.userSetFields(profile)

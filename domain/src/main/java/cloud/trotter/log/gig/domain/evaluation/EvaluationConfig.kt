@@ -43,8 +43,9 @@ data class EvaluationConfig(
     val timeConstants: Map<Platform, LearnedTimeConstants> = emptyMap(),
 
 ) {
-    fun travelSeedFor(platform: Platform): TimeConstantPair = userEconomy.vehicleInputs?.travel
-        ?.let { TimeConstantPair(it.minutesPerMile, it.basePickupMinutes) } ?: TimeConstantSeeds.seedFor(platform)
+    /** The vehicle's travel profile: the time model every platform's learned constants blend towards. */
+    val travelSeed: TimeConstantPair
+        get() = userEconomy.vehicleInputs.travel.let { TimeConstantPair(it.minutesPerMile, it.basePickupMinutes) }
 
     /**
      * #588: resolve THIS offer's [platform]'s learned pace + seed into [userEconomy], producing the
@@ -62,7 +63,7 @@ data class EvaluationConfig(
         val learned = shopRates[platform]
         val learnedRatio = itemsPerUnitRatios[platform]
         val time = timeConstants[platform]
-        val seed = travelSeedFor(platform)
+        val seed = travelSeed
         return copy(
             userEconomy = userEconomy.copy(
                 learnedMinutesPerMile = time?.median?.minutesPerMile,

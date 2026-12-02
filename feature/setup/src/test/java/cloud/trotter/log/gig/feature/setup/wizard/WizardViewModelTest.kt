@@ -17,7 +17,6 @@ import cloud.trotter.log.gig.domain.evaluation.EconomyField
 import cloud.trotter.log.gig.feature.setup.wizard.model.SaveFailure
 import cloud.trotter.log.gig.feature.setup.wizard.model.SaveStatus
 import cloud.trotter.log.gig.feature.setup.wizard.model.WizardStep
-import cloud.trotter.log.gig.domain.evaluation.VehicleEconomyInputs
 import cloud.trotter.log.gig.domain.evaluation.UserEconomy
 import cloud.trotter.log.gig.domain.model.vehicle.FuelType
 import cloud.trotter.log.gig.domain.model.vehicle.VehicleClass
@@ -207,7 +206,7 @@ class WizardViewModelTest {
         stubRepositories()
         whenever(appPreferencesRepository.vehicleLookupAllowed).thenReturn(flowOf(true))
         whenever(appPreferencesRepository.userEconomy)
-            .thenReturn(flowOf(UserEconomy(vehicleClass = VehicleClass.E_BIKE)))
+            .thenReturn(flowOf(UserEconomy(vehicleProfile = EBike())))
         val viewModel = WizardViewModel(
             strategyRepository, appPreferencesRepository, appStateRepository,
             vehicleRepository, gasPriceRepository, garageRepository, rulesFeedSwitch,
@@ -737,8 +736,7 @@ class WizardViewModelTest {
             wear = WearProfile(tireSetCost = 950.0), fixed = FixedCosts(false, insuranceDeltaPerMonth = 35.0)))
         whenever(garageRepository.garage).thenReturn(flowOf(Garage(listOf(active), active.id, true)))
         val shared = cloud.trotter.log.gig.domain.evaluation.SharedEconomy()
-        whenever(appPreferencesRepository.userEconomy).thenReturn(flowOf(UserEconomy.from(
-            VehicleEconomyInputs.from(active.profile, shared), shared)))
+        whenever(appPreferencesRepository.userEconomy).thenReturn(flowOf(UserEconomy.from(active.profile, shared)))
         val vm = WizardViewModel(strategyRepository, appPreferencesRepository, appStateRepository,
             vehicleRepository, gasPriceRepository, garageRepository, rulesFeedSwitch)
         testScheduler.advanceUntilIdle()
@@ -765,8 +763,7 @@ class WizardViewModelTest {
             wear = WearProfile(tireSetCost = 900.0)))
         whenever(garageRepository.garage).thenReturn(flowOf(Garage(listOf(active), active.id, true)))
         val shared = cloud.trotter.log.gig.domain.evaluation.SharedEconomy()
-        whenever(appPreferencesRepository.userEconomy).thenReturn(flowOf(UserEconomy.from(
-            VehicleEconomyInputs.from(active.profile, shared), shared)))
+        whenever(appPreferencesRepository.userEconomy).thenReturn(flowOf(UserEconomy.from(active.profile, shared)))
         val vm = WizardViewModel(strategyRepository, appPreferencesRepository, appStateRepository,
             vehicleRepository, gasPriceRepository, garageRepository, rulesFeedSwitch)
         testScheduler.advanceUntilIdle()
@@ -778,7 +775,7 @@ class WizardViewModelTest {
         assertNull(state.toVehicleProfile(vehicle).wear.tireLifetimeMi)
         assertEquals(900.0, state.toVehicleProfile(vehicle).wear.tireSetCost)
         assertEquals(VehiclePresets.cars.getValue(GasCarClass.SUV).wear.tireLifetimeMi!!,
-            state.toUserEconomy(vehicle).tireLifetimeMi, 0.0)
+            state.toUserEconomy(vehicle).wear.tireLifetimeMi!!, 0.0)
     }
 
     @Test
@@ -1045,7 +1042,7 @@ class WizardViewModelTest {
         stubRepositories()
         val active = Vehicle("active", null, 1L, LegacyProfile(mpg = 0.0).toTyped())
         whenever(garageRepository.garage).thenReturn(flowOf(Garage(listOf(active), active.id, true)))
-        whenever(appPreferencesRepository.userEconomy).thenReturn(flowOf(UserEconomy(vehicleMpg = 32.0)))
+        whenever(appPreferencesRepository.userEconomy).thenReturn(flowOf(UserEconomy(vehicleProfile = GasCar(mpg = 32.0))))
         val viewModel = WizardViewModel(
             strategyRepository, appPreferencesRepository, appStateRepository,
             vehicleRepository, gasPriceRepository, garageRepository, rulesFeedSwitch,

@@ -8,7 +8,7 @@ import kotlin.math.roundToInt
 
 class VehicleEconomyTest {
     private fun economy(profile: VehicleProfile, shared: SharedEconomy = SharedEconomy()): UserEconomy =
-        UserEconomy.from(VehicleEconomyInputs.from(profile, shared), shared)
+        UserEconomy.from(profile, shared)
 
     @Test fun `resolved consumption matches the economy for every profile type`() {
         val profiles = VehicleType.entries.map { it.defaultProfile() } + listOf(
@@ -90,33 +90,33 @@ class VehicleEconomyTest {
     @Test fun `an EV charges electricity`() {
         val ev = economy(ElectricCar())
         assertEquals(.045, ev.fuelCostPerMile, 1e-12)
-        assertEquals(0.0, ev.oilCostPerMile, 0.0)
+        assertEquals(0.0, ev.costPerMile(CostPart.OIL), 0.0)
         assertEquals(.08, economy(ElectricCar(40.0), SharedEconomy(electricityPricePerKwh = .20)).fuelCostPerMile, 1e-12)
     }
 
     @Test fun `an e-bike charges battery wear and tiny energy`() {
         val bike = economy(EBike())
         assertEquals(.003, bike.fuelCostPerMile, 1e-12)
-        assertEquals(500.0 / 15_000, bike.batteryCostPerMile, 1e-12)
-        assertEquals(1_800.0 / 20_000, bike.depreciationCostPerMile, 1e-12)
+        assertEquals(500.0 / 15_000, bike.costPerMile(CostPart.BATTERY), 1e-12)
+        assertEquals(1_800.0 / 20_000, bike.costPerMile(CostPart.DEPRECIATION), 1e-12)
         assertEquals(80.0 / 3_000 + 40.0 / 4_000 + 40.0 / 2_500 + 500.0 / 15_000 + 50.0 / 2_000,
-            bike.vehicleInputs!!.wearPerMile, 1e-12)
+            bike.vehicleInputs.wearPerMile, 1e-12)
     }
 
     @Test fun `a bicycle has no energy term`() {
         val bike = economy(Bicycle(), SharedEconomy(gasPricePerGallon = 100.0, electricityPricePerKwh = 100.0))
         assertEquals(0.0, bike.fuelCostPerMile, 0.0)
         assertTrue(bike.operatingCostPerMile > 0.0)
-        assertEquals(0.0, bike.batteryCostPerMile, 0.0)
+        assertEquals(0.0, bike.costPerMile(CostPart.BATTERY), 0.0)
     }
 
     @Test fun `hybrid motorcycle and both scooters use their own estimates`() {
         assertEquals(3.5 / 45, economy(HybridCar()).fuelCostPerMile, 1e-12)
-        assertEquals(60_000.0, economy(HybridCar()).brakesIntervalMi, 0.0)
-        assertEquals(.01, economy(Motorcycle()).chainCostPerMile, 1e-12)
+        assertEquals(60_000.0, economy(HybridCar()).wear.brakesIntervalMi!!, 0.0)
+        assertEquals(.01, economy(Motorcycle()).costPerMile(CostPart.CHAIN), 1e-12)
         assertEquals(3.5 / 90, economy(ScooterMoped()).fuelCostPerMile, 1e-12)
         assertEquals(.0045, economy(ScooterMoped(Powertrain.ELECTRIC)).fuelCostPerMile, 1e-12)
-        assertEquals(.008, economy(ScooterMoped()).beltCostPerMile, 1e-12)
+        assertEquals(.008, economy(ScooterMoped()).costPerMile(CostPart.BELT), 1e-12)
     }
 
     @Test fun `the active type changes the time profile`() {
@@ -170,7 +170,7 @@ class VehicleEconomyTest {
         val profile = GasCar(fixed = FixedCosts(insuranceDeltaPerMonth = 100.0))
         val resolved = economy(profile, shared)
         assertEquals(UserEconomy.DEFAULT_ANNUAL_MI, resolved.expectedAnnualMiles, 0.0)
-        assertEquals(1200.0 / UserEconomy.DEFAULT_ANNUAL_MI, resolved.insuranceCostPerMile, 1e-12)
+        assertEquals(1200.0 / UserEconomy.DEFAULT_ANNUAL_MI, resolved.costPerMile(CostPart.INSURANCE), 1e-12)
         val explicit = economy(profile.copy(fixed = profile.fixed.copy(expectedAnnualMiles = 12000.0)), shared)
         assertEquals(12000.0, explicit.expectedAnnualMiles, 0.0)
     }

@@ -129,7 +129,7 @@ class VehicleDetailsViewModelTest {
         val active = Vehicle("a", "A", 1, GasCar(fixed = FixedCosts(expectedAnnualMiles = 20_000.0)))
         val viewed = Vehicle("b", "B", 2, GasCar(fixed = FixedCosts(insuranceDeltaPerMonth = 100.0)))
         model("b", Garage(listOf(active, viewed), "a", true),
-            economy = UserEconomy(expectedAnnualMiles = 20_000.0))
+            economy = UserEconomy(vehicleProfile = active.profile))
         whenever(preferences.sharedEconomy).thenReturn(flowOf(SharedEconomy(expectedAnnualMiles = 10_000.0)))
         val fresh = fresh("b")
         runCurrent()

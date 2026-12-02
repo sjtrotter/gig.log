@@ -8,7 +8,7 @@ import cloud.trotter.log.gig.domain.evaluation.OfferEvaluation
 import cloud.trotter.log.gig.domain.evaluation.OfferEvaluator
 import cloud.trotter.log.gig.domain.evaluation.OfferQuality
 import cloud.trotter.log.gig.domain.evaluation.ScoringRule
-import cloud.trotter.log.gig.domain.evaluation.UserEconomy
+import cloud.trotter.log.gig.domain.evaluation.TestEconomies
 import cloud.trotter.log.gig.domain.model.event.AppEvent
 import cloud.trotter.log.gig.domain.model.event.AppEventType
 import cloud.trotter.log.gig.domain.model.event.SequencedAppEvent
@@ -19,7 +19,6 @@ import cloud.trotter.log.gig.domain.model.event.payload.SessionStartSource
 import cloud.trotter.log.gig.domain.model.offer.ParsedOffer
 import cloud.trotter.log.gig.domain.model.order.OrderType
 import cloud.trotter.log.gig.domain.model.order.ParsedOrder
-import cloud.trotter.log.gig.domain.model.vehicle.VehicleClass
 import cloud.trotter.log.gig.domain.state.Flow
 import cloud.trotter.log.gig.domain.state.Platform
 import org.junit.Assert.assertEquals
@@ -49,7 +48,7 @@ class UnreadPayOfferFoldTest {
     private val payout = ScoringRule.MetricRule(id = "payout", metricType = MetricType.PAYOUT, targetValue = 7.0f)
     private val config = EvaluationConfig(
         rules = listOf(payout),
-        userEconomy = UserEconomy(vehicleClass = VehicleClass.SEDAN, vehicleMpg = 20.0, gasPricePerGallon = 4.0),
+        userEconomy = TestEconomies.fuelOnly(mpg = 20.0, gasPricePerGallon = 4.0),
     )
 
     private fun parsed(pay: Double?) = ParsedOffer(

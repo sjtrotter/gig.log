@@ -4,7 +4,6 @@ import cloud.trotter.log.gig.domain.model.offer.OfferQuoteBasis
 import cloud.trotter.log.gig.domain.model.offer.ParsedOffer
 import cloud.trotter.log.gig.domain.model.order.OrderType
 import cloud.trotter.log.gig.domain.model.order.ParsedOrder
-import cloud.trotter.log.gig.domain.model.vehicle.VehicleClass
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.encodeToJsonElement
@@ -27,7 +26,7 @@ class OfferEvaluatorMissingPayTest {
     private val evaluator = OfferEvaluator()
 
     /** A costly economy, so a net figure computed off a `$0` pay would be visibly negative. */
-    private val economy = UserEconomy(vehicleClass = VehicleClass.SEDAN, vehicleMpg = 20.0, gasPricePerGallon = 4.0)
+    private val economy = TestEconomies.fuelOnly(mpg = 20.0, gasPricePerGallon = 4.0)
 
     private fun config(vararg rules: ScoringRule) = EvaluationConfig(
         rules = rules.toList().ifEmpty { listOf(payoutRule()) }, userEconomy = economy,
