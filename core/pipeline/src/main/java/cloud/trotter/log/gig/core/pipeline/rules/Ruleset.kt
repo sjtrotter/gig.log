@@ -84,6 +84,20 @@ class Ruleset<TInput>(
     private val evalOrderByPlatform: Map<String, List<CompiledRule<TInput>>> =
         evalOrder.groupBy { it.id.substringBefore('.', "") }
 
+    /**
+     * The rule-id namespaces (platform wires) [matchFirst] can recognize a frame for (#1715): those with
+     * at least one rule carrying a branch that is neither sensitive nor noise. A sensitive or noise match
+     * is dropped by the content gate before admission, so a platform with only those rules, or none,
+     * admits nothing but UNKNOWN frames. Keyed exactly as [evalOrderByPlatform], the partition
+     * [matchFirst] reads, so it answers for the same rules. A branch with no shape counts.
+     */
+    val recognizingPlatforms: Set<String> = evalOrderByPlatform
+        .filterValues { rules -> rules.any { rule -> rule.branches.any { it.recognizes } } }
+        .keys
+
+    private val CompiledBranch<TInput>.recognizes: Boolean
+        get() = shape.let { it == null || it !in BLOCKING_SHAPES }
+
     /** Rule lookup by id (#598) — the capture-redaction seam fetches a
      *  recognized rule's compiled `redact` block without exposing the list. */
     private val byId: Map<String, CompiledRule<TInput>> = sorted.associateBy { it.id }

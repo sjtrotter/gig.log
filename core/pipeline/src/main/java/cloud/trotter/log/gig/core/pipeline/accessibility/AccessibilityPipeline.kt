@@ -230,8 +230,9 @@ class AccessibilityPipeline @Inject constructor(
             // Screens only: a click/notification carries no recognition-coverage signal about
             // the screen surface, and mixing them would dilute the denominator. Fail-open: the
             // monitor swallows everything, so a broken alarm can never cost a frame.
+            // The classifying generation decides whether the platform has rules to be measured against (#1715).
             if (event is PipelineEvent.Screen) {
-                recognitionHealth.onScreenAdmitted(event.packageName, obs)
+                recognitionHealth.onScreenAdmitted(event.packageName, obs, classified.redaction as? RuleGeneration)
                 // #1630 shadow seam, after the health sample so the frame's row exists first: the frame, the
                 // generation that classified it (a screen's redaction source is that generation) and the live result
                 // go to the shadow worker's queue. No candidate runs on this thread; the worker applies the UNKNOWN

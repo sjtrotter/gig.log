@@ -110,8 +110,8 @@ object ParsedFieldsFactory {
         return try {
             when (shape) {
                 // Shapes that require no parsed fields
-                "sensitive" -> ParsedFields.SensitiveFields()
-                "noise" -> ParsedFields.NoiseFields()
+                SENSITIVE_SHAPE -> ParsedFields.SensitiveFields()
+                NOISE_SHAPE -> ParsedFields.NoiseFields()
                 "none" -> ParsedFields.None
 
                 // Shapes that require parsed fields

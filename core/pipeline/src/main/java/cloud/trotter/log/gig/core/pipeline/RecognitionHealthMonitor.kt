@@ -1,5 +1,6 @@
 package cloud.trotter.log.gig.core.pipeline
 
+import cloud.trotter.log.gig.core.pipeline.rules.RuleGeneration
 import cloud.trotter.log.gig.domain.census.HealthSink
 import cloud.trotter.log.gig.domain.di.ApplicationScope
 import cloud.trotter.log.gig.domain.di.IoDispatcher
@@ -52,6 +53,25 @@ import javax.inject.Singleton
  * `UnknownSuppressor`'s burst cap (200 distinct UNKNOWN frames, re-armed after a 30-minute gap) no
  * UNKNOWN frame reaches this monitor, so a rate would read a live break as healthy.
  *
+ * **Only a platform with rules can raise the UNKNOWN cause (#1715).** A platform whose classifying
+ * generation has no screen rule that can recognize a frame (none, or only sensitive and noise rules)
+ * admits nothing but UNKNOWN frames by design, so its rate says nothing about broken rules. Two windows
+ * run side by side: [censusHealth] samples every admitted frame and feeds only the census trip count
+ * ([HealthSink.onTrip]), which this change leaves as it was; [incidentHealth] samples only frames whose
+ * generation recognizes the platform and alone raises the cause, its WARN and so the notice and the Home
+ * card. The two windows see the same frames, and so trip on the same frame, only while every admission of
+ * the platform is ruled: 49 unruled UNKNOWN frames then 1 ruled one fill and trip the census window while
+ * the incident window holds one sample. A platform whose rules arrive in a later generation starts its
+ * incident window empty, so the UNKNOWN run from before the rules cannot trip it.
+ *
+ * What is guaranteed is narrow: an unruled frame adds no sample to the incident window, so it can never
+ * trip a NEW UNKNOWN cause. It is skipped, not a reset: ruled samples taken before the platform's rules
+ * left a generation still count when they return. And an incident already open keeps its course on any
+ * frame: an unruled frame still steps the parse-rot tracker, and a notice held back by the daily limit
+ * can become due, and post, on an unruled frame. The rules question fails open: a frame with no
+ * classifying generation, or a failed read, counts as ruled, because a missed real notice is the silent
+ * failure this alarm exists to catch and a spurious one is only the noise #1715 removes.
+ *
  * **Fail-open, absolutely.** This is called from inside the sensing flow, one call per admitted
  * frame. Every path is wrapped in `catch (Throwable)` (only `CancellationException` rethrown —
  * the #909 rule), because a health diagnostic that can kill the pipeline would be the very
@@ -83,6 +103,9 @@ class RecognitionHealthMonitor @Inject constructor(
 
     /** What one frame decided; logged outside the lock. */
     private class FrameOutcome(
+        /** The census window's trip (every admitted frame); recorded on the sink, never a notice. */
+        val censusTrip: RecognitionHealth.Alarm?,
+        /** The incident window's trip (ruled frames only); the UNKNOWN cause and its WARN. */
         val alarm: RecognitionHealth.Alarm?,
         val edges: List<RotEdge>,
         /** The parse-sample attempts the frame completed (#1571); handed to the sink outside the lock. */
@@ -93,7 +116,8 @@ class RecognitionHealthMonitor @Inject constructor(
     )
 
     private val lock = Any()
-    private val health = RecognitionHealth()
+    private val censusHealth = RecognitionHealth()
+    private val incidentHealth = RecognitionHealth()
     private val rot = ParseRotTracker()
     private val book = RecognitionIncidentBook()
     private var loaded = false
@@ -137,8 +161,9 @@ class RecognitionHealthMonitor @Inject constructor(
      *
      * @param packageName the window's real package (the frame's own attribution).
      * @param obs the admitted screen (any flow observation of a screen event), with its recognition and version stamps.
+     * @param generation the generation that classified [obs]; null when not known, which counts as ruled (fail-open).
      */
-    fun onScreenAdmitted(packageName: String?, obs: Observation.FlowObservation) {
+    fun onScreenAdmitted(packageName: String?, obs: Observation.FlowObservation, generation: RuleGeneration? = null) {
         val unknown = obs.target == UNKNOWN_TARGET
         try {
             val platform = Platform.fromPackage(packageName)
@@ -153,9 +178,10 @@ class RecognitionHealthMonitor @Inject constructor(
 
             val screen = obs as? Observation.Screen
             val shortfalls = screen?.parseShortfalls.orEmpty()
+            val ruled = isRuled(generation, wire)
             val frame = synchronized(lock) {
                 decide(
-                    wire, obs.timestamp, obs.metadata.platformAppVersion, unknown,
+                    wire, ruled, obs.timestamp, obs.metadata.platformAppVersion, unknown,
                     obs.ruleId.takeUnless { unknown }, screen?.matchedShape.takeUnless { unknown }, shortfalls,
                 )
             }
@@ -182,13 +208,25 @@ class RecognitionHealthMonitor @Inject constructor(
                 }
             }
 
-            frame.alarm?.let { alarm ->
+            frame.censusTrip?.let { trip ->
                 try {
                     sink.onTrip(obs.timestamp, wire, obs.metadata.platformAppVersion)
                 } catch (t: Throwable) {
                     Timber.tag(TAG).w("Health ledger record failed — sensing unaffected")
                 }
+                // #1715: the same share on a platform the frame's rules cannot recognize is expected, not a break.
+                if (frame.alarm == null && !ruled) {
+                    Timber.tag(TAG).d(
+                        "Recognition health: %d%% of the last %d %s frames classified UNKNOWN; the platform has no " +
+                            "screen rules, so no incident (#1715)",
+                        trip.unknownPercent,
+                        RecognitionHealth.WINDOW_SIZE,
+                        trip.platformWire,
+                    )
+                }
+            }
 
+            frame.alarm?.let { alarm ->
                 // WARN, not ERROR: a defended invariant fired and the app is degraded, but nothing
                 // is lost or crashed (principle 7). PII-free by construction — a platform wire and
                 // a percentage, no screen text.
@@ -213,6 +251,17 @@ class RecognitionHealthMonitor @Inject constructor(
         }
     }
 
+    /**
+     * Whether [generation] can recognize a screen of [platformWire] (#1715). Fails open: no generation (a caller
+     * that does not know it, or [RuleGeneration.EMPTY], which no admitted frame carries) or a failed read is ruled.
+     */
+    private fun isRuled(generation: RuleGeneration?, platformWire: String): Boolean = try {
+        generation == null || generation === RuleGeneration.EMPTY ||
+            platformWire in generation.screens.recognizingPlatforms
+    } catch (t: Throwable) {
+        true
+    }
+
     /** The platform's rules in an open parse-rot incident. */
     private fun openRotRules(platformWire: String): Set<String> =
         _open.value.firstOrNull { it.platformWire == platformWire }?.parseRot?.mapTo(HashSet()) { it.ruleId }.orEmpty()
@@ -220,6 +269,7 @@ class RecognitionHealthMonitor @Inject constructor(
     /** Called under [lock]. Applies the frame's edges to the book and enqueues what they decided. */
     private fun decide(
         wire: String,
+        ruled: Boolean,
         timestamp: Long,
         platformAppVersion: String?,
         unknown: Boolean,
@@ -227,7 +277,8 @@ class RecognitionHealthMonitor @Inject constructor(
         winnerShape: String?,
         shortfalls: List<ParseShortfall>,
     ): FrameOutcome {
-        val alarm = health.record(wire, unknown)
+        val censusTrip = censusHealth.record(wire, unknown)
+        val alarm = if (ruled) incidentHealth.record(wire, unknown) else null
         val step = rot.step(wire, timestamp, platformAppVersion, winnerRuleId, winnerShape, shortfalls)
         val edges = step.edges
         val openedBefore = if (edges.any { it is RotEdge.Cleared }) {
@@ -253,7 +304,7 @@ class RecognitionHealthMonitor @Inject constructor(
         closed.forEach { actions.trySend(Action.Close(it)) }
         notice?.let { actions.trySend(Action.Post(it, book.lastNoticeAt())) }
 
-        return FrameOutcome(alarm, edges, step.attempts, openedBefore?.takeIf { closed.isNotEmpty() }, notice)
+        return FrameOutcome(censusTrip, alarm, edges, step.attempts, openedBefore?.takeIf { closed.isNotEmpty() }, notice)
     }
 
     /** The #1560 log lines: our own identifiers, counts and minutes only (principle 7). */

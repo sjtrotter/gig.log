@@ -95,9 +95,10 @@ class AccessibilityPipelineShadowSeamTest {
             override val graceConfig = MutableStateFlow(emptyMap<Platform, GraceConfig>())
         }
         val worker = mock<ShadowWorker>()
+        val health = mock<RecognitionHealthMonitor>()
         val pipeline = AccessibilityPipeline(
             content, state, windows, source, classifier, capture, preferences, PipelineStats(),
-            mock<RecognitionHealthMonitor>(), mock<SkeletonPublisher>(), worker,
+            health, mock<SkeletonPublisher>(), worker,
         )
 
         backgroundScope.launch { pipeline.output().collect {} }
@@ -110,5 +111,7 @@ class AccessibilityPipelineShadowSeamTest {
         )
         assertEquals(listOf("live", "unknown"), trees.allValues.map { it.text })
         assertEquals(listOf(true, false), liveWon.allValues)
+        // #1715: the health sample gets the same classifying generation, which decides whether the platform has rules.
+        verify(health, times(2)).onScreenAdmitted(eq(doordash), any(), same(generation))
     }
 }
