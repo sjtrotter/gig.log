@@ -13,7 +13,7 @@ import org.junit.Test
 
 class DeliveryCorrectionsTest {
     @Test
-    fun `pay corrections preserve frozen economics and the legacy suspect-receipt gap`() {
+    fun `pay corrections preserve frozen economics and block a suspect receipt like DELIVERY_ADJUSTMENT (#1428)`() {
         val machine = row()
         val manual = machine.copy(payBasis = PayBasis.MANUAL, realizedMiles = null, netProfit = 10.0)
         val uncosted = machine.copy(frozenCostPerMile = null, netProfit = null)
@@ -32,10 +32,10 @@ class DeliveryCorrectionsTest {
             Case("machine without frozen cpm", uncosted, fold, CorrectionOutcome.Write(uncosted.copy(
                 realizedPay = 12.0, payBasis = PayBasis.USER_CORRECTED, netProfit = null, driverAdjustedAt = 6_000,
             ))),
-            // PAY_ADJUSTMENT intentionally has no SUSPECT_FULL_RECEIPT guard today.
-            Case("suspect receipt still accepts legacy pay", suspect, fold, CorrectionOutcome.Write(suspect.copy(
-                realizedPay = 12.0, payBasis = PayBasis.USER_CORRECTED, netProfit = 10.75, driverAdjustedAt = 6_000,
-            ))),
+            // #1428: the same #653 lock as DELIVERY_ADJUSTMENT — the row is unchanged and unstamped.
+            Case("suspect receipt refuses legacy pay", suspect, fold, CorrectionOutcome.Write(
+                suspect.copy(), listOf(CorrectionFollowUp.PayTipBlockedOnSuspectReceipt),
+            )),
         )
         for (case in cases) {
             assertOutcome(case.name, case.expected, DeliveryCorrections.applyPay(case.input, case.fold, 6_000))

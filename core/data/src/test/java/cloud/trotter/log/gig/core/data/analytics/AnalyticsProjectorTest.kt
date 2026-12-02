@@ -771,7 +771,7 @@ class AnalyticsProjectorTest {
             watermarkSequenceId = analyticsDao.getWatermark()!!.watermarkSequenceId, projectorVersion = 15))
         projector().catchUp()
         assertEquals(row, analyticsDao.deliveryRecord(seq))
-        assertEquals(20, analyticsDao.getWatermark()!!.projectorVersion)
+        assertEquals(21, analyticsDao.getWatermark()!!.projectorVersion)
     }
 
     @Test
@@ -913,7 +913,7 @@ class AnalyticsProjectorTest {
         analyticsDao.upsertDelivery(initial.copy(netProfit = null))
         analyticsDao.setWatermark(AnalyticsProjectionStateEntity(watermarkSequenceId = seq, projectorVersion = 11))
         projector().catchUp()
-        assertEquals(20, analyticsDao.getWatermark()!!.projectorVersion)
+        assertEquals(21, analyticsDao.getWatermark()!!.projectorVersion)
         assertEquals(initial, analyticsDao.deliveryRecord(seq))
 
         insert(
@@ -1422,6 +1422,36 @@ class AnalyticsProjectorTest {
         while (live.processBatch(limit = 1) != null) { /* drain one event at a time */ }
 
         assertEquals("across batches == single batch: the PA still wins", 20.0, analyticsDao.deliveryRecord(seq)!!.realizedPay!!, 1e-9)
+    }
+
+    @Test
+    fun `a legacy PAY_ADJUSTMENT on a SUSPECT_FULL_RECEIPT row is blocked like a DELIVERY_ADJUSTMENT (#1428)`() = runBlocking {
+        val seq = seedSuspectFullReceiptRow()
+        projector().catchUp()
+        val suspect = analyticsDao.deliveryRecord(seq)!!
+        assertEquals("SUSPECT_FULL_RECEIPT", suspect.payBasis)
+        assertNull(suspect.realizedPay)
+
+        insert(
+            AppEventType.PAY_ADJUSTMENT, "S1", 6_000,
+            PayAdjustmentPayload(targetEventSequenceId = seq, sessionId = "S1", newPay = 10.0),
+        )
+        projector().catchUp()
+        val afterPay = analyticsDao.deliveryRecord(seq)!!
+        assertEquals("the legacy pay edit leaves the suspect row's money empty and unowned", suspect, afterPay)
+        assertNull(afterPay.driverAdjustedAt)
+
+        insert(
+            AppEventType.DELIVERY_ADJUSTMENT, "S1", 7_000,
+            DeliveryAdjustmentPayload(targetEventSequenceId = seq, sessionId = "S1", newPay = 10.0, newTip = 2.0),
+        )
+        projector().catchUp()
+        assertEquals("both correction events reach the same row", afterPay, analyticsDao.deliveryRecord(seq))
+
+        // The PROJECTOR_VERSION bump's from-zero refold applies the same block to history.
+        analyticsDao.setWatermark(AnalyticsProjectionStateEntity(watermarkSequenceId = seq + 2, projectorVersion = 99))
+        projector().catchUp()
+        assertEquals(afterPay, analyticsDao.deliveryRecord(seq))
     }
 
     /** A prior identity-bearing drop of J1, then an identity-less whole-receipt drop → SUSPECT_FULL_RECEIPT. */
@@ -2067,7 +2097,7 @@ class AnalyticsProjectorTest {
         projector().catchUp()
         assertEquals(rows, dao.observations(AppEventType.OFFER_ACCEPTED.name).first())
         assertEquals(learned, TimeConstantRepository(dao).learnedTimeConstants.first())
-        assertEquals(20, analyticsDao.getWatermark()!!.projectorVersion)
+        assertEquals(21, analyticsDao.getWatermark()!!.projectorVersion)
     }
 
     @Test

@@ -23,7 +23,14 @@ internal class DeliveryCorrectionApply(
             Timber.tag(TAG).w("PAY_ADJUSTMENT: target row %d not found", adj.targetEventSequenceId)
             return true
         }
-        analyticsDao.upsertDelivery(DeliveryCorrections.applyPay(row, adj, occurredAt).row)
+        val outcome = DeliveryCorrections.applyPay(row, adj, occurredAt)
+        if (CorrectionFollowUp.PayTipBlockedOnSuspectReceipt in outcome.followUps) {
+            Timber.tag(TAG).w(
+                "PAY_ADJUSTMENT: pay edit blocked on SUSPECT_FULL_RECEIPT row %d (#653 double-count guard)",
+                adj.targetEventSequenceId,
+            )
+        }
+        analyticsDao.upsertDelivery(outcome.row)
         return false
     }
 
