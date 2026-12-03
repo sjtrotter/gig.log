@@ -48,6 +48,8 @@ internal data class InternalObsPayload(
     // #1533: the manual end-shift command's target session and chosen end; old rows default to null.
     val sessionId: String? = null,
     val endAt: Long? = null,
+    // #1056: a screen's read time, which the settle gate's freshness test reads; old rows default to null.
+    val acquiredAt: Long? = null,
 )
 
 /**
@@ -136,8 +138,12 @@ class ObservationJournal @Inject constructor(
     }
 
     private fun internalPayloadOf(obs: Observation): InternalObsPayload? = when (obs) {
-        is Observation.Screen -> if (obs.offerSurface != null || obs.idleSurface != null) {
-            InternalObsPayload(offerSurface = obs.offerSurface?.wire, idleSurface = obs.idleSurface?.wire)
+        is Observation.Screen -> if (obs.offerSurface != null || obs.idleSurface != null || obs.acquiredAt != null) {
+            InternalObsPayload(
+                offerSurface = obs.offerSurface?.wire,
+                idleSurface = obs.idleSurface?.wire,
+                acquiredAt = obs.acquiredAt,
+            )
         } else null
         is Observation.Timeout ->
             if (obs.targetPlatform != null || obs.payload != null) {
@@ -183,6 +189,7 @@ class ObservationJournal @Inject constructor(
                 target = ruleId?.substringAfterLast('.'),
                 offerSurface = payload?.offerSurface?.let(OfferSurface::fromWire),
                 idleSurface = payload?.idleSurface?.let(IdleSurface::fromWire),
+                acquiredAt = payload?.acquiredAt,
             )
 
             "accessibility.click" -> Observation.Click(

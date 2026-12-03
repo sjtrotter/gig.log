@@ -26,9 +26,11 @@ import cloud.trotter.log.gig.domain.pipeline.UNKNOWN_TARGET
  *    by a content hash (tree `stableHash` / notification `contentHash`) in a
  *    rolling seen-set, separate from `lastIdentity`.
  *
- * [forget] (#1056) is the one way state outside the gate clears `lastIdentity`: after a confirmed resume
- * the unchanged screen has to reach the state machine once more. `admit` runs on the sensing upstream
- * and `forget` on the effect engine's worker, so both hold the gate's lock.
+ * [readmitAfter] (#1056) lets an unchanged screen reach the state machine once more after a confirmed
+ * resume: the first frame of that platform ACQUIRED after the mark is admitted even when identical, and
+ * spends the mark. A frame read before the mark (one still in flight from before the resume) is handled
+ * exactly as before and never spends it. `admit` runs on the sensing upstream and `readmitAfter` on the
+ * effect engine's worker, so both hold the gate's lock.
  */
 internal class FrameGate(
     private val unknownSuppressor: UnknownSuppressor = UnknownSuppressor(),
@@ -42,8 +44,8 @@ internal class FrameGate(
      */
     private var lastNotificationContentHash: Int? = null
 
-    /** The platform of the frame that set [lastIdentity] (#1056); identities do not name their platform. */
-    private var lastPlatform: Platform? = null
+    /** #1056: per platform, the instant after which its first acquired frame is admitted even if identical. */
+    private val readmitMarks = HashMap<Platform, Long>()
 
     /**
      * @param contentHash content-bearing hash for UNKNOWN frames (null = no
@@ -67,11 +69,17 @@ internal class FrameGate(
      *   ongoing heartbeat notification whose body may churn on every
      *   repost, where mixing would turn a benign repost into per-repost
      *   spam) — it then keeps the old pure-identity dedup.
+     * @param acquiredAt (#1056) when the frame's content was read; only a [readmitAfter] mark reads it.
      * @return true if the frame should be captured (and, for known targets,
      *   forwarded onward).
      */
     @Synchronized
-    fun admit(obs: Observation, contentHash: Int?, mixNotificationContent: Boolean = true): Boolean {
+    fun admit(
+        obs: Observation,
+        contentHash: Int?,
+        mixNotificationContent: Boolean = true,
+        acquiredAt: Long = obs.timestamp,
+    ): Boolean {
         // Null identity = never dedup (#366: clicks). It still CLEARS
         // lastIdentity below, preserving the old behavior where a click's
         // unique hash reset screen dedup (same screen re-forwards after it).
@@ -81,14 +89,15 @@ internal class FrameGate(
             val contentChanged = isMixableNotification &&
                 contentHash != null &&
                 contentHash != lastNotificationContentHash
-            if (!contentChanged) return false
+            if (!contentChanged && !readmits(obs, acquiredAt)) return false
         }
 
         val target = (obs as? Observation.FlowObservation)?.target
         if (target != UNKNOWN_TARGET) {
             lastIdentity = identity
             lastNotificationContentHash = if (isMixableNotification) contentHash else null
-            lastPlatform = obs.platform
+            // Any recognized frame of the platform read after the mark is the fresh sighting: spent.
+            if (readmits(obs, acquiredAt)) readmitMarks.remove(obs.platform)
             return true
         }
         if (contentHash == null) return true
@@ -96,21 +105,18 @@ internal class FrameGate(
     }
 
     /**
-     * #1056: forget the last admitted identity when [platform]'s frame set it, so the next identical frame
-     * is admitted once and then dedups as before. Another platform's last identity is kept: that platform's
-     * next frame already differs from it. UNKNOWN suppression is not touched.
+     * #1056: admit [platform]'s first recognized frame acquired at or after [at] once, even if identical to the
+     * last admitted one; dedup then resumes as before. A later call replaces the mark. UNKNOWN suppression is
+     * not touched.
      */
     @Synchronized
-    fun forget(platform: Platform) {
-        if (lastIdentity == null || lastPlatform != platform) {
-            Timber.tag("Pipeline").d("Readmit %s: last admitted frame is not its own, nothing to forget", platform.wire)
-            return
-        }
-        lastIdentity = null
-        lastNotificationContentHash = null
-        lastPlatform = null
-        Timber.tag("Pipeline").d("Readmit %s: last identity forgotten, the next frame is admitted", platform.wire)
+    fun readmitAfter(platform: Platform, at: Long) {
+        readmitMarks[platform] = at
+        Timber.tag("Pipeline").d("Readmit %s: the next frame read from now on is admitted", platform.wire)
     }
+
+    private fun readmits(obs: Observation, acquiredAt: Long): Boolean =
+        readmitMarks[obs.platform]?.let { acquiredAt >= it } == true
 }
 
 /**

@@ -7,8 +7,8 @@ import cloud.trotter.log.gig.domain.state.Platform
  *
  * The pipeline's frame gate drops a screen frame identical to the last one it admitted, so after a
  * confirmed resume the unchanged idle screen never reaches the state machine and a running total parked
- * before the pause cannot be confirmed. [readmit] forgets that last screen identity when it is
- * [platform]'s, so the next identical frame is admitted once. The notification gate is untouched.
+ * before the pause cannot be confirmed. [readmit] re-reads the window and admits [platform]'s first frame
+ * read from then on once, even if identical. The notification gate is untouched.
  * `AccessibilityPipeline` (`:core:pipeline`) owns it.
  */
 fun interface ScreenReadmission {

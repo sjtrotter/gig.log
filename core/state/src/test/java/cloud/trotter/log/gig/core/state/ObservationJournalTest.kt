@@ -318,6 +318,22 @@ class ObservationJournalTest {
     }
 
     @Test
+    fun `a Screen's acquiredAt survives the round-trip and old rows decode null (#1056)`() = runTest {
+        val journal = ObservationJournal(FakeObservationDao())
+        val obs = Observation.Screen(
+            timestamp = 9L, captureId = null, ruleId = "test.screen.idle",
+            metadata = ReplayMetadata.EMPTY, flow = Flow.Idle, modeHint = Mode.Online,
+            parsed = ParsedFields.None,
+            acquiredAt = 5L,
+        )
+        with(journal) {
+            val row = obs.toEntity(state(9))
+            assertEquals(5L, (row.toObservation() as Observation.Screen).acquiredAt)
+            assertNull((row.copy(payloadJson = null).toObservation() as Observation.Screen).acquiredAt)
+        }
+    }
+
+    @Test
     fun `flow observations round-trip their parsed fields`() = runTest {
         val dao = FakeObservationDao()
         val journal = ObservationJournal(dao)

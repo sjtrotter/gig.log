@@ -80,29 +80,32 @@ class AccessibilityPipeline @Inject constructor(
      * pipeline keeps its own.
      *
      * The effect waits in the engine's queue while sensing runs on, so the unchanged frame may already have
-     * been dropped before [FrameGate.forget] ran, and a static screen sends no further event. So the forget
-     * is followed by a re-read of the current window ([AccessibilitySource.requestResample]); that frame
-     * enters the stream after the forget and is admitted.
+     * been dropped, and a static screen sends no further event. So the gate is marked with NOW and the
+     * current window is re-read ([AccessibilitySource.requestResample]). Freshness is the frame's ACQUISITION
+     * time ([PipelineEvent.Screen.timestamp], stamped as each sub-pipeline hands over its tree, before any
+     * buffering): a frame read before the mark and still in flight neither spends the mark nor counts.
      */
     override fun readmit(platform: Platform) {
-        frameGate.forget(platform)
+        frameGate.readmitAfter(platform, clock.millis())
         source.requestResample()
     }
 
     // ── Source flows ────────────────────────────────────────────────────
 
+    // #1056: stamped on each sub-pipeline's own coroutine, right after its tree read and BEFORE the merge buffer,
+    // so the timestamp is when the screen was read, not when the merged stream got round to it.
     private fun screenEvents(): Flow<PipelineEvent.Screen> = merge(
-        contentChangedPipeline.output(),
-        stateChangedPipeline.output(),
-        windowsChangedPipeline.output(),
-    ).map { snapshot ->
-        PipelineEvent.Screen(
-            timestamp = clock.millis(),
-            tree = snapshot.tree,
-            snapshot = snapshot,
-            packageName = snapshot.packageName,
-        )
-    }
+        contentChangedPipeline.output().map(::acquired),
+        stateChangedPipeline.output().map(::acquired),
+        windowsChangedPipeline.output().map(::acquired),
+    )
+
+    private fun acquired(snapshot: TreeSnapshot) = PipelineEvent.Screen(
+        timestamp = clock.millis(),
+        tree = snapshot.tree,
+        snapshot = snapshot,
+        packageName = snapshot.packageName,
+    )
 
     private fun clickEvents(): Flow<PipelineEvent.Click> = source.events
         .filter { it.type == AccessibilityEvent.TYPE_VIEW_CLICKED }
@@ -183,7 +186,7 @@ class AccessibilityPipeline @Inject constructor(
         }
         // Classify through the unified rule engine (typed: FlowObservation, #361). The
         // classifying generation rides along to the capture stage (#1568).
-        .map { event -> classifier.classifyFrame(event) to event }
+        .map { event -> classifier.classifyFrame(event).withAcquisition(event) to event }
 
         // Gate: drop sensitive/noise observations (pledge: never store or
         // forward) — the shared content gate (#399).
@@ -231,7 +234,7 @@ class AccessibilityPipeline @Inject constructor(
             if (obs is Observation.Click && event is PipelineEvent.Click) {
                 skeletonPublisher.publishClick(obs, event, classified.clickGeneration)
             }
-            if (!frameGate.admit(obs, contentHash)) {
+            if (!frameGate.admit(obs, contentHash, acquiredAt = event.timestamp)) {
                 stats.onDuplicateSuppressed()
                 Timber.v("Dedup: suppressed %s", obs.target)
                 captureUnadmitted(classified, event)
@@ -302,6 +305,14 @@ class AccessibilityPipeline @Inject constructor(
             !isUnknown
         }
         .onEach { stats.onForwarded() }
+
+    /** #1056: a screen observation carries when its tree was read, which the settle gate's freshness test reads. */
+    private fun Classified<Observation.FlowObservation>.withAcquisition(
+        event: PipelineEvent,
+    ): Classified<Observation.FlowObservation> {
+        val screen = observation as? Observation.Screen ?: return this
+        return copy(observation = screen.copy(acquiredAt = event.timestamp))
+    }
 
     /**
      * #1722: an UNKNOWN screen `FrameGate` refused still goes to the disk capture, under the writer's own

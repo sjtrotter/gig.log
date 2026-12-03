@@ -54,6 +54,10 @@ import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
 
 /**
  * #1056: a running total first seen while Paused lands after the resume without waiting for the pill to change.
@@ -63,8 +67,10 @@ import org.mockito.kotlin.whenever
  * Screen frames enter the pipeline and reach the machine only if the gate admits them; timers and notifications
  * step the machine directly, as they never pass the accessibility gate. A step's [AppEffect.ReadmitScreen] goes to
  * the pipeline's `readmit` as `SideEffectEngine` routes it (`SideEffectEngineTest` pins that branch), either at once
- * or held back to model a busy engine queue. `readmit` asks the source for a re-read of the window
- * (`requestResample`); here that re-read is the window's current classification, stamped when it is read.
+ * or held back to model a busy engine queue. `readmit` marks the gate and asks the source for a re-read of the
+ * window (`requestResample`); here that re-read is the window's current classification. The pipeline's clock is
+ * scripted: it stamps each tree when it is read (its acquisition time), which may be earlier than the scripted
+ * observation timestamp (when it was classified).
  *
  * 1. @10500 the dash is Paused with $16.70 committed.
  * 2. @11000 the receipt reads $25.20: the park freezes and the resume grace arms.
@@ -93,12 +99,26 @@ class ResumeReadmissionTest {
     /** How a step's [AppEffect.ReadmitScreen] reaches the pipeline. */
     private enum class Engine { PROMPT, DELAYED, NONE }
 
+    /**
+     * The pipeline's clock: the next scripted readings in call order, else [now]. In the pipeline it is read for the
+     * readmission mark and for each tree's acquisition stamp, and nowhere else.
+     */
+    private class ScriptedClock : Clock() {
+        var now = 0L
+        val readings = ArrayDeque<Long>()
+        override fun millis(): Long = readings.removeFirstOrNull() ?: now
+        override fun instant(): Instant = Instant.ofEpochMilli(millis())
+        override fun getZone(): ZoneId = ZoneOffset.UTC
+        override fun withZone(zone: ZoneId?): Clock = this
+    }
+
     /** The production accessibility pipeline over scripted sources. */
     private class Sensing(private val scope: TestScope, private val doordash: String) {
         private val frames = MutableSharedFlow<TreeSnapshot>(extraBufferCapacity = 16)
-        private var verdict: Observation.Screen? = null
+        private val verdicts = ArrayDeque<Observation.Screen>()
         private val forwarded = mutableListOf<Observation>()
         private var drained = 0
+        val clock = ScriptedClock()
 
         /** What a re-read of the window classifies as right now; null = nothing readable. */
         var window: Observation.Screen? = null
@@ -115,7 +135,7 @@ class ResumeReadmissionTest {
             doAnswer { window?.let { push(it) }; Unit }.whenever(source).requestResample()
             val classifier = mock<ObservationClassifier> { on { isReady } doReturn true }
             whenever(classifier.classifyFrame(any<PipelineEvent>())).doAnswer {
-                Classified(requireNotNull(verdict) { "no scripted verdict for this frame" }, generation)
+                Classified(requireNotNull(verdicts.removeFirstOrNull()) { "no scripted verdict for this frame" }, generation)
             }
             val preferences = object : PlatformPreferences {
                 override val enabledPlatforms = MutableStateFlow(setOf(Platform.DoorDash))
@@ -132,15 +152,19 @@ class ResumeReadmissionTest {
             val stats = PipelineStats()
             pipeline = AccessibilityPipeline(
                 content, stateChanged, windows, source, classifier, CaptureWriter(captures, stats), preferences, stats,
-                mock<RecognitionHealthMonitor>(), mock<SkeletonPublisher>(), mock<ShadowWorker>(),
+                mock<RecognitionHealthMonitor>(), mock<SkeletonPublisher>(), mock<ShadowWorker>(), clock,
             )
             scope.backgroundScope.launch { pipeline.output().collect { forwarded += it } }
             scope.runCurrent()
         }
 
-        /** Queue one screen frame classified as [obs]; it is processed on the next [drain]. */
+        /**
+         * Queue one screen frame classified as [obs]; it is processed on the next [drain]. Unless readings are
+         * scripted, its tree is stamped as read at [Observation.Screen.timestamp].
+         */
         fun push(obs: Observation.Screen) {
-            verdict = obs
+            verdicts.addLast(obs)
+            clock.now = obs.timestamp
             check(frames.tryEmit(TreeSnapshot(TREE, doordash)))
         }
 
@@ -156,9 +180,13 @@ class ResumeReadmissionTest {
         val sensing = Sensing(scope, doordash)
         private val held = mutableListOf<Platform>()
 
+        /** Every observation stepped, with whether the park was unconfirmed after it (null = no park). */
+        val trail = mutableListOf<Pair<Observation, Boolean?>>()
+
         fun step(obs: Observation) {
             val t = machine.step(state, obs)
             state = t.newState
+            trail += obs to state.regions.platforms[Platform.DoorDash]?.pendingSessionPay?.unconfirmed
             val readmits = t.effects.filterIsInstance<AppEffect.ReadmitScreen>().map { it.platform }
             when (engine) {
                 Engine.PROMPT -> readmit(readmits)
@@ -324,6 +352,50 @@ class ResumeReadmissionTest {
         dash.sensing.window = idle(25.20, resumeAt + 400L)
         dash.flushEngine()
         assertFalse("the pill is still re-read and admitted after the push", dash.unconfirmed())
+
+        dash.step(timer(TimeoutType.SESSION_PAY_SETTLE, resumeAt + settle))
+        assertEquals(25.20, dash.earnings(), 0.0001)
+    }
+
+    @Test
+    fun `a stale identical frame reaching the gate after the mark does not spend the re-admission`() = runTest {
+        val (dash, resumeAt) = pausedOnThePill(Engine.DELAYED)
+        dash.step(timer(TimeoutType.MODE_RESUME_COMMIT, resumeAt))
+
+        // A pill read before the resume is still in the stream when the readmission runs.
+        dash.sensing.push(idle(25.20, resumeAt + 300L))
+        dash.sensing.window = idle(25.20, resumeAt + 500L)
+        // Clock readings in call order: the mark, the stale tree's read, the fresh re-read.
+        dash.sensing.clock.readings += listOf(resumeAt + 250L, resumeAt - 200L, resumeAt + 450L)
+        dash.flushEngine()
+
+        val pills = dash.trail.map { it.first }.filter { it.timestamp > resumeAt && it is Observation.Screen }
+        assertEquals("only the fresh re-read reached the machine", listOf(resumeAt + 500L), pills.map { it.timestamp })
+        assertFalse("and it confirms the park", dash.unconfirmed())
+
+        dash.step(timer(TimeoutType.SESSION_PAY_SETTLE, resumeAt + settle))
+        assertEquals(25.20, dash.earnings(), 0.0001)
+    }
+
+    @Test
+    fun `a tree read before the resume and classified after it does not confirm the park`() = runTest {
+        val (dash, resumeAt) = pausedOnThePill(Engine.DELAYED)
+        dash.step(timer(TimeoutType.MODE_RESUME_COMMIT, resumeAt))
+
+        // The same figure on the same surface, but a different identity (the zone line rendered), so the gate
+        // admits it on its own. It was read before the resume and classified after it.
+        val zoned = idle(25.20, resumeAt + 300L).let {
+            it.copy(parsed = (it.parsed as ParsedFields.IdleFields).copy(zoneName = "zone"))
+        }
+        dash.sensing.push(zoned)
+        dash.sensing.window = zoned.copy(timestamp = resumeAt + 500L)
+        dash.sensing.clock.readings += listOf(resumeAt + 250L, resumeAt - 200L, resumeAt + 450L)
+        dash.flushEngine()
+
+        val afterResume = dash.trail.filter { it.first is Observation.Screen && it.first.timestamp > resumeAt }
+        assertEquals("both frames reached the machine", 2, afterResume.size)
+        assertEquals("the pre-resume read left the park unconfirmed", true, afterResume[0].second)
+        assertEquals("the re-read confirmed it", false, afterResume[1].second)
 
         dash.step(timer(TimeoutType.SESSION_PAY_SETTLE, resumeAt + settle))
         assertEquals(25.20, dash.earnings(), 0.0001)

@@ -234,39 +234,69 @@ class FrameGateTest {
         assertTrue(suppressor.shouldCapture(3, nowMs = later + 1_000L)) // new hash captures
     }
 
-    // #1056: after a confirmed resume the state layer asks the gate to look at a platform's screen again.
+    // #1056: after a confirmed resume the gate admits the platform's next frame READ after the mark once.
 
     @Test
-    fun `after forget an identical frame is admitted once, then dedups again`() {
+    fun `a frame read after the mark is admitted once even if identical, then dedups again`() {
         val gate = FrameGate()
-        assertTrue(gate.admit(screen("main_map_idle"), contentHash = null))
-        assertFalse(gate.admit(screen("main_map_idle"), contentHash = null))
+        assertTrue(gate.admit(screen("main_map_idle"), contentHash = null, acquiredAt = 1_000L))
+        assertFalse(gate.admit(screen("main_map_idle"), contentHash = null, acquiredAt = 1_100L))
 
-        gate.forget(Platform.DoorDash)
+        gate.readmitAfter(Platform.DoorDash, at = 2_000L)
 
-        assertTrue("re-admitted once", gate.admit(screen("main_map_idle"), contentHash = null))
-        assertFalse("then the ordinary dedup again", gate.admit(screen("main_map_idle"), contentHash = null))
+        assertTrue("re-admitted once", gate.admit(screen("main_map_idle"), contentHash = null, acquiredAt = 2_100L))
+        assertFalse(
+            "then the ordinary dedup again",
+            gate.admit(screen("main_map_idle"), contentHash = null, acquiredAt = 2_200L),
+        )
     }
 
     @Test
-    fun `forget for another platform keeps the last identity`() {
+    fun `a frame read before the mark is deduped and does not spend it`() {
         val gate = FrameGate()
-        assertTrue(gate.admit(screen("main_map_idle"), contentHash = null))
+        assertTrue(gate.admit(screen("main_map_idle"), contentHash = null, acquiredAt = 1_000L))
 
-        gate.forget(Platform.Uber)
+        gate.readmitAfter(Platform.DoorDash, at = 2_000L)
 
-        assertFalse("not Uber's frame, so nothing is forgotten", gate.admit(screen("main_map_idle"), contentHash = null))
+        assertFalse(
+            "read before the mark, still in flight: deduped as before",
+            gate.admit(screen("main_map_idle"), contentHash = null, acquiredAt = 1_900L),
+        )
+        assertTrue(
+            "the fresh re-read still gets the admission",
+            gate.admit(screen("main_map_idle"), contentHash = null, acquiredAt = 2_050L),
+        )
     }
 
     @Test
-    fun `forget does not reset UNKNOWN suppression`() {
+    fun `a mark for another platform does not admit this one`() {
+        val gate = FrameGate()
+        assertTrue(gate.admit(screen("main_map_idle"), contentHash = null, acquiredAt = 1_000L))
+
+        gate.readmitAfter(Platform.Uber, at = 2_000L)
+
+        assertFalse(gate.admit(screen("main_map_idle"), contentHash = null, acquiredAt = 2_100L))
+    }
+
+    @Test
+    fun `a changed frame read after the mark spends it too`() {
+        val gate = FrameGate()
+        assertTrue(gate.admit(screen("main_map_idle"), contentHash = null, acquiredAt = 1_000L))
+        gate.readmitAfter(Platform.DoorDash, at = 2_000L)
+
+        assertTrue(gate.admit(screen("offer_popup"), contentHash = null, acquiredAt = 2_100L))
+        assertFalse(
+            "the mark is spent, so an unchanged repeat dedups",
+            gate.admit(screen("offer_popup"), contentHash = null, acquiredAt = 2_200L),
+        )
+    }
+
+    @Test
+    fun `a mark does not reset UNKNOWN suppression`() {
         val gate = FrameGate()
         assertTrue(gate.admit(unknown(), contentHash = 5))
-        assertTrue(gate.admit(screen("main_map_idle"), contentHash = null))
-
-        gate.forget(Platform.DoorDash)
+        gate.readmitAfter(Platform.DoorDash, at = 0L)
 
         assertFalse("the seen UNKNOWN layout stays suppressed", gate.admit(unknown(), contentHash = 5))
-        assertTrue(gate.admit(screen("main_map_idle"), contentHash = null))
     }
 }

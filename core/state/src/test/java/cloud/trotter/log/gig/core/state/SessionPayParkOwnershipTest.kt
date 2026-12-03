@@ -703,8 +703,8 @@ class SessionPayParkOwnershipTest {
 
     @Test
     fun `an identical frame read before the re-base does not confirm it`() {
-        // The resume's re-admission clears FrameGate's identity, so an identical pill frame read before
-        // the resume but still in flight can be admitted after it. It is pre-pause evidence like the park.
+        // A pill frame read before the resume can still reach the machine after it (a different identity, or
+        // one hand-built without a read time). It is pre-pause evidence like the park.
         val (resumed, resumeAt) = resumedOnThePill()
 
         val stale = resumed.step(idle("doordash.screen.waiting_for_offer", 25.20, resumeAt - 500L))
@@ -728,5 +728,23 @@ class SessionPayParkOwnershipTest {
 
         val committed = confirmed.step(settleTimer(resumeAt + settle))
         assertEarnings(25.20, committed, "the figure lands one window after the resume")
+    }
+
+    @Test
+    fun `a tree read before the resume but classified after it does not confirm - nor one read AT it`() {
+        // Freshness is when the tree was READ, not when it was classified: a pill read before the resume and
+        // buffered behind it carries a later timestamp than the re-base but an earlier read time.
+        val (resumed, resumeAt) = resumedOnThePill()
+        val pill = idle("doordash.screen.waiting_for_offer", 25.20, resumeAt + 300L)
+
+        val buffered = resumed.step(pill.copy(acquiredAt = resumeAt - 200L))
+        assertTrue("read before the resume: still unconfirmed", buffered.doorDash!!.pendingSessionPay!!.unconfirmed)
+
+        val sameInstant = buffered.step(pill.copy(timestamp = resumeAt + 400L, acquiredAt = resumeAt))
+        assertTrue("read AT the resume instant: still unconfirmed", sameInstant.doorDash!!.pendingSessionPay!!.unconfirmed)
+
+        val fresh = sameInstant.step(pill.copy(timestamp = resumeAt + 600L, acquiredAt = resumeAt + 500L))
+        assertFalse("read after the resume: confirms", fresh.doorDash!!.pendingSessionPay!!.unconfirmed)
+        assertEarnings(25.20, fresh.step(settleTimer(resumeAt + settle)))
     }
 }
