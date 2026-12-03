@@ -57,6 +57,9 @@ class TwoOrderUnassignReplayTest {
     private val idle = "36_win_waiting_for_offer.json"
     private val hebOffer = "37_win_offer_popup.json"
     private val hebPickup = "39_win_pickup_pre_arrival.json"
+    private val breadPreArrival = "08_win_pickup_pre_arrival.json"
+    private val corporatePreArrival = "17_win_pickup_pre_arrival.json"
+    private val corporateArrival = "20_win_pickup_arrival.json"
 
     private fun dd(step: SessionReplay.ReplayStep): PlatformRegion =
         step.stateAfter.regions.platforms.getValue(Platform.DoorDash)
@@ -71,6 +74,25 @@ class TwoOrderUnassignReplayTest {
         val idleAt = screens.single { it.frame.file == idle }.atMs
         val wake = SessionReplay.graceCommit(idleAt + GraceConfig.DEFAULT.jobAbandonGraceMs)
         return SessionReplay.reduceMixed(screens + clicks + wake).also { println(SessionReplay.trace(it)) }
+    }
+
+    /**
+     * #1331: the session as the field build saw it. That build predates the #1306 at-store branch of
+     * `pickup_wait_survey`, so frames 09/18/30 were UNKNOWN, the "Panera Bread" pickup never stamped an
+     * arrival, and the second order's pre-arrival (17) was a same-phase update on that pickup rather than a
+     * stacked-pickup transition. Frame 17's store slot is masked to the "Panera C…" key, the Corporate
+     * merchant; it is written back so the swap guard sees the merchant name the field build parsed.
+     */
+    private fun runAsFieldBuild(): List<SessionReplay.ReplayStep> {
+        val atStoreCards = setOf("09_win_pickup_wait_survey.json", "18_win_pickup_wait_survey.json", "30_win_pickup_wait_survey.json")
+        val screens = SessionReplay.restorePickupStores(SessionReplay.loadSession(session))
+            .filterNot { it.file in atStoreCards }
+            .map { if (it.file == corporatePreArrival) SessionReplay.withPickupStore(it, "Panera - Corporate") else it }
+            .map { SessionReplay.ScreenInput(it) }
+        val clicks = File("src/test/resources/$session").listFiles()!!
+            .filter { it.name.contains("_cli_") }.sortedBy { it.name }
+            .map { SessionReplay.loadClickFrame("$session/${it.name}") }
+        return SessionReplay.reduceMixed(screens + clicks).also { println(SessionReplay.trace(it)) }
     }
 
     /** Every task snapshot a region exposes; later entries are fresher (lineage wins over the job mirror). */
@@ -110,7 +132,16 @@ class TwoOrderUnassignReplayTest {
             "${t.taskId.takeLast(4)}:${t.phase}:store=${t.storeName}:started=${t.startedAt}:arrived=${t.arrivedAt}:completed=${t.completedAt}:unassigned=${t.unassignedAt}"
         })
 
-        // U1 abandons exactly one task: the active pickup both orders ran on.
+        // #1331: the two Panera orders run on two separate pickup tasks, each on its own hinted slot.
+        val u1At = step(u1Confirmation).observation.timestamp
+        val activePickups = steps.filter { it.observation.timestamp < u1At }
+            .mapNotNull { dd(it).activeTask }.filter { it.jobId == paneraJobId && it.phase == TaskPhase.PICKUP }
+        assertEquals("two Panera pickup tasks ran before U1: ${activePickups.map { it.taskId }.distinct()}",
+            2, activePickups.map { it.taskId }.distinct().size)
+        assertEquals("the Corporate order's arrival lands on the Corporate slot",
+            "Panera - Corporate", dd(step(corporateArrival)).activeTask?.expectedStoreHint)
+
+        // U1 abandons exactly one task: the active (Corporate) pickup.
         val u1Unassigned = step(u1Confirmation).events.filter { it.type == AppEventType.TASK_UNASSIGNED }
         assertEquals("U1 abandons the one active task", 1, u1Unassigned.size)
         val u1TaskId = (u1Unassigned.single().payload as TaskUnassignedPayload).taskId
@@ -176,5 +207,30 @@ class TwoOrderUnassignReplayTest {
         unassigned.filter { it.taskId in placeholders }.forEach {
             assertTrue("${it.taskId} TASK_UNASSIGNED is stamped by the close", it.unassignedAt in u2At..idleAt)
         }
+    }
+
+    @Test
+    fun `as the field build saw it, the Corporate order swaps onto its own pickup slot (#1331)`() {
+        val steps = runAsFieldBuild()
+        fun step(file: String) = steps.single { it.frame?.file == file }
+
+        val bread = dd(step(breadPreArrival)).activeTask
+        assertEquals("the first order binds the Panera Bread slot", "Panera Bread", bread?.expectedStoreHint)
+        val jobId = bread!!.jobId
+
+        // Without the chain swap, frame 17 relabelled the Panera Bread slot "Panera - Corporate" and the
+        // Corporate slot was never bound: both orders on one task (the 2026-10-09 field shape).
+        val atCorporate = dd(step(corporatePreArrival)).activeTask
+        assertEquals("the Corporate pre-arrival moves onto the Corporate slot",
+            "Panera - Corporate", atCorporate?.expectedStoreHint)
+        assertNotEquals("onto a different task than the Panera Bread order", bread.taskId, atCorporate!!.taskId)
+        assertEquals("Panera - Corporate", dd(step(corporateArrival)).activeTask?.expectedStoreHint)
+
+        val u1At = step(u1Confirmation).observation.timestamp
+        val breadSlotStores = steps.filter { it.observation.timestamp < u1At }
+            .flatMap { tasksOf(dd(it)) }.filter { it.jobId == jobId && it.taskId == bread.taskId }
+            .mapNotNull { it.storeName }.toSet()
+        assertFalse("the Panera Bread slot never carries the Corporate store: $breadSlotStores",
+            "Panera - Corporate" in breadSlotStores)
     }
 }

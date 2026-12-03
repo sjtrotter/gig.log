@@ -322,4 +322,63 @@ class PickupPlaceholderTest {
         )
         assertEquals("same-brand two-location: no clean divergence → no swap", "pk-A", r.activeTask?.taskId)
     }
+
+    // =====================================================================
+    // #1331 — exact normalized-chain swap (stores of one chain family)
+    // =====================================================================
+
+    private fun paneraJob(vararg otherHints: String) = Job(
+        jobId = "job-1", offerStoreHint = listOf("Panera Bread") + otherHints, parentOfferHash = "o1", startedAt = 100L,
+        tasks = listOf(
+            Task(taskId = "pk-A", jobId = "job-1", phase = TaskPhase.PICKUP, expectedStoreHint = "Panera Bread", storeName = "Panera Bread", startedAt = 100L),
+        ) + otherHints.mapIndexed { i, hint ->
+            Task(taskId = "pk-${'B' + i}", jobId = "job-1", phase = TaskPhase.PICKUP, expectedStoreHint = hint, storeName = null, startedAt = 100L)
+        },
+    )
+
+    @Test
+    fun `swap fires when the screen store's chain equals one other slot's hint chain despite a shared first word`() {
+        // "Panera - Corporate" shares "panera" with the active "Panera Bread" hint, so the token rule alone
+        // stays quiet; its chain ("panera") equals only the Corporate slot's, and differs from "panera bread".
+        val job = paneraJob("Panera - Corporate")
+        val active = job.tasks.single { it.taskId == "pk-A" }
+        val r = stepRaw(
+            region(activeJob = job, activeTask = active),
+            pickupNavFlow, pickupNavFlow,
+            pickupObs(2_000L, "Panera - Corporate"),
+        )
+        assertEquals("accumulation moved onto the Corporate slot", "pk-B", r.activeTask?.taskId)
+        assertEquals("Panera - Corporate", r.activeTask?.expectedStoreHint)
+        assertEquals("Panera - Corporate", r.activeTask?.storeName)
+        assertNull("the Panera Bread slot is open again for its own order",
+            r.activeJob!!.tasks.single { it.taskId == "pk-A" }.storeName)
+    }
+
+    @Test
+    fun `no swap when the screen store's chain equals the active slot's own chain`() {
+        // "Panera Bread (Loop 410)" reduces to "panera bread", the active slot's own chain.
+        val job = paneraJob("Panera - Corporate")
+        val active = job.tasks.single { it.taskId == "pk-A" }
+        val r = stepRaw(
+            region(activeJob = job, activeTask = active),
+            pickupNavFlow, pickupNavFlow,
+            pickupObs(2_000L, "Panera Bread (Loop 410)"),
+        )
+        assertEquals("stays on its own slot", "pk-A", r.activeTask?.taskId)
+        assertNull("the Corporate slot stays open",
+            r.activeJob!!.tasks.single { it.taskId == "pk-B" }.storeName)
+    }
+
+    @Test
+    fun `no swap when two other slots share the screen store's chain`() {
+        // Both "Panera - Corporate" and "Panera - Downtown" reduce to "panera": ambiguous.
+        val job = paneraJob("Panera - Corporate", "Panera - Downtown")
+        val active = job.tasks.single { it.taskId == "pk-A" }
+        val r = stepRaw(
+            region(activeJob = job, activeTask = active),
+            pickupNavFlow, pickupNavFlow,
+            pickupObs(2_000L, "Panera - Corporate"),
+        )
+        assertEquals("ambiguous chain → no swap, stays put", "pk-A", r.activeTask?.taskId)
+    }
 }

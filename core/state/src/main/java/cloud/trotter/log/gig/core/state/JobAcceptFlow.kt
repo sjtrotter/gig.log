@@ -15,6 +15,7 @@ import cloud.trotter.log.gig.domain.state.Job
 import cloud.trotter.log.gig.domain.state.ParsedFields
 import cloud.trotter.log.gig.domain.state.PendingOffer
 import cloud.trotter.log.gig.domain.state.PlatformRegion
+import cloud.trotter.log.gig.domain.state.StoreKeys
 import cloud.trotter.log.gig.domain.state.StoreNameMatch
 import cloud.trotter.log.gig.domain.state.Task
 import cloud.trotter.log.gig.domain.state.TaskPhase
@@ -374,15 +375,20 @@ internal fun PlatformRegionStepper.distinctStoreHints(storeHints: List<String>):
         .distinctBy { it.lowercase(Locale.ROOT) }
 
 /**
- * #526 D4a: repair a mis-bound pickup slot. If the active PICKUP task's parsed store this frame
- * bestMatches (>=1 shared leading token) exactly ONE OTHER open pickup placeholder's hint AND
- * shares 0 leading tokens with the active task's own hint, the accumulation is on the wrong order
- * slot — swap it onto the correctly-hinted slot (identity-preserving, no re-mint) and return the
- * post-swap job + the now-correct active task. Otherwise returns `(region.activeJob, activeTask)`
- * unchanged. Conservative: unique match + clean 0-token divergence only; ambiguous → no swap.
- * Both slots must be OPEN (the active task by definition; the other via `storeName == null &&
- * completedAt == null`) — the D4 lifecycle contract that keeps [swapTaskAccumulation]'s timestamp
- * swap safe.
+ * #526 D4a: repair a mis-bound pickup slot. The active PICKUP task's parsed store this frame is on the
+ * wrong order slot when it names exactly ONE OTHER open pickup placeholder and not the active task's
+ * own anchor (its hint, else its accumulated store). Two tests decide "names":
+ *  - #1331 exact chain: the screen's [StoreKeys.normalizedChain] equals exactly one other hint's chain
+ *    and differs from the own anchor's, even when the names share a leading token ("Panera - Corporate"
+ *    vs an active "Panera Bread").
+ *  - Otherwise the leading-token rule: >=1 shared leading token with exactly one other hint and 0 with
+ *    the own anchor.
+ * On a hit, swap the accumulation onto the correctly-hinted slot (identity-preserving, no re-mint) and
+ * return the post-swap job + the now-correct active task. Otherwise returns `(region.activeJob,
+ * activeTask)` unchanged. Never swaps when the own anchor's chain equals the screen's, or when two or
+ * more others match (ambiguous). Both slots must be OPEN (the active task by definition; the other via
+ * `storeName == null && completedAt == null`) — the D4 lifecycle contract that keeps
+ * [swapTaskAccumulation]'s timestamp swap safe.
  */
 internal fun PlatformRegionStepper.maybeSwapMisboundPickup(
     region: PlatformRegion,
@@ -401,16 +407,23 @@ internal fun PlatformRegionStepper.maybeSwapMisboundPickup(
             it.taskId != activeTask.taskId && it.taskId !in displacedIds &&
             it.expectedStoreHint != null
     }
-    val match = others
-        .filter { StoreNameMatch.sharedLeadingTokens(screenStore, it.expectedStoreHint!!) >= 1 }
-        .singleOrNull() ?: return noSwap
-    // #526 FIX3a: the 0-token divergence must be measured against SOMETHING the active slot owns.
+    // #526 FIX3a: the divergence must be measured against SOMETHING the active slot owns.
     // Prefer its offer hint; fall back to its accumulated storeName when the hint is null (a
     // bare-fallback pickup). If the active slot owns NEITHER a hint nor a store, there is no
     // basis to claim divergence — never swap (a null hint made the check vacuously true, causing
     // wrong swaps).
     val ownAnchor = activeTask.expectedStoreHint ?: activeTask.storeName ?: return noSwap
-    if (StoreNameMatch.sharedLeadingTokens(screenStore, ownAnchor) >= 1) return noSwap
+    val screenChain = StoreKeys.normalizedChain(screenStore)
+    if (StoreKeys.normalizedChain(ownAnchor) == screenChain) return noSwap
+    val exact = others.filter { StoreKeys.normalizedChain(it.expectedStoreHint!!) == screenChain }
+    if (exact.size > 1) return noSwap
+    val match = exact.singleOrNull() ?: run {
+        val tokenMatch = others
+            .filter { StoreNameMatch.sharedLeadingTokens(screenStore, it.expectedStoreHint!!) >= 1 }
+            .singleOrNull() ?: return noSwap
+        if (StoreNameMatch.sharedLeadingTokens(screenStore, ownAnchor) >= 1) return noSwap
+        tokenMatch
+    }
     val swappedJob = job.withSwappedAccumulation(activeTask.taskId, match.taskId)
     val newActive = swappedJob.tasks.firstOrNull { it.taskId == match.taskId } ?: return noSwap
     return swappedJob to newActive

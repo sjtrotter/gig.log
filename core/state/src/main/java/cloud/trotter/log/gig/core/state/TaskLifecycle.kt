@@ -357,11 +357,12 @@ internal fun PlatformRegionStepper.updateTaskLifecycle(
         //
         // #526 D4a: swap-on-divergence guard. Before accumulating this frame, check whether the
         // active PICKUP's parsed store demonstrably belongs to a DIFFERENT open pickup placeholder
-        // — its store bestMatches exactly ONE other open slot's hint (>=1 shared leading token)
-        // while sharing 0 leading tokens with the active task's own hint. That means the
+        // — its store's normalized chain equals exactly ONE other open slot's hint chain and not its
+        // own (#1331), or it bestMatches exactly one other hint (>=1 shared leading token) while
+        // sharing 0 leading tokens with the active task's own hint. That means the
         // accumulation is sitting on the wrong order slot: move it onto the correctly-hinted slot
         // without re-minting (the swap primitive keeps both taskIds stable) and continue on the
-        // now-correct slot. Conservative — a unique match with a clean 0-token divergence only;
+        // now-correct slot. Conservative — a unique match with a clean divergence only;
         // ambiguous → no swap. Both tasks are OPEN (the active task by definition; the guard
         // requires the other slot open too — the D4 lifecycle contract).
         val (baseJob, baseTask) = maybeSwapMisboundPickup(region, currentTask, taskPhase, taskFields)
