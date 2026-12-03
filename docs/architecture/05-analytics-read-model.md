@@ -434,20 +434,20 @@ counts and dollars only (P7). Home's pointer row reads the plan for the week the
 (`weekStartOf`, not `planWeekStart` — on a Sunday those differ), and "where the plan came from"
 renders the SAME `HeatmapGrid` with the picked cells outlined.
 **Best hours (#1513).** The Plan tab opens on "My best hours so far": up to three windows that do not overlap, best
-first, and a By weekday screen one tap deeper. **Selection is the planner's, no second ranking:** the pure `:domain`
-`BestHours` takes `WeeklyPlanner.candidates` (made `internal` for it, with `runsOf`) in `WeeklyPlanner.RANK_ORDER`, the
-comparator the planner's greedy fill sorts by, and keeps the first three apart; a fourth candidate stays out.
-**The shown rate is the bars':** an hour's bar is the per-date median `occurrenceRates(day, h, h + 1)` the planner
-qualifies the hour with, and a window's shown rate (`BestWindow.dollarsPerHour`, one owner: `BestHours.shown`) is the
-median of its hours' bars, so the list always equals what the bars one tap deeper show. The planner's window rate (the
-median of per-date rates over the whole range) orders the selection but is never shown: when an hour pays well on some
-dates and badly on others it can sit far from the bars (dates paying (10, 100), (10, 10), (100, 10) rank at $55 and
-show $10). The three shown windows are ordered by shown rate; the evidence ("6 Fridays") stays the planner's count of
-dates that covered the window. **12 weeks, not lifetime:** `BestHours.window(today)` is the twelve Monday weeks ending
+first, and a By weekday screen one tap deeper. **Candidates by the planner's rules, ranked by the shown rate:** the
+pure `:domain` `BestHours` takes `WeeklyPlanner.candidates` (made `internal` for it, with `runsOf`): 2-to-4-hour runs
+of hours each on at least 3 separate days. An hour's bar is the per-date median `occurrenceRates(day, h, h + 1)` the
+planner qualifies the hour with, and a window's shown rate (`BestWindow.dollarsPerHour`, one owner: `BestHours.shown`)
+is the median of its hours' bars. The list takes the candidates by shown rate, best first, greedy and apart, a tie
+keeping `WeeklyPlanner.RANK_ORDER`, so the list, its order and the weekday screen's key read one number, the one the
+bars one tap deeper show. The planner's window rate (the median of per-date rates over the whole range) can sit far
+from the bars when an hour pays well on some dates and badly on others (dates paying (10, 100), (10, 10), (100, 10)
+rank at $55 and show $10); the weekly plan keeps the planner's ranking, a separate surface over all-time data. The
+evidence ("6 Fridays") is the planner's count of dates that covered the window. **12 weeks, not lifetime:** `BestHours.window(today)` is the twelve Monday weeks ending
 with the current one, applied as `HourOfWeekSamples.within(window)` to the same lifetime `hourOfWeekSamples()` read;
-the Weekly Plan screen, its grade and Home keep the lifetime record. A weekday's `bestWindow` is that weekday's first
-candidate in the planner's order, shown through the same `shown`, and the weekday screen's key states its rate; the
-screen opens on the list's top row's weekday. Hour rows: `Ranked` at 3 or more separate days, `MoreDaysNeeded` below,
+the Weekly Plan screen, its grade and Home keep the lifetime record. A weekday's `bestWindow` is that weekday's best
+candidate by shown rate, and the weekday screen's key states its rate; the screen opens on the list's top row's
+weekday. Hour rows: `Ranked` at 3 or more separate days, `MoreDaysNeeded` below,
 `NotRecorded` for an hour with no recorded time between the weekday's first and last worked hours. While no window
 ranks, `NotEnoughYet` lists up to three 2-to-4-hour runs worked on 1 or 2 days (most days, then longest, then best
 median); `NoShifts` when the 12 weeks hold no recorded time. The weekday bars share one $0 scale across the week

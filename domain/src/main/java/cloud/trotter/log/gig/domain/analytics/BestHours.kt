@@ -5,16 +5,15 @@ import java.time.LocalDate
 /**
  * The Plan tab's **"My best hours so far"** and its **By weekday** screen (#1513), over the last [WEEKS] Monday weeks.
  *
- * **Which windows: the planner's.** A window is one of [WeeklyPlanner]'s candidates (2 to 4 hours, every hour and the
- * whole window on at least [WeeklyPlanner.MIN_SAMPLE_DAYS] separate days), and the list takes the first
- * [MAX_WINDOWS] that do not overlap in [WeeklyPlanner.RANK_ORDER]. No second ranking decides which windows appear.
- *
- * **What rate they show: the bars'.** An hour's bar on the weekday screen is the median of that hour's per-date rates
- * ([hourMedian]). A window's shown rate ([shown]) is the median of its hours' bars, so the list rate is always what the
- * bars one tap deeper add up to. The planner's own window rate (the median of per-date rates over the whole window) can
- * sit far from the bars when an hour pays well on some dates and badly on others, so it orders the selection but is never
- * shown. The shown windows are ordered by their shown rate, best first, so the list never reads out of order; the
- * evidence ("6 Fridays") stays the planner's count of dates that covered the window.
+ * **Candidates by the planner's rules, ranked by the shown rate.** A window is one of [WeeklyPlanner]'s candidates
+ * (2 to 4 hours, every hour and the whole window on at least [WeeklyPlanner.MIN_SAMPLE_DAYS] separate days). An hour's
+ * bar on the weekday screen is the median of that hour's per-date rates ([hourMedian]); a window's shown rate
+ * ([shown]) is the median of its hours' bars. The list takes the candidates by shown rate, best first, greedy and
+ * apart, up to [MAX_WINDOWS]; a tie keeps [WeeklyPlanner.RANK_ORDER]. So the list, its order and the weekday screen's
+ * key all read one number, the one the bars one tap deeper show. The planner's own window rate (the median of per-date
+ * rates over the whole window) can sit far from the bars when an hour pays well on some dates and badly on others; the
+ * weekly plan keeps it, this list never shows it. The evidence ("6 Fridays") is the planner's count of dates that
+ * covered the window.
  *
  * Pure: the caller passes the lifetime record and the local date; no clock, no zone.
  */
@@ -45,16 +44,16 @@ object BestHours {
     fun list(samples: HourOfWeekSamples, today: LocalDate): BestHoursList {
         val recent = recent(samples, today)
         if (recent.days.none { day -> day.coverageHours.any { it > 0.0 } }) return BestHoursList.NoShifts
-        val top = topWindows(recent, WeeklyPlanner.candidates(recent).sortedWith(WeeklyPlanner.RANK_ORDER))
+        val top = topWindows(byShownRate(recent))
         return if (top.isNotEmpty()) BestHoursList.Ranked(top) else BestHoursList.NotEnoughYet(progress(recent))
     }
 
     /** Every weekday's hours, one row per hour from the first hour worked to the last. */
     fun byWeekday(samples: HourOfWeekSamples, today: LocalDate): BestHoursByWeekday {
         val recent = recent(samples, today)
-        val ranked = WeeklyPlanner.candidates(recent).sortedWith(WeeklyPlanner.RANK_ORDER)
+        val ranked = byShownRate(recent)
         val days = (0 until EarningsHeatmap.DAYS).map { day ->
-            val best = ranked.firstOrNull { it.dayIndex == day }?.let { shown(recent, it) }
+            val best = ranked.firstOrNull { it.second.dayIndex == day }?.second
             WeekdayHours(
                 dayIndex = day,
                 daysWorked = recent.daysOnRecord(day),
@@ -62,12 +61,23 @@ object BestHours {
                 bestWindow = best,
             )
         }
-        return BestHoursByWeekday(days = days, bestDayIndex = topWindows(recent, ranked).firstOrNull()?.dayIndex)
+        return BestHoursByWeekday(days = days, bestDayIndex = topWindows(ranked).firstOrNull()?.dayIndex)
     }
 
-    /** The list's windows: the planner's first [MAX_WINDOWS] apart in [ranked], shown best first by shown rate. */
-    private fun topWindows(recent: HourOfWeekSamples, ranked: List<PlannedWindow>): List<BestWindow> =
-        takeApart(ranked, MAX_WINDOWS).mapNotNull { shown(recent, it) }.sortedByDescending { it.dollarsPerHour }
+    /**
+     * Every candidate with its shown window, by shown rate, best first; a tie keeps [WeeklyPlanner.RANK_ORDER] (the sort
+     * is stable over the planner's order).
+     */
+    private fun byShownRate(recent: HourOfWeekSamples): List<Pair<PlannedWindow, BestWindow>> =
+        WeeklyPlanner.candidates(recent).sortedWith(WeeklyPlanner.RANK_ORDER)
+            .mapNotNull { candidate -> shown(recent, candidate)?.let { candidate to it } }
+            .sortedByDescending { it.second.dollarsPerHour }
+
+    /** The list's windows: the first [MAX_WINDOWS] of [ranked] that do not overlap, in that order. */
+    private fun topWindows(ranked: List<Pair<PlannedWindow, BestWindow>>): List<BestWindow> {
+        val shownBy = ranked.toMap()
+        return takeApart(ranked.map { it.first }, MAX_WINDOWS).mapNotNull { shownBy[it] }
+    }
 
     /**
      * [window] as both screens show it: the median of its hours' bars ([hourMedian]) and the planner's day count. The
@@ -205,8 +215,8 @@ data class WeekdayHours(
     /** The first hour worked to the last, in order; empty when [daysWorked] is zero. */
     val rows: List<HourRow>,
     /**
-     * This weekday's first candidate in the planner's order, with its shown rate: the window and rate the list shows for
-     * this weekday when it lists one. Null when none ranks.
+     * This weekday's best candidate by shown rate: the window and rate the list shows first for this weekday when it
+     * lists one. Null when none ranks.
      */
     val bestWindow: BestWindow?,
 )

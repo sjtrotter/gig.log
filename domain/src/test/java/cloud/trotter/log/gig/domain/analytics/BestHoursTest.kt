@@ -131,19 +131,18 @@ class BestHoursTest {
     }
 
     @Test
-    fun `the planner picks the three windows and the list orders them by the rate it shows`() {
+    fun `the list ranks the planner's candidates by the rate it shows`() {
         val samples = record(
-            uneven(dayIndex = 4), // Fri 5-7 PM: the planner's first at $55, shown at $10
+            uneven(dayIndex = 4), // Fri 5-7 PM: the planner's first at $55, but shown at $10, fourth: it drops out
             worked(dayIndex = 5, hours = 17..18, perDate = List(3) { 30.0 }), // Sat 5-7 PM, $30
             worked(dayIndex = 0, hours = 17..18, perDate = List(3) { 25.0 }), // Mon 5-7 PM, $25
-            // Sun 5-7 PM shows $20, above Friday's $10, but the planner ranks it fourth: it stays out.
-            worked(dayIndex = 6, hours = 17..18, perDate = List(3) { 20.0 }),
+            worked(dayIndex = 6, hours = 17..18, perDate = List(3) { 20.0 }), // Sun 5-7 PM, $20
         )
 
         val windows = ranked(samples)
 
-        assertEquals(listOf(5, 0, 4), windows.map { it.dayIndex })
-        assertEquals(listOf(30.0, 25.0, 10.0), windows.map { it.dollarsPerHour })
+        assertEquals(listOf(5, 0, 6), windows.map { it.dayIndex })
+        assertEquals(listOf(30.0, 25.0, 20.0), windows.map { it.dollarsPerHour })
         for (window in windows) assertEquals(window.dollarsPerHour, requireNotNull(barsMedian(samples, window)), 1e-9)
         assertEquals(5, BestHours.byWeekday(samples, today).bestDayIndex)
     }
