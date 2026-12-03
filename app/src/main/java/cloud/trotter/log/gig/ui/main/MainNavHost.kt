@@ -26,6 +26,7 @@ import cloud.trotter.log.gig.ui.main.analytics.day.DayScreen
 import cloud.trotter.log.gig.ui.main.analytics.month.MonthScreen
 import cloud.trotter.log.gig.ui.main.analytics.search.SearchScreen
 import cloud.trotter.log.gig.ui.main.analytics.shifts.ShiftsScreen
+import cloud.trotter.log.gig.ui.main.analytics.spending.SpendingScreen
 import cloud.trotter.log.gig.ui.main.dashboard.DashboardScreen
 import cloud.trotter.log.gig.ui.main.navigation.MainNavActions
 import cloud.trotter.log.gig.ui.main.navigation.Screen
@@ -85,6 +86,7 @@ private fun MainScreen(route: String, actions: MainNavActions) {
             onOpenSession = actions::openSession,
             onOpenDay = actions::openDay,
             onOpenShifts = actions::openShifts,
+            onOpenSpending = actions::openSpending,
             onOpenMonth = actions::openMonth,
             onOpenSearch = { actions.openSearch() },
         )
@@ -102,6 +104,10 @@ private fun MainScreen(route: String, actions: MainNavActions) {
             onBack = actions::back,
             onOpenSession = actions::openSession,
             onOpenSearch = { actions.openSearch() },
+        )
+        Screen.Spending.route -> SpendingScreen(
+            onBack = actions::back,
+            onAddVehicle = { actions.open(Screen.VehicleAdd.route) },
         )
         Screen.Search.route -> SearchScreen(onBack = actions::back, onOpenSession = actions::openSession)
         Screen.Month.route -> MonthScreen(onBack = actions::back, onOpenRecapWeek = actions::backToRecap)

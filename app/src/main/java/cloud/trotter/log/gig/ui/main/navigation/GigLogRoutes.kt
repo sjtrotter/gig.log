@@ -61,6 +61,15 @@ sealed class Screen(val route: String) {
     }
 
     /**
+     * Spending (#1520): the week's logged purchases by category, opened from Recap's Spending row; it sits on Recap's
+     * stack. The optional `week` is the ISO Monday it shows ("2026-10-26"); absent, this week.
+     */
+    data object Spending : Screen("analytics/spending?week={week}") {
+        const val ARG_WEEK = "week"
+        fun route(weekStart: LocalDate? = null): String = "analytics/spending" + (weekStart?.let { "?week=$it" } ?: "")
+    }
+
+    /**
      * The Month screen (#1515): one calendar month, opened from Recap's date picker; it sits on Recap's stack. `month`
      * is `yyyy-MM` ("2026-10"); `measure` is the [RecapMeasure] name it opens on (absent, Earned).
      */
@@ -141,7 +150,7 @@ sealed class Screen(val route: String) {
          * the routes no external link may target — the wizard, Ratings and the argument routes.
          */
         val graphRoutes: Set<String> by lazy {
-            allRoutes + setOf(Wizard.route, Ratings.route, SessionDetail.route, Day.route, Shifts.route, Month.route, Search.route, VehicleEdit.route, CensusReview.route)
+            allRoutes + setOf(Wizard.route, Ratings.route, SessionDetail.route, Day.route, Shifts.route, Spending.route, Month.route, Search.route, VehicleEdit.route, CensusReview.route)
         }
     }
 }

@@ -7,6 +7,8 @@ import cloud.trotter.log.gig.core.database.analytics.ExpenseRecordEntity
 import cloud.trotter.log.gig.core.database.analytics.FuelRecordEntity
 import cloud.trotter.log.gig.core.database.analytics.SessionRecordEntity
 import cloud.trotter.log.gig.domain.analytics.AnalyticsWindows
+import cloud.trotter.log.gig.domain.analytics.SpendingCategory
+import cloud.trotter.log.gig.domain.analytics.SpendingRow
 import cloud.trotter.log.gig.domain.analytics.WindowGranularity
 import cloud.trotter.log.gig.domain.analytics.recap.DayMark
 import cloud.trotter.log.gig.domain.analytics.recap.RecapDays
@@ -162,5 +164,14 @@ class RecapReadsTest {
         dao.upsertFuel(FuelRecordEntity(6, null, noon(-1), 30.0, 8.0, null, voidedAt = null))
 
         assertEquals(46.5, ledger.spending(week, zone).first(), 1e-9)
+
+        // #1520: the Spending screen's rows come from the same read, Gas first, and sum to Recap's figure.
+        val summary = ledger.spendingSummary(week, zone).first()
+        assertEquals(
+            listOf(SpendingRow(SpendingCategory.GAS, 40.0, 10.0), SpendingRow(SpendingCategory.PARKING, 4.0),
+                SpendingRow(SpendingCategory.SUPPLIES, 2.5)),
+            summary.rows,
+        )
+        assertEquals(46.5, summary.total, 1e-9)
     }
 }

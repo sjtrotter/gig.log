@@ -91,4 +91,18 @@
     <!-- A result group's header: "Wed, Oct 28 · DoorDash, 4:58 PM to 11:04 PM". -->
     <string name="search_group_header_format">%1$s · %2$s</string>
     <string name="search_could_not_load_what">the results</string>
+    <!-- Spending (#1520): the week's logged purchases, opened from Recap's Spending row. -->
+    <string name="spending_title">Spending</string>
+    <!-- Recap's Spending row, read aloud: what a tap does. -->
+    <string name="spending_open">Open spending</string>
+    <!-- The label over the total: the current week, or another week (named above it). -->
+    <string name="spending_logged_this_week">Logged this week</string>
+    <string name="spending_logged">Logged</string>
+    <!-- Gas with its gallons: "Gas, 14.2 gal". -->
+    <string name="spending_gas_gallons_format">%1$s, %2$s gal</string>
+    <string name="spending_none_this_week">Nothing logged this week</string>
+    <string name="spending_none">Nothing logged</string>
+    <!-- Opens the bubble's expense entry. -->
+    <string name="spending_log">Log spending</string>
+    <string name="spending_could_not_load_what">spending</string>
 </resources>

@@ -37,6 +37,9 @@ class MainNavActions(private val nav: NavController) {
     /** Recap's Shifts row: every shift, opened at the Monday [weekStart]. */
     fun openShifts(weekStart: LocalDate) = nav.navigate(Screen.Shifts.route(weekStart))
 
+    /** Recap's Spending row: the week's logged spending, the Monday [weekStart]'s week. */
+    fun openSpending(weekStart: LocalDate) = nav.navigate(Screen.Spending.route(weekStart))
+
     /** Recap's date picker, Month: [month] on Recap's stack, opening on Recap's switch value. */
     fun openMonth(month: YearMonth, measure: RecapMeasure) = nav.navigate(Screen.Month.route(month, measure))
 

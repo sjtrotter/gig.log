@@ -87,8 +87,11 @@ plus the stateless `PlatformSwitcherRow`); no Hilt/`:core:data`/`:core:state`, w
 as a legal `:app → :feature` dependency).
 
 Recap (`ui/main/analytics/*`: the week in `AnalyticsScreen` with its sections under `recap/`, the day page under
-`day/`, the Shifts list under `shifts/`, the Month screen under `month/`, the Search screen under `search/`, the shift
-page) is a separate sibling surface, left for a future extraction.
+`day/`, the Shifts list under `shifts/`, Spending under `spending/`, the Month screen under `month/`, the Search screen
+under `search/`, the shift page) is a separate sibling surface, left for a future extraction. Spending's Log spending
+hosts the bubble's expense entry (`ui/bubble/ExpenseEntryContent`: the tiles and keypad sheet, `ExpenseActions`'
+save and Undo, the owner and vehicle-chip rules) in a bottom sheet; the bubble's `ExpenseHud` renders the same
+content.
 
 **Navigation (#1447):** a Material 3 bottom bar with three icon-only tabs, Home,
 Recap and Plan (`TopLevel`, enum names `ANALYTICS` and `PLAYBOOK`; each name is the icon's content description and
@@ -103,7 +106,9 @@ a root only pushes; Dashboard is never a saved-state key; never call `clearBackS
 Dashboard's empty mapping and a later save then stacks another tab over Home). Recap's Earned / Est. Profit switch lives in its
 `SavedStateHandle`; its week is the persisted `AnalyticsWindowSelection`. The day page (`Screen.Day`,
 `analytics/day/{date}`), the Shifts list (`Screen.Shifts`, `analytics/shifts?week={week}`, an optional ISO Monday,
-absent = this week; `MainNavActions.openShifts(weekStart)`, from Recap's Shifts row at Recap's week) and the shift
+absent = this week; `MainNavActions.openShifts(weekStart)`, from Recap's Shifts row at Recap's week), Spending
+(`Screen.Spending`, `analytics/spending?week={week}`, the same argument; `MainNavActions.openSpending(weekStart)`, from
+Recap's Spending row) and the shift
 page (`analytics/session/{sessionId}?row={row}`) are argument routes in `graphRoutes` only, pushed over Recap, never
 deep-link targets. So is the Month screen (`Screen.Month`, `analytics/month/{month}?measure={measure}`, `yyyy-MM` and
 a `RecapMeasure` name, default Earned; `MainNavActions.openMonth(month, measure)` from Recap's date picker); a Month
