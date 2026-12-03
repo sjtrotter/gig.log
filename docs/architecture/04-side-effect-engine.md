@@ -250,17 +250,20 @@ so the next collapsed frame still arms a tap. Also not covered: when every frame
 continues the first one's episode (a PostTask frame always continues it), so its expand is suppressed and the
 dasher expands it by hand.
 
-**One automatic confirm-decline tap per offer presentation (#1097).** The confirm sheet is admitted more than once
-per decline, more than one settle wait apart, so each frame armed its own `SETTLE_UI` and the 2026-09-08 dash logged
-two denial WARNs per decline. `PendingOffer.confirmDeclineArmedAt` latches the first frame that carries the
-`confirmDeclineButton` binding over a presented offer (`latchConfirmDeclineArm`, last in the step wrapper);
-`diffConfirmDeclineAction` arms only when `prev` held no latch for that `instanceKey`. One predicate
-(`confirmDeclineArmTarget`) feeds both. A frame without the binding (the `ddb1d4` render) latches nothing, so the
-populated re-render still arms; a new presentation starts unlatched; recovery drops the latch with
-`declineSheetSeenAt`, because the armed tap died with the process. The cost: a first tap that fails closed is not
-retried within the presentation, and a later frame cannot replace the pending arm with fresher bounds; the dasher
-confirms by hand. The expand arm keeps no such latch: two arms inside one settle wait share the engine's
-(SETTLE_UI, platform) timer slot, and a later arm is the #1672 retry, dropped once a frame reads the receipt expanded.
+**One automatic confirm-decline tap per sheet opening (#1097).** The confirm sheet is admitted more than once per
+decline, more than one settle wait apart, so each frame armed its own `SETTLE_UI` and the 2026-09-08 dash logged two
+denial WARNs per decline. `PendingOffer.confirmDeclineArmedAt` latches the first frame that carries the
+`confirmDeclineButton` binding over a presented offer (`latchConfirmDeclineArm`, last in the step wrapper). One
+predicate (`confirmDeclineArmTarget`) feeds the latch and `diffConfirmDeclineAction`, which arms when `prev` held no
+latch for that `instanceKey`, or when the frame lands inside the first arm's settle wait (`expandSettleMs`). That
+in-window arm replaces the pending (SETTLE_UI, platform) timer, so it is one tap aimed by the fresher frame while the
+sheet animates in; the latch is not re-stamped, so the window cannot slide. Past it nothing arms. A frame without the
+binding (the `ddb1d4` render) latches nothing, so the populated re-render still arms. A card frame after the latch
+(`lastCardFrameAt` past it, the #1610 sign the dasher cancelled the sheet) clears it, so a reopened sheet arms
+again; a new presentation starts unlatched; recovery drops the latch with `declineSheetSeenAt`, because the armed
+tap died with the process. The cost: a tap that fails closed after the window is not retried for that sheet
+opening; the dasher confirms by hand. The expand arm keeps no such latch: two arms inside one settle wait share the
+engine's timer slot, and a later arm is the #1672 retry, dropped once a frame reads the receipt expanded.
 
 **Tap target re-resolution (#1149).** From the 2026-09-21 TalkBack study
 (`~/dashbuddy/research/talkback-study/ASTRA-REPORT.md`, wins 1 + 2: refresh the actual action owner before

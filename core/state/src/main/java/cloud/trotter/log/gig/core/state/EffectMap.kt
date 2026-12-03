@@ -345,10 +345,12 @@ class EffectMap @Inject constructor(
      * target fails closed (the dasher confirms manually). The bind exists only on the
      * confirm-decline rule, so `targets[...]` is the screen gate; `pendingOffer` confirms a live offer.
      *
-     * #1097: once per offer presentation. The frame qualifies by [confirmDeclineArmTarget], the predicate the
-     * stepper latches on, and arms only when `prev` held no latch for the same presentation
-     * (`PendingOffer.instanceKey`); in a real step that is the latch's null-to-set edge. A later frame of the same
-     * presentation arms nothing; a new presentation starts unlatched and arms again.
+     * #1097: once per sheet opening. The frame qualifies by [confirmDeclineArmTarget], the predicate the stepper
+     * latches on. It arms when `prev` held no latch for the same presentation (`PendingOffer.instanceKey`; in a real
+     * step, the latch's null-to-set edge), or when it lands inside the first arm's settle wait: that arm replaces the
+     * pending (SETTLE_UI, platform) timer, so it is one tap aimed by the fresher frame, and the latch is not
+     * re-stamped, so the window cannot slide. Later frames arm nothing until a card frame clears the latch (the
+     * dasher cancelled the sheet) or a new presentation starts unlatched.
      */
     private fun diffConfirmDeclineAction(obs: Observation, prev: AppState, next: AppState): List<AppEffect> {
         val flowObs = obs as? Observation.Screen ?: return emptyList()
@@ -358,7 +360,8 @@ class EffectMap @Inject constructor(
         val presented = region?.presentedOffer() ?: return emptyList()
         val armedBefore = prev.regions.platforms[flowObs.platform]?.pendingOffers
             ?.firstOrNull { it.instanceKey == presented.instanceKey }?.confirmDeclineArmedAt
-        if (armedBefore != null) return emptyList()
+        val settleMs = graceConfig.forPlatform(flowObs.platform).expandSettleMs
+        if (armedBefore != null && flowObs.timestamp >= armedBefore + settleMs) return emptyList()
         return listOf(
             settleUiArm(
                 flowObs,

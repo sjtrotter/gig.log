@@ -20,9 +20,9 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
- * #1097 — one automatic confirm-decline tap is armed per offer presentation. The sheet is admitted before and after
- * the dasher's own tap; each admitted frame used to arm its own SETTLE_UI tap (two denial WARNs per decline on the
- * 09-08 dash). Folded through the real stepper and `EffectMap`.
+ * #1097 — one automatic confirm-decline tap per sheet opening. The sheet is admitted more than once per decline; each
+ * admitted frame used to arm its own SETTLE_UI tap (two denial WARNs per decline on the 09-08 dash). A frame inside
+ * the first arm's settle wait re-aims the one pending tap. Folded through the real stepper and `EffectMap`.
  */
 class ConfirmDeclineOnceTest {
 
@@ -30,6 +30,9 @@ class ConfirmDeclineOnceTest {
         viewIdSuffix = null, text = "Decline offer", classNameHint = "android.view.View",
         boundsInScreen = BoundingBox(0, 900, 1080, 1000), pathFingerprint = "fp/confirm",
     )
+
+    /** The settle wait the arm itself uses, from the platform's grace config. */
+    private val settle = RS.effectMap.graceConfig.forPlatform(Platform.DoorDash).expandSettleMs
 
     private fun online() = PlatformRegion(
         platform = Platform.DoorDash,
@@ -54,34 +57,57 @@ class ConfirmDeclineOnceTest {
         ),
     )
 
-    private fun ReceiptFold.confirmArms(): List<Long> = effects
+    private fun ReceiptFold.confirmArmEffects(): List<Pair<Long, AppEffect.ScheduleTimeout>> = effects
+        .mapNotNull { (at, e) -> (e as? AppEffect.ScheduleTimeout)?.let { at to it } }
         .filter { (_, e) ->
-            e is AppEffect.ScheduleTimeout && e.type == TimeoutType.SETTLE_UI &&
+            e.type == TimeoutType.SETTLE_UI &&
                 (e.payload as? ObservationPayload.DeferredAction)?.action == RuleAction.CONFIRM_DECLINE.wire
         }
-        .map { it.first }
+
+    private fun ReceiptFold.confirmArms(): List<Long> = confirmArmEffects().map { it.first }
 
     @Test
-    fun `two admitted sheet frames for one presentation arm one tap`() {
-        // The 09-08 shape: the second frame lands after the first arm already fired.
+    fun `two sheet frames more than one settle wait apart arm one tap`() {
+        // The 09-08 shape: frames 633 ms apart, the second after the first arm already fired.
+        val first = 41_656L
         val f = ReceiptFold(online())
             .step(RS.offerScreen(40_000L, "h1"))
-            .step(sheet(41_656L))
-            .step(fire(42_161L))
-            .step(sheet(42_289L))
-        assertEquals(listOf(41_656L), f.confirmArms())
-        assertEquals(41_656L, f.region.presentedOffer()?.confirmDeclineArmedAt)
+            .step(sheet(first))
+            .step(fire(first + settle))
+            .step(sheet(first + settle + 133L))
+        assertEquals(listOf(first), f.confirmArms())
+        assertEquals(first, f.region.presentedOffer()?.confirmDeclineArmedAt)
     }
 
     @Test
-    fun `a first sheet frame without the button binding arms nothing and the populated re-render arms once`() {
+    fun `a frame inside the first arm's settle wait re-aims the same pending timer`() {
+        val first = 41_000L
+        val second = first + settle / 2
+        val f = ReceiptFold(online())
+            .step(RS.offerScreen(40_000L, "h1"))
+            .step(sheet(first))
+            .step(sheet(second))
+        val arms = f.confirmArmEffects()
+        assertEquals(listOf(first, second), arms.map { it.first })
+        // The engine keys timers by (type, platform), so the second arm replaces the first: one tap.
+        assertEquals(1, arms.map { (_, e) -> e.type to e.platform }.distinct().size)
+        assertEquals(Platform.DoorDash, arms.last().second.platform)
+        assertEquals("aimed and timed by the fresher frame", second + settle, arms.last().second.deadlineMs)
+        assertEquals("the latch is not re-stamped", first, f.region.presentedOffer()?.confirmDeclineArmedAt)
+        // The window is anchored to the first arm, so it cannot slide.
+        f.step(sheet(first + settle + 10L))
+        assertEquals(listOf(first, second), f.confirmArms())
+    }
+
+    @Test
+    fun `a first sheet frame without the button binding arms nothing and the populated re-render arms`() {
         // The ddb1d4 render: the sheet is admitted before its optional binding resolves.
         val f = ReceiptFold(online())
             .step(RS.offerScreen(40_000L, "h1"))
             .step(sheet(41_000L, bound = false))
         assertEquals(emptyList<Long>(), f.confirmArms())
         assertNull("recognizing the sheet is not an arm", f.region.presentedOffer()?.confirmDeclineArmedAt)
-        f.step(sheet(41_400L)).step(sheet(41_700L))
+        f.step(sheet(41_400L)).step(fire(41_400L + settle)).step(sheet(41_400L + settle + 100L))
         assertEquals(listOf(41_400L), f.confirmArms())
         assertEquals(41_400L, f.region.presentedOffer()?.confirmDeclineArmedAt)
     }
@@ -91,25 +117,28 @@ class ConfirmDeclineOnceTest {
         val f = ReceiptFold(online())
             .step(RS.offerScreen(40_000L, "h1"))
             .step(sheet(41_000L))
-            .step(fire(41_500L))
-            .step(sheet(41_700L))
+            .step(fire(41_000L + settle))
+            .step(sheet(41_000L + settle + 200L))
         val first = checkNotNull(f.region.presentedOffer()).instanceKey
         f.step(RS.screen(Flow.Idle, 43_000L)).step(RS.offerScreen(90_000L, "h2", store = "Store C"))
         assertNull("a new presentation starts unlatched", f.region.presentedOffer()?.confirmDeclineArmedAt)
         assertNotEquals(first, f.region.presentedOffer()?.instanceKey)
-        f.step(sheet(91_000L)).step(fire(91_500L)).step(sheet(91_700L))
+        f.step(sheet(91_000L)).step(fire(91_000L + settle)).step(sheet(91_000L + settle + 200L))
         assertEquals(listOf(41_000L, 91_000L), f.confirmArms())
     }
 
     @Test
-    fun `an enrich of the same presentation keeps the latch`() {
+    fun `the card coming back clears the latch, so a reopened sheet arms again`() {
         val f = ReceiptFold(online())
             .step(RS.offerScreen(40_000L, "h1"))
             .step(sheet(41_000L))
-            .step(RS.offerScreen(41_800L, "h1"))
-        assertEquals(41_000L, f.region.presentedOffer()?.confirmDeclineArmedAt)
-        f.step(sheet(42_500L))
-        assertEquals(listOf(41_000L), f.confirmArms())
+            .step(fire(41_000L + settle))
+            // The dasher cancels the sheet: the same offer's card is back.
+            .step(RS.offerScreen(43_000L, "h1"))
+        assertNull(f.region.presentedOffer()?.confirmDeclineArmedAt)
+        f.step(sheet(44_000L))
+        assertEquals(listOf(41_000L, 44_000L), f.confirmArms())
+        assertEquals(44_000L, f.region.presentedOffer()?.confirmDeclineArmedAt)
     }
 
     @Test
@@ -125,12 +154,14 @@ class ConfirmDeclineOnceTest {
     }
 
     @Test
-    fun `the reducer latches only a bound frame over a presented offer`() {
+    fun `the reducer latches a bound frame over a presented offer and clears on a later card frame`() {
         val presented = ReceiptFold(online()).step(RS.offerScreen(40_000L, "h1")).region
         assertEquals(presented, latchConfirmDeclineArm(presented, sheet(41_000L, bound = false)))
         assertEquals(online(), latchConfirmDeclineArm(online(), sheet(41_000L)))
         val latched = latchConfirmDeclineArm(presented, sheet(41_000L))
         assertEquals(41_000L, latched.presentedOffer()?.confirmDeclineArmedAt)
         assertEquals(41_000L, latchConfirmDeclineArm(latched, sheet(42_000L)).presentedOffer()?.confirmDeclineArmedAt)
+        val cardBack = latched.copy(pendingOffers = latched.pendingOffers.map { it.copy(lastCardFrameAt = 42_000L) })
+        assertNull(latchConfirmDeclineArm(cardBack, fire(42_100L)).presentedOffer()?.confirmDeclineArmedAt)
     }
 }
