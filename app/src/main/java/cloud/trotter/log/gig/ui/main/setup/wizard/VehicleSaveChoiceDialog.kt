@@ -3,7 +3,9 @@ package cloud.trotter.log.gig.ui.main.setup.wizard
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,7 +41,9 @@ internal fun VehicleSaveChoiceDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.wizard_vehicle_choice_title)) },
         text = {
-            Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).selectableGroup(),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 ChoiceRow(
                     title = stringResource(R.string.wizard_vehicle_choice_update_title, name),
                     description = stringResource(R.string.wizard_vehicle_choice_update_desc, name),
