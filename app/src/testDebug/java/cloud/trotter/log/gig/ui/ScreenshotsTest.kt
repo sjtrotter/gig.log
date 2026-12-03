@@ -488,15 +488,15 @@ class ScreenshotsTest(private val theme: String) {
 
     // ── The Playbook ─────────────────────────────────────────────────────
 
-    /** Simple mode: the plan summary, the Rate heatmap and the top three stores by net. */
-    @Test fun playbook() = playbook("playbook", ScreenshotData.playbook(showMore = false), "Sample Grocery")
+    /** The best hours, the plan summary and the top three stores by profit. */
+    @Test fun playbook() = playbook("playbook", ScreenshotData.playbook(), string(R.string.best_hours_title))
 
-    /** More numbers: every store, so the fifth by net shows. */
+    /** The whole tab in a tall window: the third store and See all stores show. */
     @Test @Config(qualifiers = FULL)
-    fun playbookFull() = playbook("playbook-full", ScreenshotData.playbook(showMore = true), "Sample Pharmacy")
+    fun playbookFull() = playbook("playbook-full", ScreenshotData.playbook(), "Sample Noodles")
 
     /** The one deliberate thin-data shot: no plan, no hours, no stores. */
-    @Test fun playbookEmpty() = playbook("playbook-empty", ScreenshotData.playbookEmpty, string(R.string.patterns_tab_no_stores))
+    @Test fun playbookEmpty() = playbook("playbook-empty", ScreenshotData.playbookEmpty, string(R.string.best_hours_none_title))
 
     // ── Loading (#1524): each tab before its first data, past the loading body's 400 ms delay ──
 
@@ -509,7 +509,7 @@ class ScreenshotsTest(private val theme: String) {
     }
 
     @Test fun playbookLoading() = loading("playbook/loading") {
-        PlaybookBody(ScreenshotData.playbook(showMore = false).copy(loading = true))
+        PlaybookBody(ScreenshotData.playbook().copy(loading = true))
     }
 
     // ── The records states: rebuilding holds every figure back; a failed read offers Retry ──
@@ -523,7 +523,7 @@ class ScreenshotsTest(private val theme: String) {
     }
 
     @Test fun playbookRebuilding() = rebuilding("playbook/rebuilding") {
-        PlaybookBody(ScreenshotData.playbook(showMore = false).copy(records = RecordsStatus.REBUILDING))
+        PlaybookBody(ScreenshotData.playbook().copy(records = RecordsStatus.REBUILDING))
     }
 
     @Test fun playbookFailed() = failed("playbook/failed", R.string.playbook_could_not_load_what) {

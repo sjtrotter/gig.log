@@ -39,8 +39,8 @@ private val DAY_LABEL_WIDTH = 30.dp
 /**
  * The 7 day-rows × 24 hour-columns heat grid — extracted from the (now retired) `PatternsTab` (#979) so
  * the Weekly Plan screen (#981, brief §8 item 4: "the lifetime heatmap with the picked cells outlined")
- * renders the SAME grid the lifetime heatmap card does rather than a lookalike. Its three consumers are
- * now `WhenYouEarnCard` (the Playbook, #1024), `PlanProvenanceCard` (the Weekly Plan screen) and — via
+ * renders the SAME grid the lifetime heatmap card did rather than a lookalike. Since #1513 retired the Plan
+ * tab's heatmap card, its consumers are `PlanProvenanceCard` (the Weekly Plan screen) and — via
  * `AppHeatScale` — Home's plan strip.
  *
  * That reuse is the point: the plan claims to be derived from the driver's own record, and the way it

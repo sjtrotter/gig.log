@@ -22,6 +22,12 @@ class MainNavActions(private val nav: NavController) {
     /** Playbook's plan card: the plan over Playbook. */
     fun openPlaybookPlan() = nav.push(Screen.WeeklyPlan.route)
 
+    /** Plan's By weekday row: each weekday's hours over Plan. */
+    fun openBestHoursByWeekday() = nav.push(Screen.BestHoursByWeekday.route)
+
+    /** Plan's See all stores: every store over Plan. */
+    fun openStores() = nav.push(Screen.Stores.route)
+
     fun openRatings() = nav.push(Screen.Ratings.route)
     fun openSettings() = nav.push(Screen.SettingsHome.route)
     fun openWizard() = nav.push(Screen.Wizard.route)

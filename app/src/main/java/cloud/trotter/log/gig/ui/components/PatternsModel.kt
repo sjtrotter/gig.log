@@ -1,6 +1,5 @@
 package cloud.trotter.log.gig.ui.components
 
-import cloud.trotter.log.gig.domain.analytics.EarningsHeatmap
 import cloud.trotter.log.gig.domain.analytics.EarningsHeatmapCell
 import cloud.trotter.log.gig.domain.analytics.StoreReportCard
 
@@ -12,8 +11,8 @@ import cloud.trotter.log.gig.domain.analytics.StoreReportCard
  * **Placement (#1024 review F7):** it lived in `ui/main/analytics/` for the Patterns tab, which #1024
  * retired. With zero consumers left in that package, leaving it there would have made a deleted tab's
  * folder the home of the Playbook's core render — so it moved to the shared components package
- * alongside [HeatmapGrid] and `DisclosureRow`. Its consumers are now `WhenYouEarnCard` /
- * `WhereYouEarnCard` (Playbook) and `PlanProvenanceCard` (Weekly Plan).
+ * alongside [HeatmapGrid] and `DisclosureRow`. Its consumers are now `WhereYouEarnCard` and `StoresScreen`
+ * (Plan, #1513 retired the tab's heatmap) and `PlanProvenanceCard` (Weekly Plan).
  *
  * The **name** deliberately did not change: it is the #979 model as filed, referenced by that issue and
  * its review, and it owns two unrelated things (heatmap mode + leaderboard sort) that no single new name
@@ -41,11 +40,6 @@ object PatternsModel {
         HeatmapMode.RATE -> cell.dollarsPerHour
         HeatmapMode.HOURS -> cell.coverageHours.takeIf { it > 0.0 }
     }
-
-    /** The color-scale top for Hours mode — the driver's own most-covered hour-of-week cell (mirrors
-     *  [EarningsHeatmap.maxDollarsPerHour] for Rate). Zero when the heatmap has no coverage at all. */
-    fun maxCoverageHours(heatmap: EarningsHeatmap): Double =
-        heatmap.cells.maxOfOrNull { it.coverageHours } ?: 0.0
 
     // ── Store leaderboard ───────────────────────────────────────────────
 

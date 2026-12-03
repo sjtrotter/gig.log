@@ -24,7 +24,6 @@ fun <S : Any> optional(): Codec<S?, S> = Codec({ it }, { it })
 
 object SimplePrefs {
     val odometerPrompts = Pref(booleanPreferencesKey("odometer_prompts"), true, scalar<Boolean>())
-    val analyticsShowMore = Pref(booleanPreferencesKey("analytics_show_more"), false, scalar<Boolean>())
 
     // Driving / glance mode (#318) — bumps the HUD's LocalGlance multiplier.
     val glanceMode = Pref(booleanPreferencesKey("glance_mode"), false, scalar<Boolean>())

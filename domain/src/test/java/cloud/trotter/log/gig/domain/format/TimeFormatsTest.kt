@@ -89,4 +89,11 @@ class TimeFormatsTest {
         assertEquals("12:01:02", formatClockDuration(43_262_000))
     }
 
+    @Test fun `an hour label is the hour and its meridiem, like a range's end`() {
+        assertEquals("5 PM", hourLabel(17, Locale.US))
+        assertEquals("12 AM", hourLabel(0, Locale.US))
+        assertEquals("12 PM", hourLabel(12, Locale.US))
+        assertEquals("5–8 PM", hourRangeLabel(17, 20, Locale.US))
+    }
+
 }

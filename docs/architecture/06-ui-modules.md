@@ -117,7 +117,9 @@ Recap's Spending row) and the shift
 page (`analytics/session/{sessionId}?row={row}`) are argument routes in `graphRoutes` only, pushed over Recap, never
 deep-link targets. So is the Month screen (`Screen.Month`, `analytics/month/{month}?measure={measure}`, `yyyy-MM` and
 a `RecapMeasure` name, default Earned; `MainNavActions.openMonth(month, measure)` from Recap's date picker); a Month
-row writes Recap's week, then `backToRecap()` pops to Recap. The date picker (`RecapDatePickerButton`) has three
+row writes Recap's week, then `backToRecap()` pops to Recap. On Plan's stack, By weekday (`Screen.BestHoursByWeekday`,
+`plan/weekday`, the picked weekday in its `SavedStateHandle`) and Stores (`Screen.Stores`, `plan/stores`) are static
+routes in `graphRoutes` only, pushed by `MainNavActions.openBestHoursByWeekday()` / `openStores()` (#1513). The date picker (`RecapDatePickerButton`) has three
 contexts: Recap (Cancel, Week, Month; opens on the week's Monday, or today in this week), the Shifts list (Cancel,
 Week; jumps the list) and Month (Cancel, Month; moves the screen in place). The shift page and the day page have none.
 **Store search (#1540)** has two scopes, one title-bar search icon each. Recap's and the Shifts list's icon ("Search

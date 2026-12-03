@@ -322,6 +322,22 @@ class MainNavigationTest {
         }
     }
 
+    @Test fun `By weekday and Stores sit on Plan's stack, and Back returns to Plan`() {
+        show()
+        bar(TopLevel.PLAYBOOK)
+        val below = listOf(
+            Screen.BestHoursByWeekday.route to actions::openBestHoursByWeekday,
+            Screen.Stores.route to actions::openStores,
+        )
+        for ((route, open) in below) {
+            ui(open)
+            assertEquals(stackOf(dashboard, playbook, route), stack())
+            assertBarShown(false)
+            back()
+            assertEquals(playbook, current())
+        }
+    }
+
     // ── (d) N1: a restored tab is never stacked over Home ───────────────
 
     @Test fun `the plan link from a parked tab leaves Home a lone root`() {

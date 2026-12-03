@@ -264,16 +264,15 @@ itself (bounded ingestion is the read's job, not the UI's), and the list feed is
 `OffersFeedState` `StateFlow` beside `uiState` (the `pickerMonth` precedent) so a chip tap doesn't
 re-emit every other tile.
 **Simple analytics + More numbers (#1255).** Presentation only: `app_prefs.analytics_show_more`
-defaults to false, inherits the store's backup behavior, and feeds `showMore` in both the Analytics
-and Playbook ViewModels. Setters write the repository and await the flow; no second local preference
-or analytics assembly exists. The unused `is_pro_mode` API is retired without migration.
+defaulted to false and fed `showMore` in the Analytics and Playbook ViewModels. Recap dropped its toggle in #1515;
+#1513 dropped the Plan tab's, then deleted the setting (`SimplePrefs`, the repository accessors) and the
+`MoreNumbersToggle` with its last reader (`MoreNumbersRetiredGuardTest`). The unused `is_pro_mode` API is retired
+without migration.
 The hub starts with its hero and compact tiles: Earned, Car costs, Net/hr online and qualified Tips;
 Accept rate; Net/hr working and Typical gap. Needs-a-look stays visible whenever flags exist.
 Real vs est. and On time remain behind More, along with the charts, distributions and lists;
-tile-owned figures are removed from the expanded sections. The Playbook starts with its plan summary,
-Rate heatmap and top three stores by net. More reveals plan windows, Hours mode and store sorting;
-store scales and outlier marks always use the full list. Each screen has one More toggle and one
-`HowNumbersWorkFooter`, with screen-specific explanations folded into that footer. Home and dash
+tile-owned figures are removed from the expanded sections. Store scales and outlier marks always use the full
+list. Each screen has one `HowNumbersWorkFooter`, with screen-specific explanations folded into that footer. Home and dash
 detail have no toggle. Home's week comparison is a neutral prior total (or the distinct empty-week
 message); the hub suppresses up/down/flat percentages while a window reaches today, retaining
 completed-window percentages. Latest dashes remain the newest ten across all periods, with reported
@@ -380,7 +379,8 @@ review rows read the hub's action-FREE `reviewTexts` resolver and render the ext
 (the hub keeps `reviewItems` + `NeedsALookCard`'s container), so Home structurally cannot receive a
 per-row action it would have to strip; the action normalises to *navigate* into the hub, which owns
 the assign/attest dialogs.
-**Heatmap toggle + store leaderboard (#979, stage 5; both renders moved to the Playbook in #1024).**
+**Heatmap toggle + store leaderboard (#979, stage 5; both renders moved to the Playbook in #1024; #1513 retired the
+Plan tab's heatmap card and its toggle, and the grid stays on the Weekly Plan screen).**
 UI-only over the already-free `storeReportCards()`/`earningsHeatmap()` reads — **zero** new queries,
 under an `ALL TIME` chip so the lifetime scope reads as deliberate rather than
 as ignoring the #970 pager. The Rate/Hours `AppSegmented` toggle runs over the SAME grid
@@ -432,6 +432,21 @@ engagement nudge must be mutable without also muting the Pledge disclosures. Not
 counts and dollars only (P7). Home's pointer row reads the plan for the week the driver is IN
 (`weekStartOf`, not `planWeekStart` — on a Sunday those differ), and "where the plan came from"
 renders the SAME `HeatmapGrid` with the picked cells outlined.
+**Best hours (#1513).** The Plan tab opens on "My best hours so far": up to three windows that do not overlap, best
+first, and a By weekday screen one tap deeper. **No second ranking:** the pure `:domain` `BestHours` takes
+`WeeklyPlanner.candidates` (made `internal` for it, with `runsOf`) in `WeeklyPlanner.RANK_ORDER`, the comparator
+the planner's greedy fill sorts by, so a listed window is one the planner would place and its rate is the planner's
+median of per-date rates over exactly that range. **12 weeks, not lifetime:** `BestHours.window(today)` is the
+twelve Monday weeks ending with the current one, applied as `HourOfWeekSamples.within(window)` to the same lifetime
+`hourOfWeekSamples()` read; the Weekly Plan screen, its grade and Home keep the lifetime record. **One record for both
+screens:** the list (`BestHours.list`) and the weekday screen (`BestHours.byWeekday`) cut the samples the same way,
+and a weekday's `bestWindow` is the first of that weekday's candidates in the same order, so it is the very window
+(and rate) the list shows for that weekday; the weekday screen's key states that rate. An hour row is the per-date
+median `occurrenceRates(day, h, h + 1)` the planner qualifies the hour with: `Ranked` at 3 or more separate days,
+`MoreDaysNeeded` below, `NotRecorded` for an hour with no recorded time between the weekday's first and last worked
+hours. While no window ranks, `NotEnoughYet` lists up to three 2-to-4-hour runs worked on 1 or 2 days (most days,
+then longest, then best median); `NoShifts` when the 12 weeks hold no recorded time. The weekday bars share one $0
+scale across the week (`BestHoursByWeekday.barMax`). No new query, no schema change.
 **Time tab: the two rates, the typical hour, gap stats (#983, stage 7/7)** — surfaces
 `docs/design/running-hourly-rate.md`, the **semantic SSOT** for hourly rates; all read-side.
 (1) **The gap fold.** `WorkGaps` (pure `:domain`) pairs each completed drop with the **next accepted
@@ -480,7 +495,7 @@ transient ViewModel state on one argument-less route — and `AnalyticsViewModel
 lifetime reads with it, so every source the hub collects is window-anchored. `ui/main/playbook/`
 (`Screen.Playbook`, reached from a Home entry tile) holds four sections over **zero new queries**:
 this week's plan with live progress; **when you earn** (the `HeatmapGrid` + Rate/Hours toggle, saved
-plan's picked cells outlined via `SavedWeeklyPlan.covers`); **where you earn** (the #979
+plan's picked cells outlined via `SavedWeeklyPlan.covers`; replaced by #1513's best hours); **where you earn** (the #979
 leaderboard, moved verbatim — the app's ONLY store list); and the locked **Demand around you** row,
 split out of `GrowthRows` so both screens render ONE owner of that copy. `PatternsModel` +
 `HeatmapGrid` + `DisclosureRow` live in `ui/components/` (a shared render whose home is a deleted
@@ -1583,7 +1598,8 @@ throws leaves it set: the supervised retry finds the version already current and
 partial records stay held back until the retry's drain completes. A process death mid-refold loses the flag (it is
 in memory); the next launch reads the partial records as UPDATING until the drain catches up.
 
-Recap, its day page and the Playbook carry the status in their UI state (`records`) beside `failed`. While
+Recap, its day page, the Playbook and the screens below it (By weekday, Stores) carry the status in their UI state
+(`records`) beside `failed`. While
 REBUILDING they hold back totals, comparisons and correction actions: Recap keeps only its period bar and an open
 assign dialog is hidden. One rule decides both, `AnalyticsUiState.figuresShown()` (loaded, not failed, not
 REBUILDING), and Recap joins the status after its reads' `catch`, so a failed read keeps the real status rather than a default UP_TO_DATE.

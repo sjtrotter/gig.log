@@ -36,7 +36,7 @@ spoken offer follow the bubble's rules, because they are read or heard in the sa
 | Colour | Brand tokens (`AppTheme.colors`) | Material roles (`MaterialTheme.colorScheme`), brand tokens for meaning colours |
 | Numbers | `AppTheme.num.*` styles, sized for a glance, scaled by the driving-mode multiplier | `AppStatTile` and the Material type scale |
 | Font scale | Honoured, with layout tiers at 1.3, 1.5 and 1.8 | Honoured up to 200 %, layouts reflow |
-| Density | One state at a time, a few figures; the body may scroll inside the frame | Lists, charts and tables; the "More numbers" tier reveals the rest |
+| Density | One state at a time, a few figures; the body may scroll inside the frame | Lists, charts and tables; detail sits one screen deeper |
 
 ### Bubble rules
 - **The glance budget.** A glance reads one state and one or two numbers. Each state shows one big figure (the
@@ -81,9 +81,9 @@ spoken offer follow the bubble's rules, because they are read or heard in the sa
   shows on the three tabs only; switching tabs keeps each tab's place; Recap and Plan open their tab fresh from a
   tab. Off a tab (from a screen below one) the plan notification opens the plan over the current screen, so no
   unsaved edit is lost (#1024, #1447).
-- **Two tiers of detail.** Compact by default; "More numbers" reveals the remaining figures and controls on
-  Plan (#1255). Home and Plan each end with one disclosure for the caveats (`HowNumbersWorkFooter`); Recap, its
-  day page and the shift page have none.
+- **One tier of detail.** A screen shows one set of figures, with no switch for more; detail sits one screen
+  deeper behind a row (Plan's By weekday and See all stores, #1513). Home and Plan each end with one disclosure for
+  the caveats (`HowNumbersWorkFooter`); Recap, its day page and the shift page have none.
 - **Recap** (#1515) is the week: a period bar, the Earned / Est. Profit switch, the total with its completed-days
   comparison (words, never a percent), one bar per weekday with last week's dot (today outlined, a day ahead keeps
   its row with no value), two tiles, Shifts to check, and the rows. A day with one shift opens it; a day with more
@@ -244,7 +244,7 @@ adds the gap below, and never leaves it worse.
 - **Words under 12 sp:** `labelSmall` is 10 sp and `bodySmall` 11 sp in `AppTypography`, and the `xs` number style
   is 11 sp.
 - **Targets under 48 dp:** keypad keys (38 dp), the offer pop-up's Accept and Decline (36 and 40 dp, in fixed-height
-  rows), expense label chips, goal buttons (44 dp), Recap's switch segments, "More numbers" and needs-a-look rows.
+  rows), expense label chips, goal buttons (44 dp), Recap's switch segments and needs-a-look rows.
 - **Numbers outside a number style:** the setup sliders' values (`MetricSliderCard`, Material `displayMedium`) and
   the bubble's gas prices (`GasQuickEdit`, which also reads Material colour roles instead of `AppTheme.colors`).
 - **Bubble text the driving multiplier misses:** the offer card's literal `20.sp` text and `14.sp` countdown label
@@ -283,7 +283,8 @@ adds the gap below, and never leaves it worse.
 - #468 (closed 2026-06-13): design-system names use `App*`, never a platform word.
 - #318: driving mode enlarges the bubble's type by 1.12; the main app never scales.
 - #1024: three destinations: Home is today, Recap is the past, Plan is the next move.
-- #1255: two presentation tiers behind one "More numbers" setting.
+- #1255: two presentation tiers behind one "More numbers" setting; #1513 (2026-12) retired the setting and the
+  switch: one tier, detail one screen deeper.
 - `docs/design/copy-style.md` (adopted 2026-10-06) governs every user-facing word.
 - #1333: the bubble is one read-and-act surface. Profit was the hero, with Earned, Online and Miles in the top row
   (#1443 replaced both: the hero is the shift's earnings and the top row is Online and Miles);

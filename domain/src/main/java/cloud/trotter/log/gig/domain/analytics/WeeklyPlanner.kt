@@ -112,8 +112,19 @@ object WeeklyPlanner {
 
     // ── Candidate generation ────────────────────────────────────────────────
 
-    /** A weekday+hour range the record can stand behind, with the median it stands behind it with. */
+    /** A weekday+hour range the driver banned by an edit (a dropped or vacated window). */
     private data class BannedRange(val dayIndex: Int, val startHour: Int, val endHourExclusive: Int)
+
+    /**
+     * The ONE ranking of candidate windows (#1513 shares it with [BestHours]): rate descending, then the
+     * longest window, then the earliest weekday, then the earliest start. A total order, so the same record
+     * always ranks the same way. See [fill] for why longest-first is load-bearing.
+     */
+    internal val RANK_ORDER: Comparator<PlannedWindow> =
+        compareByDescending<PlannedWindow> { it.dollarsPerHour ?: 0.0 }
+            .thenByDescending { it.lengthHours }
+            .thenBy { it.dayIndex }
+            .thenBy { it.startHour }
 
     /**
      * Every window the record supports: for each weekday, the hours whose own median clears
@@ -126,8 +137,10 @@ object WeeklyPlanner {
      * different weeks), and it is the whole block the plan is about to recommend. The coverage floor
      * scales with the range asked about, so the longer the window, the more of it the driver must
      * actually have worked before it can be placed.
+     *
+     * Shared with [BestHours] (#1513), so the Plan tab's best hours are the windows this planner would place.
      */
-    private fun candidates(samples: HourOfWeekSamples): List<PlannedWindow> {
+    internal fun candidates(samples: HourOfWeekSamples): List<PlannedWindow> {
         val out = ArrayList<PlannedWindow>()
         for (day in 0 until EarningsHeatmap.DAYS) {
             val qualifies = BooleanArray(EarningsHeatmap.HOURS) { hour ->
@@ -153,7 +166,7 @@ object WeeklyPlanner {
     }
 
     /** Index ranges of consecutive `true` entries. */
-    private fun runsOf(flags: BooleanArray): List<IntRange> {
+    internal fun runsOf(flags: BooleanArray): List<IntRange> {
         val runs = ArrayList<IntRange>()
         var start = -1
         for (i in flags.indices) {
@@ -205,12 +218,7 @@ object WeeklyPlanner {
                         current.none { it.overlaps(c) } &&
                         banned.none { b -> b.dayIndex == c.dayIndex && b.startHour < c.endHourExclusive && c.startHour < b.endHourExclusive }
                 }
-                .sortedWith(
-                    compareByDescending<PlannedWindow> { it.dollarsPerHour ?: 0.0 }
-                        .thenByDescending { it.lengthHours }
-                        .thenBy { it.dayIndex }
-                        .thenBy { it.startHour },
-                )
+                .sortedWith(RANK_ORDER)
                 .firstOrNull() ?: return current
 
             current = current + next

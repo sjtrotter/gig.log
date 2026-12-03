@@ -32,19 +32,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import cloud.trotter.log.gig.R
 import cloud.trotter.log.gig.core.designsystem.component.AppCard
 import cloud.trotter.log.gig.core.designsystem.component.AppChip
-import cloud.trotter.log.gig.core.designsystem.component.AppSegmented
 import cloud.trotter.log.gig.core.designsystem.text.EMPTY_VALUE
 import cloud.trotter.log.gig.core.designsystem.theme.AppTheme
 import cloud.trotter.log.gig.domain.analytics.StoreReportCard
 import cloud.trotter.log.gig.domain.format.Formats
 import cloud.trotter.log.gig.domain.format.formatDuration
 import cloud.trotter.log.gig.domain.format.formatShortDate
+import cloud.trotter.log.gig.ui.components.HairlineDivider
 import cloud.trotter.log.gig.ui.components.NetBar
 import cloud.trotter.log.gig.ui.components.PatternsModel
 import cloud.trotter.log.gig.ui.components.PatternsModel.LeaderboardSort
@@ -54,26 +55,52 @@ import cloud.trotter.log.gig.ui.components.PatternsModel.LeaderboardSort
  * tab (#159 / #979). One row per store: rank, name, area chip, a proportional net bar,
  * `N deliveries · usual wait` inline, the net figure, and the tap-through chevron.
  *
- * It is the **only** store list in the app once #1024's part 2 lands: the Money tab's `TopStoresCard`
- * showed a period-scoped top-5 of the same entity, and two lists of the same stores under two different
- * scopes is exactly the repetition this issue exists to remove. This one is lifetime-scoped, which is
- * the scope the question "where should I go?" actually has.
- *
- * Sort chips (By net / By wait / Recent) reorder via [PatternsModel.sortedStores]; the bar's scale
- * ([PatternsModel.maxNet]) and the outlier fleet ([PatternsModel.isWaitOutlier]) are computed over the
- * FULL list regardless of sort, so switching chips reorders rows without rescaling or re-flagging them
- * underneath the driver. Selection is a local [rememberSaveable] key (UDF — state down, tap up) and the
- * sheet re-derives from the same list, so a projector re-emit keeps it fresh.
+ * It is the **only** store list in the app: lifetime-scoped, which is the scope the question "where
+ * should I go?" actually has. The Plan tab shows the top three by profit (#1513); "See all stores"
+ * opens [StoresScreen], the full list with its sort chips.
  *
  * Copy keeps its `patterns_tab_*` string ids — same words, and the id is the copy's identity.
  */
 @Composable
-fun WhereYouEarnCard(cards: List<StoreReportCard>, showMore: Boolean, modifier: Modifier = Modifier) {
+fun WhereYouEarnCard(cards: List<StoreReportCard>, onSeeAll: () -> Unit, modifier: Modifier = Modifier) {
     val c = AppTheme.colors
-    var selectedStoreKey by rememberSaveable { mutableStateOf<String?>(null) }
-    var selectedSort by rememberSaveable { mutableStateOf(LeaderboardSort.NET) }
+    AppCard(modifier = modifier.fillMaxWidth()) {
+        Text(text = stringResource(R.string.patterns_tab_stores_title_by_net), style = MaterialTheme.typography.labelMedium, color = c.neutral)
+        Spacer(Modifier.height(10.dp))
+        if (cards.isEmpty()) {
+            Text(
+                text = stringResource(R.string.patterns_tab_no_stores),
+                style = MaterialTheme.typography.bodyMedium,
+                color = c.neutral,
+                modifier = Modifier.padding(vertical = 4.dp),
+            )
+        } else {
+            StoreLeaderboard(cards, PatternsModel.sortedStores(cards, LeaderboardSort.NET).take(TOP_STORES))
+            if (cards.size > TOP_STORES) {
+                HairlineDivider()
+                PlanLinkLine(
+                    stringResource(R.string.stores_see_all),
+                    Modifier
+                        .testTag(SEE_ALL_STORES_TAG)
+                        .clickable(onClickLabel = stringResource(R.string.stores_see_all), role = Role.Button, onClick = onSeeAll)
+                        .padding(vertical = 4.dp),
+                )
+            }
+        }
+    }
+}
 
-    val sort = if (showMore) selectedSort else LeaderboardSort.NET
+/**
+ * The rows of [ranked], in that order, and the detail sheet of the row tapped.
+ *
+ * The bar's scale ([PatternsModel.maxNet]) and the outlier fleet ([PatternsModel.isWaitOutlier]) are computed over
+ * the FULL [cards] regardless of which rows show or how they sort, so switching sort chips reorders rows without
+ * rescaling or re-flagging them underneath the driver. Selection is a local [rememberSaveable] key (UDF — state
+ * down, tap up) and the sheet re-derives from the same list, so a projector re-emit keeps it fresh.
+ */
+@Composable
+internal fun StoreLeaderboard(cards: List<StoreReportCard>, ranked: List<StoreReportCard>) {
+    var selectedStoreKey by rememberSaveable { mutableStateOf<String?>(null) }
 
     // If the selected store leaves the list (e.g. a projector refold re-keys it), clear the selection
     // explicitly — a stale key lingering in rememberSaveable could silently re-open the sheet if that
@@ -84,43 +111,16 @@ fun WhereYouEarnCard(cards: List<StoreReportCard>, showMore: Boolean, modifier: 
         }
     }
 
-    AppCard(modifier = modifier.fillMaxWidth()) {
-        Text(text = stringResource(if (showMore) R.string.patterns_tab_stores_title else R.string.patterns_tab_stores_title_by_net), style = MaterialTheme.typography.labelMedium, color = c.neutral)
-        Spacer(Modifier.height(10.dp))
-        if (cards.isEmpty()) {
-            Text(
-                text = stringResource(R.string.patterns_tab_no_stores),
-                style = MaterialTheme.typography.bodyMedium,
-                color = c.neutral,
-                modifier = Modifier.padding(vertical = 4.dp),
-            )
-        } else {
-            if (showMore) {
-                val sortOptions = leaderboardSortOptions()
-                val selectedSortLabel = sortOptions.first { it.sort == sort }.label
-                AppSegmented(
-                    options = sortOptions.map { it.label },
-                    selected = selectedSortLabel,
-                    onSelect = { label -> sortOptions.firstOrNull { it.label == label }?.let { selectedSort = it.sort } },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(12.dp))
-            }
-
-            val maxNet = PatternsModel.maxNet(cards)
-            val ranked = if (showMore) PatternsModel.sortedStores(cards, sort)
-            else PatternsModel.sortedStores(cards, LeaderboardSort.NET).take(3)
-            ranked.forEachIndexed { index, card ->
-                if (index > 0) Spacer(Modifier.height(14.dp))
-                LeaderboardRow(
-                    rank = index + 1,
-                    card = card,
-                    maxNet = maxNet,
-                    outlier = PatternsModel.isWaitOutlier(cards, card),
-                    onClick = { selectedStoreKey = card.storeKey },
-                )
-            }
-        }
+    val maxNet = PatternsModel.maxNet(cards)
+    ranked.forEachIndexed { index, card ->
+        if (index > 0) Spacer(Modifier.height(14.dp))
+        LeaderboardRow(
+            rank = index + 1,
+            card = card,
+            maxNet = maxNet,
+            outlier = PatternsModel.isWaitOutlier(cards, card),
+            onClick = { selectedStoreKey = card.storeKey },
+        )
     }
 
     // The selected store is looked up from the live list by key, so the sheet re-derives on re-emit;
@@ -132,12 +132,27 @@ fun WhereYouEarnCard(cards: List<StoreReportCard>, showMore: Boolean, modifier: 
     }
 }
 
+/**
+ * Declares the stores as lifetime **on purpose** (#979): they read the driver's whole record and are not a view of
+ * any selected period. Stating it is what keeps "why didn't this change?" from reading as a bug.
+ */
+@Composable
+fun AllTimeBadge(modifier: Modifier = Modifier) {
+    AppChip(text = stringResource(R.string.patterns_tab_all_time_badge), modifier = modifier)
+}
+
+/** The Plan tab shows this many stores; the rest are one tap deeper. */
+private const val TOP_STORES = 3
+
+/** The See all stores row's test tag. */
+internal const val SEE_ALL_STORES_TAG = "plan-see-all-stores"
+
 /** The leaderboard sort chips paired with their resolved label (#428 Half A) — selection stays keyed
  *  off the enum, never the resolved string. */
-private data class LeaderboardSortOption(val sort: LeaderboardSort, val label: String)
+internal data class LeaderboardSortOption(val sort: LeaderboardSort, val label: String)
 
 @Composable
-private fun leaderboardSortOptions(): List<LeaderboardSortOption> = listOf(
+internal fun leaderboardSortOptions(): List<LeaderboardSortOption> = listOf(
     LeaderboardSortOption(LeaderboardSort.NET, stringResource(R.string.patterns_tab_leaderboard_sort_net)),
     LeaderboardSortOption(LeaderboardSort.WAIT, stringResource(R.string.patterns_tab_leaderboard_sort_wait)),
     LeaderboardSortOption(LeaderboardSort.RECENT, stringResource(R.string.patterns_tab_leaderboard_sort_recent)),

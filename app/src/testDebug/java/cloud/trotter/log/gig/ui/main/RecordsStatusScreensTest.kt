@@ -75,7 +75,7 @@ class RecordsStatusScreensTest {
 
     @Composable
     private fun Playbook(state: PlaybookUiState, onRetry: () -> Unit = {}) = PlaybookContent(
-        uiState = state, onOpenSettings = {}, onOpenPlan = {}, onToggleShowMore = {}, onRetry = onRetry,
+        uiState = state, onOpenSettings = {}, onOpenPlan = {}, onOpenWeekday = {}, onOpenStores = {}, onRetry = onRetry,
     )
 
     private fun assertAbsent(text: String) =
@@ -105,11 +105,12 @@ class RecordsStatusScreensTest {
         assertAbsent("$0.00")
         assertAbsent(string(R.string.playbook_plan_none_title))
         assertAbsent(string(R.string.patterns_tab_no_stores))
+        assertAbsent(string(R.string.best_hours_none_title))
     }
 
     @Test fun `a brief lag shows no updating line and a sustained one does, on both screens`() {
         var hub by mutableStateOf(ScreenshotData.recap())
-        var playbook by mutableStateOf(ScreenshotData.playbook(showMore = false))
+        var playbook by mutableStateOf(ScreenshotData.playbook())
         var onHub by mutableStateOf(true)
         show { if (onHub) Hub(hub) else Playbook(playbook) }
         val line = string(R.string.records_updating)

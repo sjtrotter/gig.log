@@ -134,6 +134,9 @@ data class HourOfWeekSamples(
     /** True once any hour anywhere cleared the floor — every surface states thin data instead when false. */
     val hasData: Boolean get() = overallMedianRate != null
 
+    /** The same record cut to the dates [window] holds (#1513: the Plan tab's last 12 weeks). */
+    fun within(window: AnalyticsWindow): HourOfWeekSamples = HourOfWeekSamples(days.filter { window.contains(it.date) })
+
     companion object {
         /**
          * An occurrence counts as a sample only once the driver was present for at least this fraction

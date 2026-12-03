@@ -30,14 +30,6 @@ class SimplePrefsDeclarationTest {
     }
 
     @Test
-    fun `analytics show more declaration`() = runTest {
-        assertDeclared(
-            SimplePrefs.analyticsShowMore, booleanPreferencesKey("analytics_show_more"),
-            default = false, seed = true, written = false,
-        )
-    }
-
-    @Test
     fun `glance mode declaration`() = runTest {
         assertDeclared(
             SimplePrefs.glanceMode, booleanPreferencesKey("glance_mode"),
@@ -81,7 +73,6 @@ class SimplePrefsDeclarationTest {
     fun `simple preference key names are unique`() {
         val names = listOf(
             SimplePrefs.odometerPrompts.key.name,
-            SimplePrefs.analyticsShowMore.key.name,
             SimplePrefs.glanceMode.key.name,
             SimplePrefs.dailyGoalDollars.key.name,
             SimplePrefs.dailyKeptGoalDollars.key.name,

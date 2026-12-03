@@ -213,24 +213,11 @@
          and the between-job gap distribution. Every line states its population; a residual is never
          described as pure driving, and a long gap is counted, not judged (§9). -->
 
-    <!-- #315 H5 heatmap + store leaderboard copy. Authored for the Patterns tab; the surfaces
+    <!-- #315 H5 store leaderboard copy. Authored for the Patterns tab; the surfaces
          moved to ui/main/playbook/ in #1024 and kept these ids — the words are unchanged and the
          id IS the copy's identity, so renaming would churn every translation for nothing. -->
     <!-- #979: declares the tab as always-lifetime, fixing the looks-like-a-bug relationship with the #970 pager. -->
     <string name="patterns_tab_all_time_badge">All time</string>
-    <string name="patterns_tab_heatmap_title">PROFIT/HR ONLINE BY HOUR</string>
-    <!-- #979: heatmap Rate/Hours toggle — the Hours copy for the same grid, coloring by coverage instead of rate. -->
-    <string name="patterns_tab_heatmap_mode_rate">Rate</string>
-    <string name="patterns_tab_heatmap_mode_hours">Hours</string>
-    <string name="patterns_tab_heatmap_title_hours">TIME ONLINE BY HOUR</string>
-    <string name="patterns_tab_heatmap_no_data">Not enough shifts yet to fill the chart.</string>
-    <string name="patterns_tab_heatmap_best_format">Best hour %1$s, %2$s/hr</string>
-    <string name="patterns_tab_heatmap_legend_low">lower</string>
-    <string name="patterns_tab_heatmap_legend_high">higher</string>
-    <string name="patterns_tab_heatmap_legend_insufficient">too little time</string>
-    <string name="patterns_tab_heatmap_legend_zero">online, no profit</string>
-    <string name="patterns_tab_heatmap_legend_hours_none">No recorded time</string>
-    <string name="patterns_tab_stores_title">YOUR STORES</string>
     <string name="patterns_tab_stores_manual_note">Deliveries you added, or with no matched store, count in Money but not here.</string>
     <string name="patterns_tab_no_stores">No stores visited yet.</string>
     <string name="patterns_tab_location_unknown">location unknown</string>
@@ -679,7 +666,8 @@
     <string name="disclosure_how_numbers_work">How these numbers work</string>
     <string name="disclosure_cash_tips">Totals include cash tips you entered.</string>
 
-    <!-- ui/main/playbook/* — #1024 section C: the next move (plan progress, when/where you earn).
+    <!-- ui/main/playbook/* — #1024 section C: the next move (plan progress, where you earn; #1513's best hours
+         are in strings_plan.xml).
          Two DISTINCT hour vocabularies, deliberately never mixed inside one sentence (§9): hours
          "worked" are measured presence from the driver's own record; hours "scheduled" are clock
          positions in the saved plan. Subtracting one from the other is meaningless, so the copy
@@ -690,17 +678,11 @@
     <string name="playbook_plan_hours_left_format">%1$d of %2$d scheduled hours left</string>
     <string name="playbook_plan_all_windows_done">All %1$d scheduled hours passed</string>
     <string name="playbook_plan_not_started_format">Not started. %1$d hours scheduled, %2$s projected.</string>
-    <string name="playbook_plan_window_done">Done</string>
-    <string name="playbook_plan_window_now">Now</string>
-    <string name="playbook_plan_window_kept_format">%1$s profit over %2$sh worked</string>
-    <string name="playbook_plan_window_projected_format">%1$s projected</string>
-    <string name="playbook_plan_window_missed">No time logged</string>
     <string name="playbook_plan_open">Open plan</string>
     <string name="playbook_plan_open_click_label">Open the weekly plan</string>
     <string name="playbook_plan_none_title">No plan saved for this week</string>
     <string name="playbook_plan_none_body">Picks your best hours from past shifts. Graded Sunday evening.</string>
     <string name="playbook_plan_none_action">Build a plan</string>
-    <string name="playbook_heatmap_plan_outline_caption">Outlined hours are this week\'s plan</string>
     <!-- #1151 — debug builds only: shown instead of the Dashboard while wide event receipt is declined. -->
     <string name="debug_event_receipt_block_title">Screen events are off</string>
     <string name="debug_event_receipt_block_body">This test build needs Screen events. While they are off, gig.log\'s Accessibility service stays off. Allow Screen events in %1$s, then turn the service on when asked.</string>
@@ -741,9 +723,6 @@
         <item quantity="other">Learned from %d deliveries</item>
     </plurals>
     <string name="patterns_tab_stores_title_by_net">YOUR STORES, BY PROFIT</string>
-    <!-- #1255: simple analytics and shared detail preference. -->
-    <string name="common_more_numbers">More numbers</string>
-    <string name="common_fewer_numbers">Fewer numbers</string>
     <string name="common_loading">Loading</string>
     <!-- ui/components/RecordsStatusViews.kt: the records states the hub and the Playbook share. -->
     <string name="records_updating">Updating records</string>
