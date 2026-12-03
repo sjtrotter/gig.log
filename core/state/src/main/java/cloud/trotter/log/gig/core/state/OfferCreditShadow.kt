@@ -16,9 +16,10 @@ import timber.log.Timber
  * would have done, so a field pull can decide whether to turn it on (add-ons only, or add-ons plus single-drop
  * originals). It writes DEBUG lines, tag `StateMachine`, every one starting [PREFIX]:
  *
- *  - `link:` at each dropoff retire commit — the drop's offer when the link is PROVEN, else the reason it is not
- *    (the offer would wait for the whole job);
- *  - `credit:` when a retire completes every drop of a proven offer — what that offer would credit now, its kind,
+ *  - `link:` at each dropoff retire commit (`via=retire`) and at each dropoff the next task screen displaces
+ *    (`via=displaced`, `TaskLifecycle`) — the drop's offer when the link is PROVEN, else the reason it is not (the
+ *    offer would wait for the whole job);
+ *  - `credit:` when such an edge completes every drop of a proven offer — what that offer would credit now, its kind,
  *    and the two variant flags (A: add-ons only; B: add-ons plus single-drop originals; a stacked original is in
  *    neither);
  *  - `write:` at each `DELIVERY_COMPLETED` the close-out sweep (`site=close`) or a PostTask exit (`site=exit`)
@@ -30,8 +31,10 @@ import timber.log.Timber
  * pickup recorded AND that pickup is the only one at its store in the job, AND exactly one accepted offer quotes
  * that store as its own (one order there). A same-store link or a drop whose only lineage is the mint stamp
  * ([Task.mintedByOfferHash], a hint, not identity, #997) is unproven. An INCREMENTAL add-on card lists the owned
- * orders beside the new one (#1304), so an offer's OWN stores are its hint stores less those of earlier accepts.
- * Stores compare through [StoreKeys.normalizedChain] (the #159 SSOT).
+ * orders beside the new one (#1304), so an offer's OWN orders are its listed orders less the route's earlier orders,
+ * subtracted as a multiset: a same-store add-on (`[A]` then `[A, A]`) keeps its own `A`, and the two offers' shared
+ * store stays unproven. An offer whose drop count is unknown (neither a card count nor minted placeholders) is
+ * unproven too ([Unproven.UNKNOWN_DROP_COUNT]). Stores compare through [StoreKeys.normalizedChain] (the #159 SSOT).
  *
  * **No state outputs, by construction.** Every function here takes values and returns a value, a string or Unit;
  * none receives a `DecisionSink` or returns a region, so no reducer decision, event, row, effect, key or UI can
@@ -73,7 +76,13 @@ internal object OfferCreditShadow {
 
         /** The drop's customer was picked up at stores of different offers. */
         AMBIGUOUS_OFFER,
+
+        /** The linked offer's drop count is unknown, so "all of its drops delivered" cannot be judged. */
+        UNKNOWN_DROP_COUNT,
     }
+
+    /** The delivery edge a `link:` / `credit:` line was logged at. */
+    enum class Edge(val wire: String) { RETIRE("retire"), DISPLACED("displaced") }
 
     /** A drop's link: [offerIndex] into [Job.acceptedOffers] when proven, else [unproven]. */
     data class Link(val offerIndex: Int?, val offerHash: String?, val unproven: Unproven?) {
@@ -112,22 +121,31 @@ internal object OfferCreditShadow {
         return completeOffers(job, Pool(job, recentTasks, justRetired)).filter { it.offerIndex !in before }
     }
 
-    /** The `link:` and `credit:` lines for a dropoff retire commit at [at]; empty for anything else. */
-    fun retireLines(job: Job, recentTasks: List<Task>, retired: Task, at: Long): List<String> {
+    /**
+     * The `link:` and `credit:` lines for a dropoff leaving the active slot at [at] through [edge] ([recentTasks] is
+     * the record before [retired] joins it); empty for anything else.
+     */
+    fun retireLines(
+        job: Job,
+        recentTasks: List<Task>,
+        retired: Task,
+        at: Long,
+        edge: Edge = Edge.RETIRE,
+    ): List<String> {
         if (retired.phase != TaskPhase.DROPOFF || retired.jobId != job.jobId) return emptyList()
         val found = link(job, recentTasks, retired)
+        val head = "$PREFIX link: job=${job.jobId} drop=${retired.taskId} via=${edge.wire}"
+        val delivered = retired.isDeliveredEvidenced()
         val linkLine = if (found.proven) {
-            "$PREFIX link: job=${job.jobId} drop=${retired.taskId} proven=true offer=${short(found.offerHash)} " +
-                "delivered=${retired.isDeliveredEvidenced()} at=$at"
+            "$head proven=true offer=${short(found.offerHash)} delivered=$delivered at=$at"
         } else {
-            "$PREFIX link: job=${job.jobId} drop=${retired.taskId} proven=false reason=${found.unproven?.name} " +
-                "hint=${short(retired.mintedByOfferHash)} delivered=${retired.isDeliveredEvidenced()} at=$at " +
-                "(would wait for whole job)"
+            "$head proven=false reason=${found.unproven?.name} hint=${short(retired.mintedByOfferHash)} " +
+                "delivered=$delivered at=$at (would wait for whole job)"
         }
         return listOf(linkLine) + completedBy(job, recentTasks, retired).map { credit ->
-            "$PREFIX credit: job=${job.jobId} offer=${short(credit.offerHash)} kind=${credit.kind.name} " +
-                "amount=${cents(credit.amount)} drops=${credit.drops} variantA=${credit.variantA} " +
-                "variantB=${credit.variantB} at=$at"
+            "$PREFIX credit: job=${job.jobId} offer=${short(credit.offerHash)} via=${edge.wire} " +
+                "kind=${credit.kind.name} amount=${cents(credit.amount)} drops=${credit.drops} " +
+                "variantA=${credit.variantA} variantB=${credit.variantB} at=$at"
         }
     }
 
@@ -160,10 +178,10 @@ internal object OfferCreditShadow {
     // The log calls (the only impure part: Timber, DEBUG)
     // ---------------------------------------------------------------------------------------------
 
-    /** Log [retireLines] for a retire commit; a no-op without a job. */
-    fun logRetire(job: Job?, recentTasks: List<Task>, retired: Task, at: Long) {
+    /** Log [retireLines] for a retire commit or a displacement; a no-op without a job. */
+    fun logRetire(job: Job?, recentTasks: List<Task>, retired: Task, at: Long, edge: Edge = Edge.RETIRE) {
         if (job == null) return
-        guarded { retireLines(job, recentTasks, retired, at).forEach { Timber.tag(TAG).d("%s", it) } }
+        guarded { retireLines(job, recentTasks, retired, at, edge).forEach { Timber.tag(TAG).d("%s", it) } }
     }
 
     /** Log [writeLine] for one emitted completion. */
@@ -183,7 +201,8 @@ internal object OfferCreditShadow {
         try {
             block()
         } catch (e: RuntimeException) {
-            Timber.tag(TAG).w("%s failed: %s", PREFIX, e.javaClass.simpleName)
+            // The report is as fail-open as the shadow: a failing log sink never reaches the step either.
+            runCatching { Timber.tag(TAG).w("%s failed: %s", PREFIX, e.javaClass.simpleName) }
         }
     }
 
@@ -209,13 +228,14 @@ internal object OfferCreditShadow {
             offers += claimant
         }
         val index = offers.singleOrNull() ?: return unproven(Unproven.AMBIGUOUS_OFFER)
+        if (requiredDrops(job, pool, index) == null) return unproven(Unproven.UNKNOWN_DROP_COUNT)
         return Link(index, job.acceptedOffers[index].offerHash, unproven = null)
     }
 
     /**
      * Offers whose own drops are all delivered over [pool]: each own store has exactly one pickup, resolved to it,
-     * confirmed and hashed, whose customer has a delivered drop proven to this offer; and at least the card's drop
-     * count of distinct customers delivered.
+     * confirmed and hashed, whose customer has a delivered drop proven to this offer; and at least [requiredDrops]
+     * distinct customers delivered.
      */
     private fun completeOffers(job: Job, pool: Pool): List<OfferCredit> {
         val own = ownChains(job.acceptedOffers)
@@ -233,9 +253,21 @@ internal object OfferCreditShadow {
                     pool.hashes(pickup).any(dropHashes::contains)
             }
             val offer = job.acceptedOffers[i]
-            if (!covered || dropHashes.size < (offer.cardDropoffCount ?: 1)) return@mapNotNull null
+            val required = requiredDrops(job, pool, i) ?: return@mapNotNull null
+            if (!covered || dropHashes.size < required) return@mapNotNull null
             OfferCredit(i, offer.offerHash, kindOf(i, offer), offer.payAmount, drops.size)
         }
+    }
+
+    /**
+     * How many drops offer [index] owns: the larger of its card's drop count and the dropoff placeholders its accept
+     * minted ([Task.mintedByOfferHash], counted here, never used as identity; an INCREMENTAL add-on's count comes
+     * from its `+N stops`, #1304). Null when neither is known: an INCREMENTAL card carries no `cardDropoffCount`.
+     */
+    private fun requiredDrops(job: Job, pool: Pool, index: Int): Int? {
+        val offer = job.acceptedOffers[index]
+        val minted = offer.offerHash?.let { pool.mintedDrops(it) } ?: 0
+        return maxOf(offer.cardDropoffCount ?: 0, minted).takeIf { it > 0 }
     }
 
     /** An add-on is any accept after the job's first, or an INCREMENTAL card; else the card's drop count decides. */
@@ -247,15 +279,23 @@ internal object OfferCreditShadow {
 
     /**
      * Each accepted offer's OWN store chains, one per listed order (duplicates kept, so two orders at one store
-     * stay visible). An INCREMENTAL card lists the owned orders too (#1304), so it keeps only the stores no
-     * earlier accept quoted.
+     * stay visible). An INCREMENTAL card lists the route's earlier orders too (#1304), so it drops ONE listed order
+     * per earlier own order at that store — a multiset subtraction, so `[A]` then `[A, A]` leaves the add-on its own
+     * `A` and the shared store stays unproven, rather than handing the add-on's customer to the original.
      */
     private fun ownChains(offers: List<AcceptedOfferEconomics>): List<List<String>> {
-        val earlier = HashSet<String>()
+        val route = HashMap<String, Int>() // chain → own orders the route already holds there
         return offers.map { offer ->
             val chains = offer.storeHints.mapNotNull(::chainOf)
-            val own = if (offer.quoteBasis == OfferQuoteBasis.INCREMENTAL) chains.filter { it !in earlier } else chains
-            earlier += chains
+            val own = if (offer.quoteBasis == OfferQuoteBasis.INCREMENTAL) {
+                val unmatched = HashMap(route)
+                chains.filter { chain ->
+                    val left = unmatched[chain] ?: 0
+                    if (left > 0) unmatched[chain] = left - 1
+                    left == 0
+                }
+            } else chains
+            own.forEach { route[it] = (route[it] ?: 0) + 1 }
             own
         }
     }
@@ -277,9 +317,15 @@ internal object OfferCreditShadow {
     private class Pool(job: Job, recentTasks: List<Task>, justRetired: Task?) {
         private val record = recentTasks.filter { it.jobId == job.jobId } +
             listOfNotNull(justRetired?.takeIf { it.jobId == job.jobId })
-        private val copies: Map<String, List<Task>> = (job.tasks + record)
+        private val all: List<Task> = job.tasks + record
+        private val copies: Map<String, List<Task>> = all
             .groupBy { it.taskId }
-            .filterValues { all -> all.none { it.unassignedAt != null } }
+            .filterValues { versions -> versions.none { it.unassignedAt != null } }
+
+        /** Dropoff placeholders [offerHash]'s accept minted, unassigned ones included (they were still owed). */
+        fun mintedDrops(offerHash: String): Int = all.asSequence()
+            .filter { it.phase == TaskPhase.DROPOFF && it.mintedByOfferHash == offerHash }
+            .map { it.taskId }.distinct().count()
 
         val pickupIds: List<String> = copies.filterValues { it.first().phase == TaskPhase.PICKUP }.keys.toList()
 

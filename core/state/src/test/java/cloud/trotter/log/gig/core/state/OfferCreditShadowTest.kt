@@ -3,17 +3,22 @@ package cloud.trotter.log.gig.core.state
 import cloud.trotter.log.gig.core.state.OfferCreditShadow.OfferKind
 import cloud.trotter.log.gig.core.state.OfferCreditShadow.Unproven
 import cloud.trotter.log.gig.core.state.model.DecisionSink
+import cloud.trotter.log.gig.domain.capture.ReplayMetadata
 import cloud.trotter.log.gig.domain.model.offer.OfferQuoteBasis
+import cloud.trotter.log.gig.domain.pipeline.Observation
 import cloud.trotter.log.gig.domain.state.AcceptedOfferEconomics
+import cloud.trotter.log.gig.domain.state.Flow
 import cloud.trotter.log.gig.domain.state.Job
 import cloud.trotter.log.gig.domain.state.Mode
 import cloud.trotter.log.gig.domain.state.OfferPayAttribution
 import cloud.trotter.log.gig.domain.state.OfferPayFallback
+import cloud.trotter.log.gig.domain.state.ParsedFields
 import cloud.trotter.log.gig.domain.state.Platform
 import cloud.trotter.log.gig.domain.state.PlatformRegion
 import cloud.trotter.log.gig.domain.state.Session
 import cloud.trotter.log.gig.domain.state.Task
 import cloud.trotter.log.gig.domain.state.TaskPhase
+import cloud.trotter.log.gig.domain.state.TaskSubFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -210,6 +215,100 @@ class OfferCreditShadowTest {
         assertEquals(OfferKind.SINGLE_DROP_ORIGINAL, credit.kind)
     }
 
+    // ---- Sol round 1: same-store add-on, unknown drop count, displacement ----
+
+    @Test
+    fun `a same-store INCREMENTAL add-on keeps its own order, so the shared store stays unproven`() {
+        // Original [A]; the add-on card lists the whole route [A, A]. One open pickup at A absorbed both orders and
+        // recorded both customers. A set subtraction left the add-on no store, proving its customer to the original.
+        val bothCustomers = p1.copy(customerNameHash = c2)
+        val addOnDrop = drop("d2", c2, minted = hashB)
+        val sameStore = job(
+            listOf(
+                offer(hashA, 8.0, listOf(storeA), card = 1),
+                offer(hashB, 5.0, listOf(storeA, storeA), basis = OfferQuoteBasis.INCREMENTAL),
+            ),
+            p1, d1, addOnDrop,
+        )
+        val recent = listOf(bothCustomers)
+
+        assertEquals(Unproven.SAME_STORE, OfferCreditShadow.link(sameStore, recent, delivered(addOnDrop)).unproven)
+        assertTrue(OfferCreditShadow.completedBy(sameStore, recent, delivered(addOnDrop)).isEmpty())
+    }
+
+    @Test
+    fun `a +3 stops add-on that minted two drops does not credit at its first`() {
+        // [A, B] "+3 stops": B is new (one pickup), so the add-on minted two drops. Only the first is delivered.
+        val firstAtB = drop("dB1", c2, minted = hashB)
+        val secondAtB = drop("dB2", null, minted = hashB)
+        val twoDrops = job(
+            listOf(
+                offer(hashA, 8.0, listOf(storeA), card = 1),
+                offer(hashB, 7.0, listOf(storeA, storeB), basis = OfferQuoteBasis.INCREMENTAL),
+            ),
+            p1, p2, d1, firstAtB, secondAtB,
+        )
+
+        assertTrue(OfferCreditShadow.link(twoDrops, listOf(p1, p2), delivered(firstAtB)).proven)
+        assertTrue(OfferCreditShadow.completedBy(twoDrops, listOf(p1, p2), delivered(firstAtB)).isEmpty())
+    }
+
+    @Test
+    fun `an INCREMENTAL add-on with no minted drop has an unknown drop count`() {
+        val unstamped = drop("dX", c2)
+        val unknown = job(
+            listOf(
+                offer(hashA, 8.0, listOf(storeA), card = 1),
+                offer(hashB, 5.0, listOf(storeA, storeB), basis = OfferQuoteBasis.INCREMENTAL),
+            ),
+            p1, p2, d1, unstamped,
+        )
+
+        val link = OfferCreditShadow.link(unknown, listOf(p1, p2), delivered(unstamped))
+
+        assertEquals(Unproven.UNKNOWN_DROP_COUNT, link.unproven)
+        assertTrue(OfferCreditShadow.completedBy(unknown, listOf(p1, p2), delivered(unstamped)).isEmpty())
+    }
+
+    @Test
+    fun `a displacement that completes a proven offer logs its credit once`() {
+        // The add-on's drop arrived; the next drop's navigation screen displaces it (no retire commit).
+        val stepper = PlatformRegionStepper()
+        val region = PlatformRegion(
+            platform = Platform.DoorDash, mode = Mode.Online, session = Session("s", startedAt = 0L),
+            activeJob = addOnJob, activeTask = d2.copy(arrivedAt = 850L), recentTasks = listOf(p1, p2),
+        )
+        val nextDrop = Observation.Screen(
+            timestamp = 1_000L, captureId = null, ruleId = "test.dropoff_nav", metadata = ReplayMetadata.EMPTY,
+            flow = Flow.TaskDropoffNavigation, modeHint = Mode.Online,
+            parsed = ParsedFields.TaskFields(
+                phase = TaskPhase.DROPOFF, subFlow = TaskSubFlow.NAVIGATION,
+                customerNameHash = c1, customerAddressHash = "addr-one",
+            ),
+        )
+
+        val displaced = stepper.updateTaskLifecycle(
+            DecisionSink(), region, Flow.TaskDropoffArrived, Flow.TaskDropoffNavigation, nextDrop, TransitionPolicy(),
+        )
+        assertTrue(displaced.recentTasks.any { it.taskId == "d2" && it.completedAt != null })
+        assertTrue(logged.contains(
+            "#1493 shadow link: job=job drop=d2 via=displaced proven=true offer=offerBBB delivered=true at=1000",
+        ))
+
+        // The next drop's retire commit: offer B is already complete, so it is not credited again.
+        val next = requireNotNull(displaced.activeTask).copy(arrivedAt = 1_100L)
+        stepper.retireActiveTask(DecisionSink(), displaced.copy(activeTask = next), timestamp = 1_200L)
+
+        val addOnCredits = logged.filter { it.startsWith("#1493 shadow credit: job=job offer=offerBBB") }
+        assertEquals(
+            listOf(
+                "#1493 shadow credit: job=job offer=offerBBB via=displaced kind=ADD_ON amount=500c drops=1 " +
+                    "variantA=true variantB=true at=1000",
+            ),
+            addOnCredits,
+        )
+    }
+
     // ---- the lines (P7) ----
 
     @Test
@@ -226,12 +325,12 @@ class OfferCreditShadowTest {
 
         assertEquals(3, lines.size)
         assertEquals(
-            "#1493 shadow link: job=job drop=d2 proven=true offer=offerBBB delivered=true at=900",
+            "#1493 shadow link: job=job drop=d2 via=retire proven=true offer=offerBBB delivered=true at=900",
             lines[0],
         )
         assertEquals(
-            "#1493 shadow credit: job=job offer=offerBBB kind=ADD_ON amount=500c drops=1 variantA=true " +
-                "variantB=true at=900",
+            "#1493 shadow credit: job=job offer=offerBBB via=retire kind=ADD_ON amount=500c drops=1 " +
+                "variantA=true variantB=true at=900",
             lines[1],
         )
         assertEquals(
@@ -273,9 +372,9 @@ class OfferCreditShadowTest {
         val shadow = logged.filter { it.startsWith(OfferCreditShadow.PREFIX) }
         assertEquals(
             listOf(
-                "#1493 shadow link: job=job drop=d2 proven=true offer=offerBBB delivered=true at=900",
-                "#1493 shadow credit: job=job offer=offerBBB kind=ADD_ON amount=500c drops=1 variantA=true " +
-                    "variantB=true at=900",
+                "#1493 shadow link: job=job drop=d2 via=retire proven=true offer=offerBBB delivered=true at=900",
+                "#1493 shadow credit: job=job offer=offerBBB via=retire kind=ADD_ON amount=500c drops=1 " +
+                    "variantA=true variantB=true at=900",
             ),
             shadow,
         )
