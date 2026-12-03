@@ -17,9 +17,8 @@ import cloud.trotter.log.gig.core.designsystem.theme.AppTheme
  * The proportional net bar — a track plus a fill, scaled to the list's best row.
  *
  * ONE owner for a render two lists had copied byte-for-byte (#1024 part 2 review F7): the Playbook's
- * store leaderboard (#979) and the Money tab's by-platform rows (#1024 B4). [PatternsModel.netBarFraction]
- * is the matching scale rule, and the pairing is the point — a caller that computes its own fraction
- * and a caller that uses the shared one would drift exactly the way two copies of this Box did.
+ * store leaderboard (#979) and the Money tab's by-platform rows (#1024 B4). The store leaderboard's scale rule
+ * is `StoreRanking.barFraction` (#1484), which never returns a negative fraction.
  *
  * It lives in `:app`'s `ui/components/` rather than `:core:designsystem` because it is not generic:
  * it encodes a specific editorial decision (a zero-or-negative row draws NO fill rather than a

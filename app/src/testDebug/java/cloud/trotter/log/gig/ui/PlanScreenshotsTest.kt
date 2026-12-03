@@ -84,7 +84,7 @@ class PlanScreenshotsTest(private val theme: String) {
         expect = context.getString(R.string.best_hours_day_off_title_format, "Tuesdays"),
     )
 
-    @Test fun stores() = compose.renderShot(theme, "plan/stores", window = false, assertion = { assertShows("Sample Pharmacy") }) {
+    @Test fun stores() = compose.renderShot(theme, "plan/stores", window = false, assertion = { assertShows("Sample Bakery") }) {
         StoresContent(StoresUiState(loading = false, cards = ScreenshotData.storeCards), onBack = {}, onRetry = {})
     }
 

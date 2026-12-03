@@ -26,6 +26,10 @@
     <string name="stores_see_all">Voir tous les magasins</string>
     <string name="stores_title">Magasins</string>
     <string name="stores_could_not_load_what">Magasins</string>
+    <string name="stores_title_profit_per_delivery">VOS MAGASINS, PAR BÉNÉFICE PAR LIVRAISON</string>
+    <string name="stores_sort_profit_per_delivery">Bénéfice/livraison</string>
+    <string name="stores_ranked_minimum_format">Classés à %1$d+ livraisons</string>
+    <string name="stores_none_ranked_format">Aucun magasin n\'a encore %1$d livraisons.</string>
     <!-- The weekday in its recurring plural: "lundis", "vendredis". -->
     <string name="weekly_plan_weekday_plural_format">%1$ss</string>
 </resources>

@@ -391,10 +391,18 @@ by folding a genuinely-zero coverage cell to `null` first, landing it on the sam
 masked Rate cell uses, so Hours has no Rate-equivalent "worked, no net" third state and carries its
 own legend/caption, while the best-hour $/hr callout stays Rate-mode only. The leaderboard reuses
 the existing chain/location-key `StoreLocationChip` (there is no city/neighborhood data anywhere in
-the schema); its bar scale (`PatternsModel.maxNet`) and outlier fleet
+the schema); its bar scale (`StoreRanking.barScale`) and outlier fleet
 (`PatternsModel.isWaitOutlier`) are computed over the FULL list regardless of the active sort
-(`PatternsModel.sortedStores`), so switching sort chips reorders rows without rescaling or
-reflagging them underneath the driver. **Outlier definition (no prior convention to anchor to, so
+(`PatternsModel.leaderboard`), so switching sort chips reorders rows without rescaling or
+reflagging them underneath the driver. **Profit ranking (#1484):** stores rank by profit per delivery
+(lifetime `net / deliveries`), not total profit, which mostly measured visit count. `:domain`'s `StoreRanking` is
+the one owner of the figure, the ranked/unranked split and the bar scale; the Plan tab's top three and the Stores
+screen's profit sort both read `byProfitPerDelivery`. A store takes a rank only at `MIN_RANKED_DELIVERIES` (5),
+stated once by the list ("Ranked at 5+ deliveries"); below it the store never enters the top three and follows the
+ranked stores on the Stores screen without a rank, in the same order. Ties go to more deliveries, then name, then
+store key. The row's figure is profit per delivery and the bar scales to the best ranked store's (a zero or negative
+figure draws an empty bar, a below-minimum store that out-earns the scale fills it and no further); the detail sheet
+keeps the totals. By wait and Recent are unchanged and number every store. **Outlier definition (no prior convention to anchor to, so
 documented at the constant):** a store's own `p50DwellMillis` is flagged at `>= 1.5×`
 (`OUTLIER_MULTIPLIER`) the FLEET's median `p50DwellMillis`, computed across every listed store
 carrying a real dwell sample and gated on at least 3 such stores (`MIN_FLEET_SAMPLE_FOR_OUTLIER`,

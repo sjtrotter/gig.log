@@ -26,6 +26,10 @@
     <string name="stores_see_all">Ver todas las tiendas</string>
     <string name="stores_title">Tiendas</string>
     <string name="stores_could_not_load_what">Tiendas</string>
+    <string name="stores_title_profit_per_delivery">TUS TIENDAS, POR GANANCIA POR ENTREGA</string>
+    <string name="stores_sort_profit_per_delivery">Ganancia/entrega</string>
+    <string name="stores_ranked_minimum_format">Clasificadas con %1$d+ entregas</string>
+    <string name="stores_none_ranked_format">Ninguna tienda tiene %1$d entregas aún.</string>
     <!-- The weekday in its recurring plural: Spanish weekday names take no plural s ("los viernes"); sábado and domingo read singular. -->
     <string name="weekly_plan_weekday_plural_format">%1$s</string>
 </resources>
