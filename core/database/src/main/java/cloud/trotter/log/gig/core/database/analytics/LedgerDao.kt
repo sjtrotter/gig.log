@@ -54,16 +54,16 @@ abstract class LedgerDao {
     abstract fun recentNotes(category: String, limit: Int): Flow<List<String>>
 
     /**
-     * #1515: Σ expenses + Σ fuel fill-ups not voided, by their own `occurredAt` in `[start, end)` (Recap's Spending
-     * row). A separate ledger: it never enters earnings.
+     * #1520: every expense row by its own `occurredAt` in `[start, end)`, voids included (the pure `PeriodSpending`
+     * leaves them out). The Spending screen's rows and Recap's Spending row both read it. A separate ledger: it never
+     * enters earnings.
      */
-    @Query(
-        """SELECT COALESCE((SELECT SUM(amount) FROM expense_records
-                            WHERE voidedAt IS NULL AND occurredAt >= :start AND occurredAt < :end), 0)
-                + COALESCE((SELECT SUM(totalAmount) FROM fuel_records
-                            WHERE voidedAt IS NULL AND occurredAt >= :start AND occurredAt < :end), 0)"""
-    )
-    abstract fun spendingBetween(start: Long, end: Long): Flow<Double>
+    @Query("SELECT * FROM expense_records WHERE occurredAt >= :start AND occurredAt < :end ORDER BY occurredAt, eventSequenceId")
+    abstract fun expensesBetween(start: Long, end: Long): Flow<List<ExpenseRecordEntity>>
+
+    /** #1520: every fuel row by its own `occurredAt` in `[start, end)`, voids included. */
+    @Query("SELECT * FROM fuel_records WHERE occurredAt >= :start AND occurredAt < :end ORDER BY occurredAt, eventSequenceId")
+    abstract fun fuelBetween(start: Long, end: Long): Flow<List<FuelRecordEntity>>
 
     /** All projected rows, including voids, for the export trail. */
     @Query("SELECT * FROM expense_records ORDER BY occurredAt, eventSequenceId")

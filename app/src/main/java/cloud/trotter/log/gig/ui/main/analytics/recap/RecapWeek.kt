@@ -166,9 +166,17 @@ internal fun RecapShiftsToCheck(shifts: List<ShiftToCheck>, onOpenShift: (String
     }
 }
 
-/** Shifts (the week's count; opens the Shifts list at this week) and Spending (expenses plus fuel, opens nothing yet). */
+/**
+ * Shifts (the week's count; opens the Shifts list at this week) and Spending (expenses plus fuel; opens the Spending
+ * screen at this week).
+ */
 @Composable
-internal fun RecapRows(state: AnalyticsUiState, onOpenShifts: () -> Unit, showShifts: Boolean = true) {
+internal fun RecapRows(
+    state: AnalyticsUiState,
+    onOpenShifts: () -> Unit,
+    onOpenSpending: () -> Unit = {},
+    showShifts: Boolean = true,
+) {
     AppCard(Modifier.fillMaxWidth()) {
         if (showShifts) {
             RecapRow(
@@ -178,7 +186,11 @@ internal fun RecapRows(state: AnalyticsUiState, onOpenShifts: () -> Unit, showSh
             )
             HairlineDivider()
         }
-        RecapRow(stringResource(R.string.recap_row_spending), Formats.money(state.spending))
+        RecapRow(
+            stringResource(R.string.recap_row_spending),
+            Formats.money(state.spending),
+            Modifier.clickable(onClickLabel = stringResource(R.string.spending_open), role = Role.Button, onClick = onOpenSpending),
+        )
     }
 }
 
