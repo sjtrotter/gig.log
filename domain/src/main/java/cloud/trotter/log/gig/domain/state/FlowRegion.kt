@@ -114,8 +114,7 @@ data class PendingOffer(
     /**
      * #1097: `obs.timestamp` of the first admitted frame of this sheet opening that carried the confirm-decline
      * button binding; null = no automatic confirm tap armed. The sheet is admitted more than once per decline, so
-     * without this latch each frame armed its own tap; a frame inside the first arm's settle wait still re-aims the
-     * one pending tap. Recognizing the sheet never sets it: a frame without the binding arms nothing. A card frame
+     * without this latch each frame armed its own tap. Recognizing the sheet never sets it: a frame without the binding arms nothing. A card frame
      * after it ([lastCardFrameAt], the sheet was cancelled) clears it, a new presentation starts null, and crash
      * recovery drops it (an armed tap does not survive the crash). Default null, so an older snapshot decodes.
      */

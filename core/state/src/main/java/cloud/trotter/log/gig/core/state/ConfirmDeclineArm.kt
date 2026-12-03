@@ -14,14 +14,14 @@ import cloud.trotter.log.gig.domain.state.PlatformRegion
  *
  * The latch is [cloud.trotter.log.gig.domain.state.PendingOffer.confirmDeclineArmedAt] on the observing platform's
  * presented offer. [latchConfirmDeclineArm] sets it on the first frame that qualifies ([confirmDeclineArmTarget]).
- * `EffectMap.diffConfirmDeclineAction` arms on a qualifying frame when the previous state had no latch for that
- * presentation (`PendingOffer.instanceKey`), or when the frame lands inside the first arm's settle wait. An arm in
- * that window replaces the pending timer, so it is still one tap, aimed by the fresher frame (the sheet animates in);
- * the latch is not re-stamped, so the window cannot slide. Outside it, nothing arms. One predicate feeds the stepper
- * and the emitter, so the latch and the arm cannot disagree.
+ * `EffectMap.diffConfirmDeclineAction` arms on a qualifying frame only when the previous state had no latch for that
+ * presentation (`PendingOffer.instanceKey`). A later frame arms nothing, even inside the settle wait: its timestamp
+ * cannot prove the first timer is still pending, so a re-arm could become a second tap. One predicate feeds the
+ * stepper and the emitter, so the latch and the arm cannot disagree. The cost: the one tap may aim at a frame
+ * captured mid-animation; #1149's fire-time re-resolution is the mitigation.
  *
  * The frame must carry the button binding. The sheet can be admitted first without it (the `ddb1d4` render): that
- * frame arms nothing and latches nothing, and the populated re-render that follows arms. Recognizing the sheet is
+ * frame arms nothing and latches nothing, and the populated re-render that follows arms once. Recognizing the sheet is
  * never taken as proof that a tap was armed.
  *
  * A card frame of the same presentation after the latch ([cloud.trotter.log.gig.domain.state.PendingOffer.lastCardFrameAt]
