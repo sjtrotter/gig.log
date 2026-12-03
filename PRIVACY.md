@@ -719,6 +719,10 @@ under `core/pipeline/`, the consent model under `docs/design/rule-capability-con
 
 ## Revision history
 
+- **r36 (2026-12-03)** — §7: the bubble's chat lines (`chat_messages`, the lines shown in the bubble's log) are no
+  longer kept until you delete them: a line older than 30 days is deleted the next time the app starts (#1333,
+  `ChatPruner`). Everything else keeps its retention. The Privacy page's retention section (`privacy_retention_body`)
+  says so. Receipts created under r35 retain that revision.
 - **r35 (2026-11-29)** — §2.1: the debug build's Instacart Shopper rules also recognize a batch's detail screen
   (#1712). From it gig.log reads the batch total, miles, type and items count and evaluates the batch as an offer,
   with its own time estimate. It does not read the store, the tip split or the "Extra Earnings" badge, never taps
