@@ -878,8 +878,8 @@ dropoff per order AND one PICKUP per distinct store, each dropoff stamped with t
 `Task.mintedByOfferHash` (#997's per-drop↔offer provenance HINT, not an identity: placeholders
 activate blind first-open, so the money side treats the drop's reconciled STORE as authoritative and
 consults the stamp only when no store resolved — see §5). Pickup/dropoff screens resolve onto them
-by hint/customer-hash keeping the offer-owned taskId; a stacked pickup that displaces another emits
-`PICKUP_CONFIRMED`. #1331: when the active pickup holds its own visit and the screen store's
+by hint/customer-hash keeping the offer-owned taskId; a stacked pickup displaces another without confirming
+it (`PICKUP_CONFIRMED` comes from the confirm sweep at the pickup→dropoff edge). #1331: when the active pickup holds its own visit and the screen store's
 `StoreKeys.normalizedChain` equals exactly one other pickup's chain (an open placeholder or a displaced,
 unconfirmed visit; "Panera - Corporate" vs an active "Panera Bread"), `chainSiblingPickup` makes it a
 stacked transition at any subflow: the active pickup is displaced with its data and the sibling activates
