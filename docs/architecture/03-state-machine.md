@@ -968,6 +968,10 @@ through the engine, Room and the projector). Pre-existing and unchanged: a mid-s
 no pay mints its drop inline as NONE and the close can never price it (#1490), and a split receipt
 re-price group can show a transient double count (#1491).
 
+**Per-offer crediting shadow (#1493).** `OfferCreditShadow` logs DEBUG lines prefixed `#1493 shadow` (`link:` at each
+dropoff retire commit, `credit:` when a proven offer's own drops are all delivered, `write:` at each mint) and has no
+state outputs; its proof rule and variants are in its KDoc.
+
 **Unassign-via-help** (`Flow.TaskUnassigned` = wire `task:unassigned`, #736) is an **inline
 (ungraced) abandon** of the active task: `abandonActiveTask` marks `Task.unassignedAt` and leaves
 `completedAt` **null**. The `PICKUP_CONFIRMED` close-out sweep's `unassignedAt == null` FILTER is
