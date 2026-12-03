@@ -200,6 +200,11 @@ internal fun EffectMap.diffDeliveryCompletion(
                     coverage = p.lastPostTaskCoverage,
                 )
                 logReceiptPlacement(receiptForPayload, p.lastPostTaskCoverage, dropShare, completedTask.taskId, p.activeJob?.jobId)
+                // #1493: what this row carries, for the per-offer crediting shadow (DEBUG only).
+                OfferCreditShadow.logWrite(
+                    "exit", p.activeJob, p.recentTasks, completedTask, offerResult,
+                    receiptPay = dropShare ?: receiptForPayload?.totalPay, at = obs.timestamp,
+                )
                 // #518: scope idempotency to the completed task, not obs.timestamp, so a
                 // re-entered PostTask receipt can't re-fire (and double-count) the same
                 // delivery. taskId is replay-stable; the cross-job leak is handled above.
@@ -393,6 +398,11 @@ internal fun EffectMap.diffDeliveryCompletion(
                 coverage = p.lastPostTaskCoverage,
             )
             logReceiptPlacement(postTaskFields, p.lastPostTaskCoverage, dropShares[task.taskId], task.taskId, closedJob.jobId)
+            // #1493: what this row carries, for the per-offer crediting shadow (DEBUG only).
+            OfferCreditShadow.logWrite(
+                "close", closedJob, next.recentTasks, task, offerResult,
+                receiptPay = dropShares[task.taskId] ?: postTaskFields?.totalPay, at = obs.timestamp,
+            )
             add(
                 logEffect(
                     sessionId, AppEventType.DELIVERY_COMPLETED, obs.timestamp, payload,

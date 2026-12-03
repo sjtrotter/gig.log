@@ -62,6 +62,8 @@ internal fun PlatformRegionStepper.retireActiveTask(
     val completed = region.activeTask?.completedInline(timestamp)
         ?: return region.copy(pendingDestructive = null)
     sink.retired(completed.taskId)
+    // #1493: the per-offer crediting shadow (DEBUG only; nothing reads it).
+    OfferCreditShadow.logRetire(region.activeJob, region.recentTasks, completed, timestamp)
     val recentTasks = (region.recentTasks + completed).takeLast(PlatformRegionStepper.MAX_RECENT_TASKS)
     val retired = region.copy(
         activeTask = null,
@@ -173,7 +175,10 @@ internal fun PlatformRegionStepper.endSession(
             sink.retired(it.taskId)
             // Preserve the durable honor history too. Equal completedAt values alone cannot
             // distinguish an honored retire from a force-stamp.
-            it.completedInline(honoredAt).copy(honoredRetireAt = honoredAt)
+            it.completedInline(honoredAt).copy(honoredRetireAt = honoredAt).also { done ->
+                // #1493: the per-offer crediting shadow (DEBUG only; nothing reads it).
+                OfferCreditShadow.logRetire(region.activeJob, region.recentTasks, done, honoredAt)
+            }
         } else {
             it.copy(completedAt = timestamp)
         }

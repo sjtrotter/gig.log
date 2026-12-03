@@ -221,6 +221,10 @@ internal fun PlatformRegionStepper.closeCompletedJob(
     val justRetired = if (pend != null) region.activeTask?.completedInline(pend.since) else null
     val committed = if (justRetired != null) {
         sink.retired(justRetired.taskId)
+        // #1493: the per-offer crediting shadow (DEBUG only; nothing reads it).
+        OfferCreditShadow.logRetire(
+            region.activeJob, region.recentTasks, justRetired, justRetired.completedAt ?: obs.timestamp,
+        )
         region.copy(
             activeTask = null,
             recentTasks = (region.recentTasks + justRetired).takeLast(PlatformRegionStepper.MAX_RECENT_TASKS),

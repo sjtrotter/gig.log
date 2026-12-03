@@ -155,6 +155,12 @@ internal fun PlatformRegionStepper.updateTaskLifecycle(
             )
             // Pickup→pickup only stamps completedAt, not confirmation.
             val displacedRecent = recentTasks + listOfNotNull(displaced)
+            // #1493: a dropoff the next task screen displaces is the shadow's second delivery edge (DEBUG only;
+            // nothing reads it). A non-dropoff displacement logs nothing.
+            displaced?.let {
+                val at = it.completedAt ?: obs.timestamp
+                OfferCreditShadow.logRetire(region.activeJob, recentTasks, it, at, OfferCreditShadow.Edge.DISPLACED)
+            }
 
             // #503 slice 2/3b-2: returning to a prior subtask of this job (A→B→A, or back to a
             // store after an offer interlude that retired the task) RESUMES its identity instead
