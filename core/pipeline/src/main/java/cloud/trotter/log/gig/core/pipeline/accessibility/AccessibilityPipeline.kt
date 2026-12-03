@@ -84,21 +84,14 @@ class AccessibilityPipeline @Inject constructor(
      * [after] and the current window is re-read ([AccessibilitySource.requestResample]). Freshness is the frame's
      * ACQUISITION time ([PipelineEvent.Screen.timestamp], stamped as each sub-pipeline hands over its tree,
      * before any buffering): a frame read at or before [after] neither spends the mark nor confirms the park.
-     * The requested re-read is stamped no earlier than `after + 1` ([resampleFloor]), so it always clears both.
+     * The requested re-read carries its own [after] and is stamped no earlier than `after + 1` (see [acquired]),
+     * so it always clears both. The floor travels with the request, so an older re-read finishing after a newer
+     * resume keeps its own, lower floor and cannot be lifted past the newer mark.
      */
     override fun readmit(platform: Platform, after: Long) {
         frameGate.readmitAfter(platform, after)
-        resampleFloor = after + 1
-        source.requestResample()
+        source.requestResample(after)
     }
-
-    /**
-     * #1056: the lowest acquisition stamp a requested re-read may carry. The re-read is taken after the resume was
-     * processed, so a clock reading at or before the resume instant (same millisecond, or a clock step) would
-     * understate it; only a [TreeSnapshot.Trigger.Reason.RESAMPLE] snapshot is lifted.
-     */
-    @Volatile
-    private var resampleFloor = Long.MIN_VALUE
 
     // ── Source flows ────────────────────────────────────────────────────
 
@@ -110,9 +103,11 @@ class AccessibilityPipeline @Inject constructor(
         windowsChangedPipeline.output().map(::acquired),
     )
 
+    // #1056: a requested re-read is taken after its resume was processed, so a clock reading at or before that
+    // resume's instant (same millisecond, or a clock step) understates it; it is lifted to its own `after + 1`.
     private fun acquired(snapshot: TreeSnapshot) = PipelineEvent.Screen(
         timestamp = clock.millis().let { read ->
-            if (snapshot.trigger?.reason == TreeSnapshot.Trigger.Reason.RESAMPLE) maxOf(read, resampleFloor) else read
+            snapshot.trigger?.resampleAfter?.let { maxOf(read, it + 1) } ?: read
         },
         tree = snapshot.tree,
         snapshot = snapshot,

@@ -61,8 +61,9 @@ class AccessibilitySource @Inject constructor(
      * #1056: read the current window again now, as a window-state change would. The envelope takes the
      * `StateChangedPipeline` path (no coalescing), whose resolver picks the window itself: an event's window and
      * package are log fields only. It names no package, so `PlatformForegrounds` does not count it as a return.
+     * [after] is the requesting resume's instant; it rides the envelope to the snapshot's acquisition stamp.
      */
-    fun requestResample() {
+    fun requestResample(after: Long) {
         _events.tryEmit(
             AccEvent(
                 type = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
@@ -71,7 +72,7 @@ class AccessibilitySource @Inject constructor(
                 className = null,
                 contentChangeTypes = 0,
                 eventTimeMs = 0L,
-                resample = true,
+                resampleAfter = after,
             ),
         )
     }

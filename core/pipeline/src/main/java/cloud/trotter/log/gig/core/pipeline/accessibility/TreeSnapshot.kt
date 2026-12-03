@@ -30,6 +30,8 @@ data class TreeSnapshot(
         val coalescedEvents: Int,
         /** First-to-last raw event span of the burst, from the events' own timestamps. */
         val spanMs: Long,
+        /** #1056: on a [Reason.RESAMPLE] snapshot, the requesting resume's instant; null otherwise. */
+        val resampleAfter: Long? = null,
     ) {
         /** RESAMPLE (#1056): a re-read the app requested after a resume, not a platform event. */
         enum class Reason { CONTENT, STATE, WINDOWS, RESAMPLE }

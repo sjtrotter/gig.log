@@ -132,7 +132,8 @@ class ResumeReadmissionTest {
             val source = mock<AccessibilitySource> { on { events } doAnswer { MutableSharedFlow() } }
             // The real one emits a window-state envelope that the state-changed path re-reads (pinned in
             // `AccessibilitySourceResampleTest`); here the re-read is the window's current verdict.
-            doAnswer { window?.let { push(it, resample = true) }; Unit }.whenever(source).requestResample()
+            doAnswer { call -> window?.let { push(it, resampleAfter = call.getArgument<Long>(0)) }; Unit }
+                .whenever(source).requestResample(any())
             val classifier = mock<ObservationClassifier> { on { isReady } doReturn true }
             whenever(classifier.classifyFrame(any<PipelineEvent>())).doAnswer {
                 Classified(requireNotNull(verdicts.removeFirstOrNull()) { "no scripted verdict for this frame" }, generation)
@@ -160,16 +161,17 @@ class ResumeReadmissionTest {
 
         /**
          * Queue one screen frame classified as [obs]; it is processed on the next [drain]. Unless readings are
-         * scripted, its tree is stamped as read at [Observation.Screen.timestamp]. A [resample] frame carries the
-         * trigger `StateChangedPipeline` gives the app's own re-read.
+         * scripted, its tree is stamped as read at [Observation.Screen.timestamp]. A frame with [resampleAfter]
+         * carries the trigger `StateChangedPipeline` gives the app's own re-read for a resume at that instant.
          */
-        fun push(obs: Observation.Screen, resample: Boolean = false) {
+        fun push(obs: Observation.Screen, resampleAfter: Long? = null) {
             verdicts.addLast(obs)
             clock.now = obs.timestamp
-            val trigger = if (resample) {
-                TreeSnapshot.Trigger(TreeSnapshot.Trigger.Reason.RESAMPLE, changeTypes = 0, coalescedEvents = 1, spanMs = 0L)
-            } else {
-                null
+            val trigger = resampleAfter?.let {
+                TreeSnapshot.Trigger(
+                    TreeSnapshot.Trigger.Reason.RESAMPLE, changeTypes = 0, coalescedEvents = 1, spanMs = 0L,
+                    resampleAfter = it,
+                )
             }
             check(frames.tryEmit(TreeSnapshot(tree = TREE, packageName = doordash, trigger = trigger)))
         }
@@ -403,6 +405,25 @@ class ResumeReadmissionTest {
 
         dash.step(timer(TimeoutType.SESSION_PAY_SETTLE, resumeAt + settle))
         assertEquals(25.20, dash.earnings(), 0.0001)
+    }
+
+    @Test
+    fun `overlapping requests - an older re-read stamped after a newer readmit stays below the newer mark`() = runTest {
+        val sensing = Sensing(this, doordash)
+        sensing.push(idle(25.20, 1_000L))
+        assertEquals("the pill is admitted once", 1, sensing.drain().size)
+
+        // Two resumes in a row, at 5000 and then 6000, before either re-read has been processed. The older re-read's
+        // tree is read at 5500 (before the newer resume) but stamped after the newer readmit ran.
+        sensing.window = idle(25.20, 5_010L)
+        sensing.pipeline.readmit(Platform.DoorDash, after = 5_000L)
+        sensing.window = idle(25.20, 6_010L)
+        sensing.pipeline.readmit(Platform.DoorDash, after = 6_000L)
+        sensing.clock.readings += listOf(5_500L, 6_000L)
+
+        val admitted = sensing.drain().filterIsInstance<Observation.Screen>()
+        assertEquals("only the newer re-read is admitted", listOf(6_010L), admitted.map { it.timestamp })
+        assertEquals("lifted to its own after + 1", 6_001L, admitted.single().acquiredAt)
     }
 
     @Test

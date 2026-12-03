@@ -7,7 +7,6 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -30,7 +29,7 @@ class AccessibilitySourceResampleTest {
         backgroundScope.launch { source.events.collect { seen += it } }
         runCurrent()
 
-        source.requestResample()
+        source.requestResample(after = 19_001L)
         runCurrent()
 
         val event = seen.single()
@@ -38,6 +37,6 @@ class AccessibilitySourceResampleTest {
         assertEquals(AccessibilitySource.RESAMPLE_WINDOW_ID, event.windowId)
         assertNull(event.packageName)
         assertNull(event.source)
-        assertTrue("marked as the app's own re-read", event.resample)
+        assertEquals("marked as the app's own re-read, with its resume's instant", 19_001L, event.resampleAfter)
     }
 }

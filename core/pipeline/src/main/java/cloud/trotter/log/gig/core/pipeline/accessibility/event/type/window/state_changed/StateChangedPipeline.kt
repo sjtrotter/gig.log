@@ -45,8 +45,9 @@ class StateChangedPipeline @Inject constructor(
                 packageName = snapshot.packageName,
                 windowContext = snapshot.windowContext,
                 trigger = TreeSnapshot.Trigger(
-                    // #1056: the app's own re-read is told apart so its acquisition stamp can be floored.
-                    reason = if (event.resample) {
+                    // #1056: the app's own re-read is told apart, with its resume's instant, so its acquisition
+                    // stamp can be floored against that request alone.
+                    reason = if (event.resampleAfter != null) {
                         TreeSnapshot.Trigger.Reason.RESAMPLE
                     } else {
                         TreeSnapshot.Trigger.Reason.STATE
@@ -54,6 +55,7 @@ class StateChangedPipeline @Inject constructor(
                     changeTypes = event.contentChangeTypes,
                     coalescedEvents = 1,
                     spanMs = 0L,
+                    resampleAfter = event.resampleAfter,
                 ),
             )
         }
