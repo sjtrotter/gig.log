@@ -20,7 +20,8 @@ sealed interface ShiftCheck {
 
     /**
      * #1119 S2: a job whose work tied two or more pooled offers at its store; nothing linked. One per job. The offers
-     * include a demoted one (a decline inferred from the confirm sheet) the tie named.
+     * include a demoted one (a decline inferred from the confirm sheet) the tie named. #1606: gone once the dasher
+     * answers which offer it was ([cloud.trotter.log.gig.domain.analytics.timeline.OfferTie]).
      */
     data class OfferNotMatched(val jobId: String, val offerEventSequenceIds: List<Long>) : ShiftCheck
 
@@ -72,7 +73,11 @@ object ShiftChecks {
             }
         }
         for ((seq, jobs) in tied) jobs.forEach { tiedByJob.getOrPut(it) { mutableListOf() } += seq }
-        tiedByJob.forEach { (jobId, seqs) -> checks += ShiftCheck.OfferNotMatched(jobId, seqs.distinct().sorted()) }
+        // #1606: a job the dasher answered (its card holds the chosen offer) asks no more.
+        val answered = timeline.filterIsInstance<JobCard>().filter { it.tieAnswerOfferSeq != null }.mapNotNull { it.jobId }.toSet()
+        tiedByJob.forEach { (jobId, seqs) ->
+            if (jobId !in answered) checks += ShiftCheck.OfferNotMatched(jobId, seqs.distinct().sorted())
+        }
         receipts.open.forEach {
             checks += ShiftCheck.ReceiptNotMatched(it.receipt.evidenceId, it.receipt.totalCents, it.receipt.firstSeenAt, it.changedAfterSettle)
         }

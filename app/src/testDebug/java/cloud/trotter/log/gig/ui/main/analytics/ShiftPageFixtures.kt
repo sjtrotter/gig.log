@@ -243,6 +243,46 @@ internal object ShiftPageFixtures {
         return state(detail, offers, emptyList(), deliveries, running = false, ShiftReceipts.of(saved, records, active))
     }
 
+    /** #1606: the tie shift's job, its two drops and the two offers that tied on it. */
+    const val TIE_JOB = "job-t"
+    const val TIE_D1 = 101L
+    const val TIE_D2 = 102L
+    const val TIE_A = 21L
+    const val TIE_B = 22L
+
+    /**
+     * An ended shift (#1606) whose work at Store A tied two pooled offers: [TIE_A] not taken ($8.00, 3.0 mi) and, more
+     * recent, [TIE_B] a demoted decline ($9.50, 4.2 mi); the job's two drops have no pay. [receipt] gives the first drop
+     * a $12.00 receipt instead. [answered] is the state after the dasher chose [TIE_A]: it is accepted and linked to the
+     * job, and the drops carry its $8.00 as two $4.00 estimates.
+     */
+    fun tieShift(answered: Boolean = false, receipt: Boolean = false): SessionDetailUiState {
+        val a = offer(TIE_A, 30, if (answered) OfferOutcome.ACCEPTED else OfferOutcome.NOT_TAKEN, "Store A", 8.00, 3.0)
+            .copy(ambiguousJobIds = listOf(TIE_JOB), linkedJobId = if (answered) TIE_JOB else null)
+        val b = offer(TIE_B, 35, OfferOutcome.DECLINED, "Store A", 9.50, 4.2).copy(ambiguousJobIds = listOf(TIE_JOB))
+        val offers = listOf(offer(10, 7, OfferOutcome.DECLINED, "Sample Pizza", 5.00, 7.3), a, b)
+        val records = listOf(
+            when {
+                answered -> record(TIE_D1, TIE_JOB, "Store A", 60, 4.00, PayBasis.OFFER_PAY, 3.0)
+                receipt -> record(TIE_D1, TIE_JOB, "Store A", 60, 12.00, PayBasis.RECEIPT_TOTAL, 11.0)
+                else -> record(TIE_D1, TIE_JOB, "Store A", 60, null, PayBasis.NONE, -1.0)
+            },
+            if (answered) {
+                record(TIE_D2, TIE_JOB, "Store A", 75, 4.00, PayBasis.OFFER_PAY, 3.0)
+            } else {
+                record(TIE_D2, TIE_JOB, "Store A", 75, null, PayBasis.NONE, -1.0)
+            },
+        )
+        val deliveries = records.map { r ->
+            TimelineDelivery(
+                r.eventSequenceId, r.jobId, r.storeName, arrivedAt = r.completedAt - 120_000L, completedAt = r.completedAt,
+                realizedPay = r.realizedPay, payBasis = r.payBasis, cashTip = null, jobOfferHashes = emptyList(), soleOfferHash = null,
+            )
+        }
+        val detail = SessionDetail(session(366, null, SessionEndSource.SUMMARY_SCREEN, 12.0, records.size), records)
+        return state(detail, offers, emptyList(), deliveries, running = false, ShiftReceipts.of(emptyList(), records, emptyList()))
+    }
+
     /** The page's state as the ViewModel builds it: the fold, and the offers and deliveries the store search reads. */
     private fun state(
         detail: SessionDetail,

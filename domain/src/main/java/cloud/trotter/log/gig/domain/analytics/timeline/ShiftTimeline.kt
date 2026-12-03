@@ -135,11 +135,13 @@ object ShiftTimeline {
             markedOfferSeqs = offers.filter { it.outcomeResolved == OfferOutcomeResolution.UNASSIGNED_ATTESTED }
                 .map { it.eventSequenceId },
             tiedOffers = offers.filter { it.ambiguousJobIds.isNotEmpty() }.associate { it.eventSequenceId to it.ambiguousJobIds },
+            tieAnswerOfferSeq = jobId?.let { job -> offers.firstOrNull { OfferTie.answers(job, it) }?.eventSequenceId },
             milestones = milestones(offers, base, offerLine, addOns, pickups, drops, lines),
         )
     }
 
-    private fun isAddOnQuote(offer: TimelineOffer): Boolean =
+    /** An add-on's quote: what the offer adds, or a new total over another job; never a job's own pay alone. */
+    internal fun isAddOnQuote(offer: TimelineOffer): Boolean =
         offer.offerScope == OfferScope.ADD_ON || offer.quoteBasis == OfferQuoteBasis.INCREMENTAL
 
     private fun addOnLine(offer: TimelineOffer): AddOnLine = when {

@@ -176,15 +176,15 @@ object ReceiptMatch {
         val covered = coveredRows.mapIndexed { i, d -> PlannedRow(d.eventSequenceId, payCents(d), d.payBasis, shares[i]) }
         val cleared = cleared(deliveries, coveredRows.map { it.eventSequenceId }.toSet(), active)
             .map { PlannedRow(it.eventSequenceId, payCents(it), it.payBasis, null) }
-        val before = deliveries.sumOf { payCents(it) ?: 0L }
-        val replaced = (covered + cleared).sumOf { it.priorPayCents ?: 0L }
+        val before = PayPreview.shiftPayCents(deliveries)
         return ReceiptMatchPlan(
             evidenceId = r.evidenceId,
             receiptCents = r.totalCents,
             covered = covered,
             cleared = cleared,
             shiftPayBeforeCents = before,
-            shiftPayAfterCents = before - replaced + r.totalCents,
+            // The covered shares sum to the receipt (evenSplitCents is exact) and the cleared rows carry none.
+            shiftPayAfterCents = PayPreview.afterCents(before, covered + cleared),
         )
     }
 

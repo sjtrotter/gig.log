@@ -327,6 +327,9 @@ data class FoldOutcome(
     val receiptMatchUndo: ReceiptMatchUndoFold? = null,
     /** A machine whole-job settlement revision (#1601, [ReceiptMatchFolds.foldJobSettled]); applied all or nothing. */
     val jobSettlement: JobSettlementFold? = null,
+    /** The dasher's tie answer and its undo (#1606, [OfferTieFolds]); the projector applies each all or nothing. */
+    val offerTieAnswer: OfferTieAnswerFold? = null,
+    val offerTieUndo: OfferTieUndoFold? = null,
 )
 
 /**
@@ -481,6 +484,8 @@ object RecordFolds {
         AppEventType.RECEIPT_MATCH_UNDONE,
         // #1601: a machine settlement moves money onto existing rows; it measures nothing.
         AppEventType.JOB_RECEIPT_SETTLED,
+        AppEventType.OFFER_TIE_ANSWERED,
+        AppEventType.OFFER_TIE_ANSWER_UNDONE,
         AppEventType.SESSION_REPORT_CORRECTION,
         AppEventType.SESSION_MILES_CORRECTION,
     )
@@ -561,6 +566,8 @@ object RecordFolds {
             AppEventType.RECEIPT_MATCHED -> ReceiptMatchFolds.foldMatched(event, context)
             AppEventType.RECEIPT_MATCH_UNDONE -> ReceiptMatchFolds.foldUndone(event, context)
             AppEventType.JOB_RECEIPT_SETTLED -> ReceiptMatchFolds.foldJobSettled(event, context)
+            AppEventType.OFFER_TIE_ANSWERED -> OfferTieFolds.foldAnswered(event, context)
+            AppEventType.OFFER_TIE_ANSWER_UNDONE -> OfferTieFolds.foldUndone(event, context)
             // #810 B2 Tier 1: emit the orphan-reconcile trigger (the orchestrator runs the store-evidence
             // join against committed rows in-transaction) AND still advance liveness exactly as the old
             // read-model-inert `else` arm did (the #810 B1 tripwire mints no record itself).

@@ -47,10 +47,10 @@ class ShiftPageModelTest {
         assertNull(landingRowOf(emptyList()))
     }
 
-    // #1119 S2: a tie lands on the job it left unmatched, after the two older checks.
-    @Test fun `a tie check lands on its job, after the no-delivery and more-accepts checks`() {
+    // #1119 S2: a tie lands on the job it left unmatched, after the two older checks; #1606: on its answer sheet.
+    @Test fun `a tie check lands on its job's answer sheet, after the no-delivery and more-accepts checks`() {
         val tie = ShiftCheck.OfferNotMatched("job-9", listOf(3L, 4L))
-        assertEquals(jobRowKey("job-9"), landingRowOf(listOf(tie)))
+        assertEquals(tieRowKey("job-9"), landingRowOf(listOf(tie)))
         assertEquals(jobRowKey("job-1"), landingRowOf(listOf(tie, ShiftCheck.MoreAcceptsThanDeliveries("job-1", 2, 1))))
         assertEquals("offer:7", landingRowOf(listOf(tie, ShiftCheck.NoDelivery(7))))
     }

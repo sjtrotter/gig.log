@@ -154,6 +154,10 @@ interface AnalyticsDao {
     @Query("SELECT * FROM delivery_records WHERE sessionId = :sessionId AND eventSequenceId < :beforeSequenceId")
     suspend fun deliveryRecordsInSessionBefore(sessionId: String, beforeSequenceId: Long): List<DeliveryRecordEntity>
 
+    /** #1606: every offer row of a shift, any outcome; the tie answer's apply reads it inside the batch transaction. */
+    @Query("SELECT * FROM offer_records WHERE sessionId = :sessionId ORDER BY eventSequenceId ASC")
+    suspend fun offerRecordsInSession(sessionId: String): List<OfferRecordEntity>
+
     /** #1517: a removed hand-added delivery's row; returns the rows deleted. */
     @Query("DELETE FROM delivery_records WHERE eventSequenceId = :eventSequenceId")
     suspend fun deleteDeliveryRecord(eventSequenceId: Long): Int

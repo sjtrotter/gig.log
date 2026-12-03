@@ -169,6 +169,18 @@ class ShiftChecksTest {
         assertEquals(listOf(ShiftCheck.OfferNotMatched("J1", listOf(3L, 4L))), checks.filterIsInstance<ShiftCheck.OfferNotMatched>())
     }
 
+    // #1606: the dasher's answer (the chosen offer accepted and linked to the job) clears that job's check only.
+    @Test fun `an answered tie raises no check and its card names the chosen offer`() { // non-vacuous
+        val chosen = passed(3, OfferOutcome.ACCEPTED, "J1", "J2").copy(linkedJobId = "J1")
+        val offers = listOf(chosen, passed(4, OfferOutcome.NOT_TAKEN, "J1"), passed(5, OfferOutcome.NOT_TAKEN, "J2"))
+        val drops = listOf(drop(10, "J1", emptyList(), basis = PayBasis.OFFER_PAY))
+        assertEquals(listOf(ShiftCheck.OfferNotMatched("J2", listOf(3L, 5L))), checks(offers, drops))
+        val card = cards(offers, drops).single()
+        assertEquals("J1", card.jobId)
+        assertEquals(3L, card.tieAnswerOfferSeq)
+        assertEquals(JobState.NORMAL, card.state)
+    }
+
     @Test fun `a running shift raises no tie check`() {
         assertTrue(checks(listOf(passed(1, OfferOutcome.NOT_TAKEN, "J1"), passed(2, OfferOutcome.NOT_TAKEN, "J1")), emptyList(), ended = false).isEmpty())
     }
