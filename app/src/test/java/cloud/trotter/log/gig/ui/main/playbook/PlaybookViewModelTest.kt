@@ -194,8 +194,9 @@ class PlaybookViewModelTest {
             testScheduler.runCurrent()
             val window = (viewModel.uiState.value.bestHours as BestHoursList.Ranked).windows.single()
             assertEquals(0 to (9 to 11), window.dayIndex to (window.startHour to window.endHourExclusive))
-            assertEquals(3, window.sampleCount)
-            assertEquals(20.0, window.dollarsPerHour!!, 1e-9)
+            assertEquals(3, window.days)
+            // The median of the hour bars: 9 AM $25, 10 AM $15.
+            assertEquals(20.0, window.dollarsPerHour, 1e-9)
         }
     }
 

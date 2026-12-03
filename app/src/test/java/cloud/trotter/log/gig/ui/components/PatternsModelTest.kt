@@ -1,6 +1,5 @@
 package cloud.trotter.log.gig.ui.components
 
-import cloud.trotter.log.gig.domain.analytics.EarningsHeatmapCell
 import cloud.trotter.log.gig.domain.analytics.StoreReportCard
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -155,20 +154,5 @@ class PatternsModelTest {
         )
         val edge = cards.first { it.storeKey == "edge" }
         assertTrue(PatternsModel.isWaitOutlier(cards, edge))
-    }
-
-    // ── heatmap Rate/Hours toggle ───────────────────────────────────────
-
-    private fun cell(dollarsPerHour: Double?, coverageHours: Double) =
-        EarningsHeatmapCell(dayIndex = 0, hour = 0, netDollars = 0.0, coverageHours = coverageHours, dollarsPerHour = dollarsPerHour)
-
-    @Test fun `RATE mode reads dollarsPerHour verbatim, including a masked null`() {
-        assertEquals(4.5, PatternsModel.cellValue(cell(4.5, 2.0), PatternsModel.HeatmapMode.RATE))
-        assertEquals(null, PatternsModel.cellValue(cell(null, 0.1), PatternsModel.HeatmapMode.RATE))
-    }
-
-    @Test fun `HOURS mode reads coverageHours, folding a genuine zero to null`() {
-        assertEquals(2.0, PatternsModel.cellValue(cell(null, 2.0), PatternsModel.HeatmapMode.HOURS))
-        assertEquals(null, PatternsModel.cellValue(cell(5.0, 0.0), PatternsModel.HeatmapMode.HOURS))
     }
 }

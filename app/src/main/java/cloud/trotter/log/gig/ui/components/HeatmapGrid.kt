@@ -22,7 +22,6 @@ import cloud.trotter.log.gig.core.designsystem.component.AppHeatScale
 import cloud.trotter.log.gig.core.designsystem.theme.AppTheme
 import cloud.trotter.log.gig.domain.analytics.EarningsHeatmap
 import cloud.trotter.log.gig.domain.format.hourOfDayLabel
-import cloud.trotter.log.gig.ui.components.PatternsModel.HeatmapMode
 import java.time.DayOfWeek
 import java.time.format.TextStyle
 import java.util.Locale
@@ -59,8 +58,7 @@ private val DAY_LABEL_WIDTH = 30.dp
 @Composable
 internal fun HeatmapGrid(
     heatmap: EarningsHeatmap,
-    mode: HeatmapMode,
-    maxForMode: Double,
+    maxRate: Double,
     modifier: Modifier = Modifier,
     outlined: ((dayIndex: Int, hour: Int) -> Boolean)? = null,
 ) {
@@ -81,18 +79,16 @@ internal fun HeatmapGrid(
                     for (hour in 0 until EarningsHeatmap.HOURS) {
                         val dayIndex = day.value - 1
                         val cell = heatmap.cell(dayIndex, hour)
-                        val value = PatternsModel.cellValue(cell, mode)
-                        // "Worked, no net" is a Rate-only third state — Hours has no bad outcome to
-                        // border, only more/less coverage.
+                        // "Worked, no net" is the third state: a measured rate at or below $0 gets a border.
                         val cellRate = cell.dollarsPerHour
-                        val zeroRate = mode == HeatmapMode.RATE && cellRate != null && cellRate <= 0.0
+                        val zeroRate = cellRate != null && cellRate <= 0.0
                         val isPicked = outlined?.invoke(dayIndex, hour) == true
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .aspectRatio(1f)
                                 .clip(RoundedCornerShape(2.dp))
-                                .background(AppHeatScale.cellColor(value, maxForMode, c))
+                                .background(AppHeatScale.cellColor(cellRate, maxRate, c))
                                 .then(
                                     when {
                                         // A picked cell wins the border: on this screen it is the

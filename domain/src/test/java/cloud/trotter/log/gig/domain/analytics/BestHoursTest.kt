@@ -37,10 +37,39 @@ class BestHoursTest {
             )
         }
 
+    /**
+     * [dayIndex] worked on one date per entry of [perDate], [weeksBack] weeks before this week first: each entry maps an
+     * hour, covered in full, to that date's net for it.
+     */
+    private fun workedByHour(dayIndex: Int, perDate: List<Map<Int, Double>>, weeksBack: Int = 1): List<SampledDay> =
+        perDate.mapIndexed { i, hours ->
+            SampledDay(
+                date = thisMonday.minusWeeks((weeksBack + i).toLong()).plusDays(dayIndex.toLong()),
+                dayIndex = dayIndex,
+                coverageHours = List(EarningsHeatmap.HOURS) { h -> if (h in hours) 1.0 else 0.0 },
+                netDollars = List(EarningsHeatmap.HOURS) { h -> hours[h] ?: 0.0 },
+            )
+        }
+
+    /** 5 to 7 PM on three dates paying (10, 100), (10, 10) and (100, 10): $55 by the planner, $10 on each bar. */
+    private fun uneven(dayIndex: Int) =
+        workedByHour(dayIndex, listOf(mapOf(17 to 10.0, 18 to 100.0), mapOf(17 to 10.0, 18 to 10.0), mapOf(17 to 100.0, 18 to 10.0)))
+
     private fun record(vararg days: List<SampledDay>) = HourOfWeekSamples(days.toList().flatten().sortedBy { it.date })
 
-    private fun ranked(samples: HourOfWeekSamples): List<PlannedWindow> =
+    private fun ranked(samples: HourOfWeekSamples): List<BestWindow> =
         (BestHours.list(samples, today) as BestHoursList.Ranked).windows
+
+    private fun overlaps(a: BestWindow, b: BestWindow) =
+        a.dayIndex == b.dayIndex && a.startHour < b.endHourExclusive && b.startHour < a.endHourExclusive
+
+    /** The median of the bars [window] covers on its weekday's screen. */
+    private fun barsMedian(samples: HourOfWeekSamples, window: BestWindow): Double? =
+        HourOfWeekSamples.median(
+            BestHours.byWeekday(samples, today).days[window.dayIndex].rows
+                .filter { it.hour >= window.startHour && it.hour < window.endHourExclusive }
+                .map { (it.reading as HourReading.Ranked).dollarsPerHour },
+        )
 
     @Test
     fun `the look-back is twelve Monday weeks ending with this one`() {
@@ -65,8 +94,8 @@ class BestHoursTest {
         assertEquals(listOf(4, 6, 5), windows.map { it.dayIndex })
         assertEquals(listOf(17 to 21, 11 to 14, 17 to 21), windows.map { it.startHour to it.endHourExclusive })
         assertEquals(listOf(24.0, 22.0, 21.0), windows.map { it.dollarsPerHour })
-        assertEquals(listOf(6, 5, 4), windows.map { it.sampleCount })
-        for (a in windows) for (b in windows) if (a !== b) assertFalse("$a overlaps $b", a.overlaps(b))
+        assertEquals(listOf(6, 5, 4), windows.map { it.days })
+        for (a in windows) for (b in windows) if (a !== b) assertFalse("$a overlaps $b", overlaps(a, b))
     }
 
     @Test
@@ -80,28 +109,53 @@ class BestHoursTest {
         val windows = ranked(samples)
 
         assertEquals(2, windows.size)
-        assertEquals(PlannedWindow(4, 17, 21, 30.0, 4), windows[0])
+        assertEquals(BestWindow(4, 17, 21, 30.0, 4), windows[0])
         assertEquals(2, windows[1].dayIndex)
     }
 
     @Test
-    fun `a window's rate on the list is the rate the weekday screen reads for it`() {
-        // Each Friday pays one flat rate across 5 to 8 PM, so every hour's median is the window's median.
-        val samples = record(worked(dayIndex = 4, hours = 17..19, perDate = listOf(20.0, 24.0, 30.0, 18.0, 26.0)))
+    fun `a window's rate on the list is the median of its bars one tap deeper, however the dates vary`() {
+        val samples = record(uneven(dayIndex = 4))
 
-        val top = ranked(samples).first()
+        val top = ranked(samples).single()
         val friday = BestHours.byWeekday(samples, today).days[4]
 
-        assertEquals(24.0, top.dollarsPerHour!!, 1e-9)
-        assertEquals(top, friday.bestWindow)
+        // The planner ranks 5 to 7 PM at $55 (the median of per-date rates 55, 10, 55); each bar is $10.
         val recent = BestHours.recent(samples, today)
-        assertEquals(
-            HourOfWeekSamples.median(recent.occurrenceRates(4, top.startHour, top.endHourExclusive)),
-            top.dollarsPerHour,
+        assertEquals(55.0, requireNotNull(HourOfWeekSamples.median(recent.occurrenceRates(4, 17, 19))), 1e-9)
+        assertEquals(listOf(17, 18), friday.rows.filter { it.inBestWindow }.map { it.hour })
+        assertEquals(10.0, top.dollarsPerHour, 1e-9)
+        assertEquals(top.dollarsPerHour, requireNotNull(barsMedian(samples, top)), 1e-9)
+        assertEquals(top, friday.bestWindow)
+        assertEquals(3, top.days)
+    }
+
+    @Test
+    fun `the planner picks the three windows and the list orders them by the rate it shows`() {
+        val samples = record(
+            uneven(dayIndex = 4), // Fri 5-7 PM: the planner's first at $55, shown at $10
+            worked(dayIndex = 5, hours = 17..18, perDate = List(3) { 30.0 }), // Sat 5-7 PM, $30
+            worked(dayIndex = 0, hours = 17..18, perDate = List(3) { 25.0 }), // Mon 5-7 PM, $25
+            // Sun 5-7 PM shows $20, above Friday's $10, but the planner ranks it fourth: it stays out.
+            worked(dayIndex = 6, hours = 17..18, perDate = List(3) { 20.0 }),
         )
-        val hourRates = friday.rows.filter { it.inBestWindow }.map { (it.reading as HourReading.Ranked).dollarsPerHour }
-        assertEquals(listOf(17, 18, 19), friday.rows.filter { it.inBestWindow }.map { it.hour })
-        assertEquals(top.dollarsPerHour!!, HourOfWeekSamples.median(hourRates)!!, 1e-9)
+
+        val windows = ranked(samples)
+
+        assertEquals(listOf(5, 0, 4), windows.map { it.dayIndex })
+        assertEquals(listOf(30.0, 25.0, 10.0), windows.map { it.dollarsPerHour })
+        for (window in windows) assertEquals(window.dollarsPerHour, requireNotNull(barsMedian(samples, window)), 1e-9)
+        assertEquals(5, BestHours.byWeekday(samples, today).bestDayIndex)
+    }
+
+    @Test
+    fun `a flat rate on every date shows the planner's own rate`() {
+        val samples = record(worked(dayIndex = 4, hours = 17..19, perDate = listOf(20.0, 24.0, 30.0, 18.0, 26.0)))
+
+        val top = ranked(samples).single()
+
+        assertEquals(BestWindow(4, 17, 20, 24.0, 5), top)
+        assertEquals(top, BestHours.byWeekday(samples, today).days[4].bestWindow)
     }
 
     @Test

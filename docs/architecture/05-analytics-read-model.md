@@ -380,7 +380,8 @@ review rows read the hub's action-FREE `reviewTexts` resolver and render the ext
 per-row action it would have to strip; the action normalises to *navigate* into the hub, which owns
 the assign/attest dialogs.
 **Heatmap toggle + store leaderboard (#979, stage 5; both renders moved to the Playbook in #1024; #1513 retired the
-Plan tab's heatmap card and its toggle, and the grid stays on the Weekly Plan screen).**
+Plan tab's heatmap card and its toggle with `PatternsModel.HeatmapMode`; the Rate grid stays on the Weekly Plan
+screen).**
 UI-only over the already-free `storeReportCards()`/`earningsHeatmap()` reads — **zero** new queries,
 under an `ALL TIME` chip so the lifetime scope reads as deliberate rather than
 as ignoring the #970 pager. The Rate/Hours `AppSegmented` toggle runs over the SAME grid
@@ -433,20 +434,24 @@ counts and dollars only (P7). Home's pointer row reads the plan for the week the
 (`weekStartOf`, not `planWeekStart` — on a Sunday those differ), and "where the plan came from"
 renders the SAME `HeatmapGrid` with the picked cells outlined.
 **Best hours (#1513).** The Plan tab opens on "My best hours so far": up to three windows that do not overlap, best
-first, and a By weekday screen one tap deeper. **No second ranking:** the pure `:domain` `BestHours` takes
-`WeeklyPlanner.candidates` (made `internal` for it, with `runsOf`) in `WeeklyPlanner.RANK_ORDER`, the comparator
-the planner's greedy fill sorts by, so a listed window is one the planner would place and its rate is the planner's
-median of per-date rates over exactly that range. **12 weeks, not lifetime:** `BestHours.window(today)` is the
-twelve Monday weeks ending with the current one, applied as `HourOfWeekSamples.within(window)` to the same lifetime
-`hourOfWeekSamples()` read; the Weekly Plan screen, its grade and Home keep the lifetime record. **One record for both
-screens:** the list (`BestHours.list`) and the weekday screen (`BestHours.byWeekday`) cut the samples the same way,
-and a weekday's `bestWindow` is the first of that weekday's candidates in the same order, so it is the very window
-(and rate) the list shows for that weekday; the weekday screen's key states that rate. An hour row is the per-date
-median `occurrenceRates(day, h, h + 1)` the planner qualifies the hour with: `Ranked` at 3 or more separate days,
-`MoreDaysNeeded` below, `NotRecorded` for an hour with no recorded time between the weekday's first and last worked
-hours. While no window ranks, `NotEnoughYet` lists up to three 2-to-4-hour runs worked on 1 or 2 days (most days,
-then longest, then best median); `NoShifts` when the 12 weeks hold no recorded time. The weekday bars share one $0
-scale across the week (`BestHoursByWeekday.barMax`). No new query, no schema change.
+first, and a By weekday screen one tap deeper. **Selection is the planner's, no second ranking:** the pure `:domain`
+`BestHours` takes `WeeklyPlanner.candidates` (made `internal` for it, with `runsOf`) in `WeeklyPlanner.RANK_ORDER`, the
+comparator the planner's greedy fill sorts by, and keeps the first three apart; a fourth candidate stays out.
+**The shown rate is the bars':** an hour's bar is the per-date median `occurrenceRates(day, h, h + 1)` the planner
+qualifies the hour with, and a window's shown rate (`BestWindow.dollarsPerHour`, one owner: `BestHours.shown`) is the
+median of its hours' bars, so the list always equals what the bars one tap deeper show. The planner's window rate (the
+median of per-date rates over the whole range) orders the selection but is never shown: when an hour pays well on some
+dates and badly on others it can sit far from the bars (dates paying (10, 100), (10, 10), (100, 10) rank at $55 and
+show $10). The three shown windows are ordered by shown rate; the evidence ("6 Fridays") stays the planner's count of
+dates that covered the window. **12 weeks, not lifetime:** `BestHours.window(today)` is the twelve Monday weeks ending
+with the current one, applied as `HourOfWeekSamples.within(window)` to the same lifetime `hourOfWeekSamples()` read;
+the Weekly Plan screen, its grade and Home keep the lifetime record. A weekday's `bestWindow` is that weekday's first
+candidate in the planner's order, shown through the same `shown`, and the weekday screen's key states its rate; the
+screen opens on the list's top row's weekday. Hour rows: `Ranked` at 3 or more separate days, `MoreDaysNeeded` below,
+`NotRecorded` for an hour with no recorded time between the weekday's first and last worked hours. While no window
+ranks, `NotEnoughYet` lists up to three 2-to-4-hour runs worked on 1 or 2 days (most days, then longest, then best
+median); `NoShifts` when the 12 weeks hold no recorded time. The weekday bars share one $0 scale across the week
+(`BestHoursByWeekday.barMax`). No new query, no schema change.
 **Time tab: the two rates, the typical hour, gap stats (#983, stage 7/7)** — surfaces
 `docs/design/running-hourly-rate.md`, the **semantic SSOT** for hourly rates; all read-side.
 (1) **The gap fold.** `WorkGaps` (pure `:domain`) pairs each completed drop with the **next accepted

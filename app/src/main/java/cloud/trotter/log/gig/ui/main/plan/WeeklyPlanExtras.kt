@@ -29,7 +29,6 @@ import cloud.trotter.log.gig.domain.format.Formats
 import cloud.trotter.log.gig.domain.format.formatMonthDay
 import cloud.trotter.log.gig.ui.components.HeatmapGrid
 import cloud.trotter.log.gig.ui.components.HeatmapHourAxis
-import cloud.trotter.log.gig.ui.components.PatternsModel
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.TextStyle
@@ -57,8 +56,7 @@ fun PlanProvenanceCard(heatmap: EarningsHeatmap, plan: WeeklyPlan) {
         Spacer(Modifier.height(10.dp))
         HeatmapGrid(
             heatmap = heatmap,
-            mode = PatternsModel.HeatmapMode.RATE,
-            maxForMode = heatmap.maxDollarsPerHour ?: 0.0,
+            maxRate = heatmap.maxDollarsPerHour ?: 0.0,
             outlined = { dayIndex, hour -> plan.covers(dayIndex, hour) },
         )
         Spacer(Modifier.height(6.dp))

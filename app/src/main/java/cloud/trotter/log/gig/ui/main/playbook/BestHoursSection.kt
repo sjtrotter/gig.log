@@ -24,7 +24,7 @@ import cloud.trotter.log.gig.core.designsystem.component.AppCard
 import cloud.trotter.log.gig.core.designsystem.theme.AppTheme
 import cloud.trotter.log.gig.domain.analytics.BestHours
 import cloud.trotter.log.gig.domain.analytics.BestHoursList
-import cloud.trotter.log.gig.domain.analytics.PlannedWindow
+import cloud.trotter.log.gig.domain.analytics.BestWindow
 import cloud.trotter.log.gig.domain.analytics.WeeklyPlanner
 import cloud.trotter.log.gig.domain.analytics.WindowProgress
 import cloud.trotter.log.gig.domain.format.Formats
@@ -89,25 +89,22 @@ internal fun BestHoursHeader(subtitle: String) {
 
 /** "Fri 5–8 PM" over "6 Fridays", the rate on the right. */
 @Composable
-private fun WindowRow(window: PlannedWindow) {
+private fun WindowRow(window: BestWindow) {
     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(windowLabel(window.dayIndex, window.startHour, window.endHourExclusive), style = MaterialTheme.typography.bodyLarge, color = AppTheme.colors.text)
             Text(
-                stringResource(R.string.best_hours_days_format, window.sampleCount, weekdayPlural(window.dayIndex)),
+                stringResource(R.string.best_hours_days_format, window.days, weekdayPlural(window.dayIndex)),
                 style = MaterialTheme.typography.bodySmall,
                 color = AppTheme.colors.text2,
             )
         }
-        // A ranked window always has a rate: the planner never ranks one without a median.
-        window.dollarsPerHour?.let { rate ->
-            Text(
-                stringResource(R.string.best_hours_rate_format, Formats.money0(rate)),
-                Modifier.padding(start = 12.dp),
-                style = AppTheme.num.smNum,
-                color = AppTheme.colors.text,
-            )
-        }
+        Text(
+            stringResource(R.string.best_hours_rate_format, Formats.money0(window.dollarsPerHour)),
+            Modifier.padding(start = 12.dp),
+            style = AppTheme.num.smNum,
+            color = AppTheme.colors.text,
+        )
     }
 }
 

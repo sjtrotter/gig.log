@@ -247,20 +247,19 @@ private fun HourLine(row: HourRow, barMax: Double) {
 private fun HoursKey(day: WeekdayHours) {
     val c = AppTheme.colors
     val best = day.bestWindow
-    val bestRate = best?.dollarsPerHour
     val others = day.rows.any { it.reading is HourReading.Ranked && !it.inBestWindow }
-    if (bestRate == null && !others) return
+    if (best == null && !others) return
     FlowRow(
         Modifier.fillMaxWidth().padding(top = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        if (best != null && bestRate != null) {
+        if (best != null) {
             KeyItem(
                 stringResource(
                     R.string.best_hours_legend_best_format,
                     hourRangeLabel(best.startHour, best.endHourExclusive),
-                    stringResource(R.string.best_hours_rate_format, Formats.money0(bestRate)),
+                    stringResource(R.string.best_hours_rate_format, Formats.money0(best.dollarsPerHour)),
                 ),
                 c.accent,
             )
