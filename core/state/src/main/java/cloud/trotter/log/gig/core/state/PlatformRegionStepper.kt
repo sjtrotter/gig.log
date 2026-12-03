@@ -118,7 +118,8 @@ class PlatformRegionStepper @Inject constructor() {
             receiptEvidenceEpisode(SessionPaySettleGate.receiptEpisode(stepped, actedPrev, obs), actedPrev, obs),
             actedPrev, obs,
         )
-        return PlatformStep(region, sink.build())
+        // #1097: last, so the latch reads the final presented offer, the one EffectMap diffs as `next`.
+        return PlatformStep(latchConfirmDeclineArm(region, obs), sink.build())
     }
 
     /**
