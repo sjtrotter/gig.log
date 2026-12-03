@@ -109,6 +109,9 @@ class GigLogApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var garageSeeder: cloud.trotter.log.gig.core.data.vehicle.GarageSeeder
 
+    @Inject
+    lateinit var chatPruner: cloud.trotter.log.gig.core.data.chat.ChatPruner
+
     // Global Context Accessor (Still useful for Utils, but avoid if possible)
     companion object {
         /** Stable Timber tag for the build-identity startup line (PR #1066, principle 7). */
@@ -276,6 +279,8 @@ class GigLogApplication : Application(), Configuration.Provider {
         // this is the product's historical earnings/miles source of truth, not debug telemetry.
         analyticsProjector.start(applicationScope)
         applicationScope.launch { garageSeeder.seed() }
+        // Bubble chat lines older than ChatRetention.MAX_AGE go once per cold start; a failure only logs.
+        applicationScope.launch { chatPruner.prune() }
 
         // 4. Schedule Background Tasks
         scheduleBackgroundWorkers()

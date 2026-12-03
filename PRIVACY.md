@@ -536,6 +536,9 @@ identity export. Vehicle/default resets preserve these learned preferences.
 - The event log and the analytics tables are a Room database on the device (`core/database`); the read-model
   tables are a rebuildable projection of your own event log. The database is backed up and transferred so your
   history can be restored on a new phone (§6).
+- The bubble's chat lines (the shift notification's messages, shown in the bubble's log) are a table in that
+  database, `chat_messages`: the line's text, its time, who it is from and the shift's id. A line older than 30 days
+  is deleted the next time the app starts (`ChatPruner`, `ChatRetention`). They are sent nowhere.
 - Expenses and fuel fill-ups the dasher logs from the bubble are events in that log and rows in two
   read-model tables (`expense_records`, `fuel_records`): amount, category, gallons, the app's tracked miles at the fill-up, and an optional typed note. gig.log sends none of it anywhere and never writes the note to a
   log at INFO or above. The rows are in the database, so Android backup and device transfer include
@@ -716,6 +719,10 @@ under `core/pipeline/`, the consent model under `docs/design/rule-capability-con
 
 ## Revision history
 
+- **r36 (2026-12-03)** — §7: the bubble's chat lines (`chat_messages`, the lines shown in the bubble's log) are no
+  longer kept until you delete them: a line older than 30 days is deleted the next time the app starts (#1333,
+  `ChatPruner`). Everything else keeps its retention. The Privacy page's retention section (`privacy_retention_body`)
+  says so. Receipts created under r35 retain that revision.
 - **r35 (2026-11-29)** — §2.1: the debug build's Instacart Shopper rules also recognize a batch's detail screen
   (#1712). From it gig.log reads the batch total, miles, type and items count and evaluates the batch as an offer,
   with its own time estimate. It does not read the store, the tip split or the "Extra Earnings" badge, never taps
