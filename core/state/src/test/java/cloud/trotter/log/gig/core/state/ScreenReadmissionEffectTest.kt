@@ -55,14 +55,14 @@ class ScreenReadmissionEffectTest {
     private fun readmits(effects: List<AppEffect>) = effects.filterIsInstance<AppEffect.ReadmitScreen>()
 
     @Test
-    fun `a timer-confirmed resume out of Paused re-admits the region's own platform`() {
+    fun `a timer-confirmed resume out of Paused re-admits the region's own platform after the resume instant`() {
         val effects = effectMap.diff(
             state(Platform.DoorDash, Mode.Paused, "s1"),
             state(Platform.DoorDash, Mode.Online, "s1"),
             resumeTimer(Platform.DoorDash),
         )
 
-        assertEquals(listOf(AppEffect.ReadmitScreen(Platform.DoorDash)), readmits(effects))
+        assertEquals(listOf(AppEffect.ReadmitScreen(Platform.DoorDash, after = 19_001L)), readmits(effects))
     }
 
     @Test
@@ -73,7 +73,7 @@ class ScreenReadmissionEffectTest {
             resumeTimer(Platform.Uber),
         )
 
-        assertEquals(listOf(AppEffect.ReadmitScreen(Platform.Uber)), readmits(effects))
+        assertEquals(listOf(AppEffect.ReadmitScreen(Platform.Uber, after = 19_001L)), readmits(effects))
     }
 
     @Test
@@ -84,7 +84,11 @@ class ScreenReadmissionEffectTest {
             idle("doordash.screen.waiting_for_offer", Mode.Online),
         )
 
-        assertEquals(listOf(AppEffect.ReadmitScreen(Platform.DoorDash)), readmits(effects))
+        assertEquals(
+            "the mark is the heal frame's instant",
+            listOf(AppEffect.ReadmitScreen(Platform.DoorDash, after = 2_000L)),
+            readmits(effects),
+        )
     }
 
     @Test

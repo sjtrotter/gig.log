@@ -163,10 +163,13 @@ sealed class AppEffect {
      * never reaches the machine after a timer-confirmed resume, and a running total parked before the
      * pause, re-based UNCONFIRMED, can never get the fresh sighting that confirms it (#1055 H1).
      *
+     * [after] is the resume edge's `obs.timestamp`, the instant the park was re-based to (`since`): only a frame
+     * read strictly after it may spend the re-admission, the same strict test the park's confirmation uses.
+     *
      * Unkeyed: repeating it costs one extra admitted frame. External, so a recovery replay skips it: the
      * restarted process's gate is empty anyway.
      */
-    data class ReadmitScreen(val platform: Platform) : AppEffect()
+    data class ReadmitScreen(val platform: Platform, val after: Long) : AppEffect()
 
     data object StartOdometer : AppEffect()
     data object StopOdometer : AppEffect()

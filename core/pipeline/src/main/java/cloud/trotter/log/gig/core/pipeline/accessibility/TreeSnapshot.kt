@@ -31,7 +31,8 @@ data class TreeSnapshot(
         /** First-to-last raw event span of the burst, from the events' own timestamps. */
         val spanMs: Long,
     ) {
-        enum class Reason { CONTENT, STATE, WINDOWS }
+        /** RESAMPLE (#1056): a re-read the app requested after a resume, not a platform event. */
+        enum class Reason { CONTENT, STATE, WINDOWS, RESAMPLE }
     }
 
     data class WindowContext(

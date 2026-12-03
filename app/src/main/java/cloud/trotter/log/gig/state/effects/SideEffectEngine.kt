@@ -429,7 +429,7 @@ class SideEffectEngine @Inject constructor(
                 odometerEffectHandler.onSessionStarted(effect.sessionId)
             }
             is AppEffect.EndSession -> bubbleManager.endSession(effect.platformName, effect.sessionId)
-            is AppEffect.ReadmitScreen -> screenReadmission.readmit(effect.platform)
+            is AppEffect.ReadmitScreen -> screenReadmission.readmit(effect.platform, effect.after)
             is AppEffect.StartOdometer -> odometerEffectHandler.startUp()
             is AppEffect.StopOdometer -> odometerEffectHandler.shutDown()
             is AppEffect.PauseOdometer -> odometerEffectHandler.pause()

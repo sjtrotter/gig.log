@@ -117,8 +117,8 @@ class SideEffectEngineTest {
     private val ttsEffectHandler: TtsEffectHandler = mock()
 
     /** #1056: every platform the engine asked the frame gate to re-admit, in order. */
-    private val readmitted = mutableListOf<Platform>()
-    private val screenReadmission = ScreenReadmission { readmitted += it }
+    private val readmitted = mutableListOf<Pair<Platform, Long>>()
+    private val screenReadmission = ScreenReadmission { platform, after -> readmitted += platform to after }
     private val addOnSpeech = MutableStateFlow(AddOnSpeech.JOB_TOTALS)
 
     /** Default: every tier granted — individual tests stub denial. */
@@ -1436,17 +1436,17 @@ class SideEffectEngineTest {
     fun `ReadmitScreen reaches the frame gate for its platform`() = runTest {
         val engine = buildEngine(StandardTestDispatcher(testScheduler))
 
-        engine.process(AppEffect.ReadmitScreen(Platform.DoorDash))
+        engine.process(AppEffect.ReadmitScreen(Platform.DoorDash, after = 19_001L))
         runCurrent()
 
-        assertEquals(listOf(Platform.DoorDash), readmitted)
+        assertEquals(listOf(Platform.DoorDash to 19_001L), readmitted)
     }
 
     @Test
     fun `ReadmitScreen is skipped on a recovery replay - the restarted gate is empty`() = runTest {
         val engine = buildEngine(StandardTestDispatcher(testScheduler))
 
-        engine.process(AppEffect.ReadmitScreen(Platform.DoorDash), recovering = true)
+        engine.process(AppEffect.ReadmitScreen(Platform.DoorDash, after = 19_001L), recovering = true)
         runCurrent()
 
         assertTrue(readmitted.isEmpty())

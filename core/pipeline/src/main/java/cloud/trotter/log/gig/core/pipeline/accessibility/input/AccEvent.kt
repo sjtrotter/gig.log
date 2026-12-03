@@ -27,6 +27,8 @@ data class AccEvent(
     val contentChangeTypes: Int,
     val eventTimeMs: Long,
     val source: SourceNodeRef? = null,
+    /** #1056: a re-read the app requested ([AccessibilitySource.requestResample]), not a framework event. */
+    val resample: Boolean = false,
 ) {
     companion object {
         /** Copies the event's scalars at the callback. The ONE AccessibilityEvent → AccEvent site. */

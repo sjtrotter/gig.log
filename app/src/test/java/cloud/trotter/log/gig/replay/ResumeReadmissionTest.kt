@@ -132,7 +132,7 @@ class ResumeReadmissionTest {
             val source = mock<AccessibilitySource> { on { events } doAnswer { MutableSharedFlow() } }
             // The real one emits a window-state envelope that the state-changed path re-reads (pinned in
             // `AccessibilitySourceResampleTest`); here the re-read is the window's current verdict.
-            doAnswer { window?.let { push(it) }; Unit }.whenever(source).requestResample()
+            doAnswer { window?.let { push(it, resample = true) }; Unit }.whenever(source).requestResample()
             val classifier = mock<ObservationClassifier> { on { isReady } doReturn true }
             whenever(classifier.classifyFrame(any<PipelineEvent>())).doAnswer {
                 Classified(requireNotNull(verdicts.removeFirstOrNull()) { "no scripted verdict for this frame" }, generation)
@@ -160,12 +160,18 @@ class ResumeReadmissionTest {
 
         /**
          * Queue one screen frame classified as [obs]; it is processed on the next [drain]. Unless readings are
-         * scripted, its tree is stamped as read at [Observation.Screen.timestamp].
+         * scripted, its tree is stamped as read at [Observation.Screen.timestamp]. A [resample] frame carries the
+         * trigger `StateChangedPipeline` gives the app's own re-read.
          */
-        fun push(obs: Observation.Screen) {
+        fun push(obs: Observation.Screen, resample: Boolean = false) {
             verdicts.addLast(obs)
             clock.now = obs.timestamp
-            check(frames.tryEmit(TreeSnapshot(TREE, doordash)))
+            val trigger = if (resample) {
+                TreeSnapshot.Trigger(TreeSnapshot.Trigger.Reason.RESAMPLE, changeTypes = 0, coalescedEvents = 1, spanMs = 0L)
+            } else {
+                null
+            }
+            check(frames.tryEmit(TreeSnapshot(tree = TREE, packageName = doordash, trigger = trigger)))
         }
 
         /** Run the pipeline and return what the gate forwarded since the last drain. */
@@ -178,7 +184,7 @@ class ResumeReadmissionTest {
     private inner class Dash(scope: TestScope, val engine: Engine) {
         var state = AppState()
         val sensing = Sensing(scope, doordash)
-        private val held = mutableListOf<Platform>()
+        private val held = mutableListOf<AppEffect.ReadmitScreen>()
 
         /** Every observation stepped, with whether the park was unconfirmed after it (null = no park). */
         val trail = mutableListOf<Pair<Observation, Boolean?>>()
@@ -187,7 +193,7 @@ class ResumeReadmissionTest {
             val t = machine.step(state, obs)
             state = t.newState
             trail += obs to state.regions.platforms[Platform.DoorDash]?.pendingSessionPay?.unconfirmed
-            val readmits = t.effects.filterIsInstance<AppEffect.ReadmitScreen>().map { it.platform }
+            val readmits = t.effects.filterIsInstance<AppEffect.ReadmitScreen>()
             when (engine) {
                 Engine.PROMPT -> readmit(readmits)
                 Engine.DELAYED -> held += readmits
@@ -202,9 +208,9 @@ class ResumeReadmissionTest {
             readmit(due)
         }
 
-        private fun readmit(platforms: List<Platform>) {
-            platforms.forEach { sensing.pipeline.readmit(it) }
-            if (platforms.isNotEmpty()) admitted()
+        private fun readmit(effects: List<AppEffect.ReadmitScreen>) {
+            effects.forEach { sensing.pipeline.readmit(it.platform, it.after) }
+            if (effects.isNotEmpty()) admitted()
         }
 
         /** Feed what the gate forwarded to the machine; true when anything was. */
@@ -321,16 +327,16 @@ class ResumeReadmissionTest {
     }
 
     @Test
-    fun `a busy engine - the identical frame dropped before the forget is recovered by the re-read`() = runTest {
+    fun `a busy engine - the identical frame dropped before the readmission is recovered by the re-read`() = runTest {
         val (dash, resumeAt) = pausedOnThePill(Engine.DELAYED)
         dash.step(timer(TimeoutType.MODE_RESUME_COMMIT, resumeAt))
         assertTrue("re-based unconfirmed (#1055 H1)", dash.unconfirmed())
 
         // Sensing runs on while the readmission waits in the queue: the next pill frame is dropped as before.
-        assertFalse("dropped before the forget runs", dash.screen(idle(25.20, resumeAt + 200L)))
+        assertFalse("dropped before the readmission runs", dash.screen(idle(25.20, resumeAt + 200L)))
         assertTrue(dash.unconfirmed())
 
-        // The screen is static, so no further event comes. The queued readmission forgets and re-reads.
+        // The screen is static, so no further event comes. The queued readmission marks the gate and re-reads.
         dash.sensing.window = idle(25.20, resumeAt + 400L)
         dash.flushEngine()
         assertFalse("the re-read is admitted and confirms", dash.unconfirmed())
@@ -365,12 +371,34 @@ class ResumeReadmissionTest {
         // A pill read before the resume is still in the stream when the readmission runs.
         dash.sensing.push(idle(25.20, resumeAt + 300L))
         dash.sensing.window = idle(25.20, resumeAt + 500L)
-        // Clock readings in call order: the mark, the stale tree's read, the fresh re-read.
-        dash.sensing.clock.readings += listOf(resumeAt + 250L, resumeAt - 200L, resumeAt + 450L)
+        // Clock readings in call order: the stale tree's read, then the fresh re-read.
+        dash.sensing.clock.readings += listOf(resumeAt - 200L, resumeAt + 450L)
         dash.flushEngine()
 
         val pills = dash.trail.map { it.first }.filter { it.timestamp > resumeAt && it is Observation.Screen }
         assertEquals("only the fresh re-read reached the machine", listOf(resumeAt + 500L), pills.map { it.timestamp })
+        assertFalse("and it confirms the park", dash.unconfirmed())
+
+        dash.step(timer(TimeoutType.SESSION_PAY_SETTLE, resumeAt + settle))
+        assertEquals(25.20, dash.earnings(), 0.0001)
+    }
+
+    @Test
+    fun `mark, since and a stale read on one instant - the stale frame cannot spend it and the re-read commits`() = runTest {
+        val (dash, resumeAt) = pausedOnThePill(Engine.DELAYED)
+        dash.step(timer(TimeoutType.MODE_RESUME_COMMIT, resumeAt))
+        assertEquals("since is the resume instant", resumeAt, requireNotNull(dash.doorDash.pendingSessionPay).since)
+
+        // A pill read AT the resume instant is still in the stream when the readmission (marked at that same
+        // instant) runs, and the clock has not moved when the re-read is taken.
+        dash.sensing.push(idle(25.20, resumeAt + 300L))
+        dash.sensing.window = idle(25.20, resumeAt + 500L)
+        dash.sensing.clock.readings += listOf(resumeAt, resumeAt)
+        dash.flushEngine()
+
+        val reached = dash.trail.map { it.first }.filterIsInstance<Observation.Screen>().filter { it.timestamp > resumeAt }
+        assertEquals("the stale frame was refused at the gate; only the re-read reached the machine", 1, reached.size)
+        assertEquals("the re-read is stamped past the mark", resumeAt + 1, reached.single().acquiredAt)
         assertFalse("and it confirms the park", dash.unconfirmed())
 
         dash.step(timer(TimeoutType.SESSION_PAY_SETTLE, resumeAt + settle))
@@ -389,7 +417,7 @@ class ResumeReadmissionTest {
         }
         dash.sensing.push(zoned)
         dash.sensing.window = zoned.copy(timestamp = resumeAt + 500L)
-        dash.sensing.clock.readings += listOf(resumeAt + 250L, resumeAt - 200L, resumeAt + 450L)
+        dash.sensing.clock.readings += listOf(resumeAt - 200L, resumeAt + 450L)
         dash.flushEngine()
 
         val afterResume = dash.trail.filter { it.first is Observation.Screen && it.first.timestamp > resumeAt }

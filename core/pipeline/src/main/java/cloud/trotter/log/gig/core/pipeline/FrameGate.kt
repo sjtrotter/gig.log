@@ -27,7 +27,7 @@ import cloud.trotter.log.gig.domain.pipeline.UNKNOWN_TARGET
  *    rolling seen-set, separate from `lastIdentity`.
  *
  * [readmitAfter] (#1056) lets an unchanged screen reach the state machine once more after a confirmed
- * resume: the first frame of that platform ACQUIRED after the mark is admitted even when identical, and
+ * resume: the first frame of that platform ACQUIRED strictly after the mark is admitted even when identical, and
  * spends the mark. A frame read before the mark (one still in flight from before the resume) is handled
  * exactly as before and never spends it. `admit` runs on the sensing upstream and `readmitAfter` on the
  * effect engine's worker, so both hold the gate's lock.
@@ -105,9 +105,10 @@ internal class FrameGate(
     }
 
     /**
-     * #1056: admit [platform]'s first recognized frame acquired at or after [at] once, even if identical to the
-     * last admitted one; dedup then resumes as before. A later call replaces the mark. UNKNOWN suppression is
-     * not touched.
+     * #1056: admit [platform]'s first recognized frame acquired strictly after [at] once, even if identical to the
+     * last admitted one; dedup then resumes as before. Strict, like the settle gate's `seenAt > since`, so a frame
+     * the park's confirmation would refuse can never spend the mark. A later call replaces the mark. UNKNOWN
+     * suppression is not touched.
      */
     @Synchronized
     fun readmitAfter(platform: Platform, at: Long) {
@@ -116,7 +117,7 @@ internal class FrameGate(
     }
 
     private fun readmits(obs: Observation, acquiredAt: Long): Boolean =
-        readmitMarks[obs.platform]?.let { acquiredAt >= it } == true
+        readmitMarks[obs.platform]?.let { acquiredAt > it } == true
 }
 
 /**

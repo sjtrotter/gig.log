@@ -71,6 +71,7 @@ class AccessibilitySource @Inject constructor(
                 className = null,
                 contentChangeTypes = 0,
                 eventTimeMs = 0L,
+                resample = true,
             ),
         )
     }

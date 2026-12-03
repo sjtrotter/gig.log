@@ -234,7 +234,7 @@ class FrameGateTest {
         assertTrue(suppressor.shouldCapture(3, nowMs = later + 1_000L)) // new hash captures
     }
 
-    // #1056: after a confirmed resume the gate admits the platform's next frame READ after the mark once.
+    // #1056: after a confirmed resume the gate admits the platform's next frame READ strictly after the mark once.
 
     @Test
     fun `a frame read after the mark is admitted once even if identical, then dedups again`() {
@@ -266,6 +266,16 @@ class FrameGateTest {
             "the fresh re-read still gets the admission",
             gate.admit(screen("main_map_idle"), contentHash = null, acquiredAt = 2_050L),
         )
+    }
+
+    @Test
+    fun `a frame read AT the mark is deduped and does not spend it - the boundary is strict`() {
+        val gate = FrameGate()
+        assertTrue(gate.admit(screen("main_map_idle"), contentHash = null, acquiredAt = 1_000L))
+        gate.readmitAfter(Platform.DoorDash, at = 2_000L)
+
+        assertFalse(gate.admit(screen("main_map_idle"), contentHash = null, acquiredAt = 2_000L))
+        assertTrue(gate.admit(screen("main_map_idle"), contentHash = null, acquiredAt = 2_001L))
     }
 
     @Test

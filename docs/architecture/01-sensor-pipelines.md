@@ -18,12 +18,14 @@ gate, #399), then **disabled-platform** (defense-in-depth), then **UNKNOWN** (ca
 triage, never forwarded to the state machine). Snapshots are attributed to the window's *real*
 package (not the event's), so our own overlay is dropped (#4 / PR #334). Frame admission is
 `FrameGate` (identity dedup + content-hash rolling suppression of UNKNOWN frames, #360). **Readmission (#1056):** `AccessibilityPipeline` implements `:domain`'s
-`ScreenReadmission`; the effect engine calls it on a same-session resume. It marks the gate
-(`FrameGate.readmitAfter(platform, now)`) and asks `AccessibilitySource.requestResample()` for a re-read: one
-package-less `TYPE_WINDOW_STATE_CHANGED` envelope that `StateChangedPipeline` resolves like any event (an event's window
-and package are log fields only; `PlatformForegrounds` ignores it). The first recognized frame of that platform READ at
-or after the mark is admitted even if identical, and spends the mark; a frame read before it (in flight from before the
-resume) is deduped as usual and never spends it. Read time is `PipelineEvent.Screen.timestamp`, stamped on each
+`ScreenReadmission`; the effect engine calls it on a same-session resume with the resume instant (the park's re-based
+`since`). It marks the gate (`FrameGate.readmitAfter(platform, after)`) and asks `AccessibilitySource.requestResample()`
+for a re-read: one package-less `TYPE_WINDOW_STATE_CHANGED` envelope flagged `resample`, which `StateChangedPipeline`
+resolves like any event (an event's window and package are log fields only; `PlatformForegrounds` ignores it) and tags
+`Trigger.Reason.RESAMPLE`. The first recognized frame of that platform READ strictly after the mark is admitted even if
+identical, and spends the mark; a frame read at or before it (in flight from before the resume) is deduped as usual and
+never spends it. Strict on both sides, so the gate never spends the mark on a frame the settle gate would refuse
+(`seenAt > since`), and the re-read's stamp is floored at `after + 1` so it always clears both. Read time is `PipelineEvent.Screen.timestamp`, stamped on each
 sub-pipeline's coroutine right after its tree read and before the merge buffer, and carried onto the observation as
 `Observation.Screen.acquiredAt`. UNKNOWN suppression and the notification pipeline's gate are untouched. Its UNKNOWN suppressor
 (`UnknownSuppressor`: a 32-hash LRU, 200 frames per burst across every platform, re-armed after 30 quiet minutes,

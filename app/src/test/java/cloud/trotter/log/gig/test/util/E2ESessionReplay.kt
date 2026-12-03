@@ -245,7 +245,7 @@ class E2ESessionReplay(
             capabilityGrants = grants,
             metadataProvider = metadata,
             // Frame-identity dedup is not modelled here (see the class KDoc), so there is no gate to re-admit.
-            screenReadmission = ScreenReadmission { },
+            screenReadmission = ScreenReadmission { _, _ -> },
             defaultDispatcher = dispatcher,
             clock = clock,
         )

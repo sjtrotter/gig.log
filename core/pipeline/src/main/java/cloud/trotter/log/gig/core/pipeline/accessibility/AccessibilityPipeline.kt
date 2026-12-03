@@ -80,15 +80,25 @@ class AccessibilityPipeline @Inject constructor(
      * pipeline keeps its own.
      *
      * The effect waits in the engine's queue while sensing runs on, so the unchanged frame may already have
-     * been dropped, and a static screen sends no further event. So the gate is marked with NOW and the
-     * current window is re-read ([AccessibilitySource.requestResample]). Freshness is the frame's ACQUISITION
-     * time ([PipelineEvent.Screen.timestamp], stamped as each sub-pipeline hands over its tree, before any
-     * buffering): a frame read before the mark and still in flight neither spends the mark nor counts.
+     * been dropped, and a static screen sends no further event. So the gate is marked with the resume instant
+     * [after] and the current window is re-read ([AccessibilitySource.requestResample]). Freshness is the frame's
+     * ACQUISITION time ([PipelineEvent.Screen.timestamp], stamped as each sub-pipeline hands over its tree,
+     * before any buffering): a frame read at or before [after] neither spends the mark nor confirms the park.
+     * The requested re-read is stamped no earlier than `after + 1` ([resampleFloor]), so it always clears both.
      */
-    override fun readmit(platform: Platform) {
-        frameGate.readmitAfter(platform, clock.millis())
+    override fun readmit(platform: Platform, after: Long) {
+        frameGate.readmitAfter(platform, after)
+        resampleFloor = after + 1
         source.requestResample()
     }
+
+    /**
+     * #1056: the lowest acquisition stamp a requested re-read may carry. The re-read is taken after the resume was
+     * processed, so a clock reading at or before the resume instant (same millisecond, or a clock step) would
+     * understate it; only a [TreeSnapshot.Trigger.Reason.RESAMPLE] snapshot is lifted.
+     */
+    @Volatile
+    private var resampleFloor = Long.MIN_VALUE
 
     // ── Source flows ────────────────────────────────────────────────────
 
@@ -101,7 +111,9 @@ class AccessibilityPipeline @Inject constructor(
     )
 
     private fun acquired(snapshot: TreeSnapshot) = PipelineEvent.Screen(
-        timestamp = clock.millis(),
+        timestamp = clock.millis().let { read ->
+            if (snapshot.trigger?.reason == TreeSnapshot.Trigger.Reason.RESAMPLE) maxOf(read, resampleFloor) else read
+        },
         tree = snapshot.tree,
         snapshot = snapshot,
         packageName = snapshot.packageName,

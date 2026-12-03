@@ -214,7 +214,8 @@ internal fun EffectMap.diffMode(
                 // unchanged screen behind a timer-confirmed resume is never admitted again on its own.
                 // Outside the override: a rule may replace the chat line, not the settle gate's evidence.
                 // A fresh session needs none, since its start clears every park.
-                if (sameSession) add(AppEffect.ReadmitScreen(next.platform))
+                // `after` is the instant `SessionPaySettleGate.modeChanged` re-bases the park to.
+                if (sameSession) add(AppEffect.ReadmitScreen(next.platform, after = obs.timestamp))
 
                 // #1054 round 4: the SESSION_PAUSED_SAFETY cancel is no longer hand-built here —
                 // `PlatformRegion.pauseSafety` clears on the way out of Paused and
