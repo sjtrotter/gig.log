@@ -227,7 +227,9 @@ private fun LeaderboardRow(rank: Int?, card: StoreReportCard, barScale: Double, 
         perDelivery >= 0.0 -> c.good
         else -> c.bad
     }
-    val fraction = StoreRanking.barFraction(perDelivery, barScale)
+    // A store under the minimum is not on the ranking's scale: its bar stays empty under every sort, so a lucky
+    // few-delivery store never draws fuller than the ranked #1.
+    val fraction = if (StoreRanking.isRanked(card)) StoreRanking.barFraction(perDelivery, barScale) else 0f
 
     Row(
         modifier = Modifier
