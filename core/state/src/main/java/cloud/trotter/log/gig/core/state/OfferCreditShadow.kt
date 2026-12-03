@@ -263,14 +263,15 @@ internal object OfferCreditShadow {
     }
 
     /**
-     * How many drops offer [index] owns: the larger of its card's drop count and the dropoff placeholders its accept
-     * minted ([Task.mintedByOfferHash], counted here, never used as identity; an INCREMENTAL add-on's count comes
-     * from its `+N stops`, #1304). Null when neither is known: an INCREMENTAL card carries no `cardDropoffCount`.
+     * How many drops offer [index] owns: its card's positive drop count when the card stated one (placeholders are
+     * minted per merchant order, so a two-store, one-customer original mints two and must not need two drops), else
+     * the dropoff placeholders its accept minted ([Task.mintedByOfferHash], counted here, never used as identity; an
+     * INCREMENTAL add-on's count comes from its `+N stops`, #1304). Null when neither is known.
      */
     private fun requiredDrops(job: Job, pool: Pool, index: Int): Int? {
         val offer = job.acceptedOffers[index]
-        val minted = offer.offerHash?.let { pool.mintedDrops(it) } ?: 0
-        return maxOf(offer.cardDropoffCount ?: 0, minted).takeIf { it > 0 }
+        offer.cardDropoffCount?.takeIf { it > 0 }?.let { return it }
+        return offer.offerHash?.let { pool.mintedDrops(it) }?.takeIf { it > 0 }
     }
 
     /** An add-on is any accept after the job's first, or an INCREMENTAL card; else the card's drop count decides. */

@@ -215,6 +215,21 @@ class OfferCreditShadowTest {
         assertEquals(OfferKind.SINGLE_DROP_ORIGINAL, credit.kind)
     }
 
+    @Test
+    fun `a two-store one-customer original credits under B despite its second minted placeholder`() {
+        // Production mints one dropoff placeholder per merchant order, so a [A, B] original whose card says 1 drop
+        // carries a second, never-delivered placeholder. The card's count governs; the leftover does not hold B back.
+        val sameCustomerAtB = pickup("p2", storeB, c1)
+        val leftover = drop("d1b", customer = null, minted = hashA)
+        val twoStores = job(
+            listOf(offer(hashA, 9.0, listOf(storeA, storeB), card = 1)), p1, sameCustomerAtB, d1, leftover,
+        )
+
+        val credit = OfferCreditShadow.completedBy(twoStores, listOf(p1, sameCustomerAtB), delivered(d1)).single()
+        assertEquals(OfferKind.SINGLE_DROP_ORIGINAL, credit.kind)
+        assertTrue(credit.variantB)
+    }
+
     // ---- Sol round 1: same-store add-on, unknown drop count, displacement ----
 
     @Test
