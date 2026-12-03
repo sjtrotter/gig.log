@@ -51,6 +51,7 @@ class GasPriceCardTest {
         whenever(vm.state).thenReturn(state)
         whenever(vm.steps).thenReturn(MutableStateFlow(listOf(WizardStep.GAS_PRICE)))
         whenever(vm.saveStatus).thenReturn(MutableStateFlow(SaveStatus.Idle))
+        whenever(vm.activeVehicle).thenReturn(MutableStateFlow(null))
         whenever(vm.toggleAutoGasPrice(any())).thenAnswer {
             state.value = state.value.copy(isGasPriceAuto = it.getArgument(0))
         }

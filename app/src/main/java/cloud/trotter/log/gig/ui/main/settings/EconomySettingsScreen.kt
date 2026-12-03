@@ -8,6 +8,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -91,9 +92,16 @@ fun EconomySettingsScreen(
         }) { padding ->
             Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // #1474: the row names what it opens and reads as a link.
                 ListItem(
-                    headlineContent = { Text(activeVehicle?.displayName() ?: stringResource(R.string.economy_settings_vehicle_empty)) },
-                    supportingContent = activeVehicle?.let { { Text(Formats.money3(eco.operatingCostPerMile) + "/mi") } },
+                    headlineContent = {
+                        Text(activeVehicle?.let { stringResource(R.string.economy_settings_vehicle_costs_format, it.displayName()) }
+                            ?: stringResource(R.string.economy_settings_vehicle_empty))
+                    },
+                    supportingContent = activeVehicle?.let { {
+                        Text(stringResource(R.string.economy_editor_per_mile_format, Formats.money(eco.operatingCostPerMile)))
+                    } },
+                    trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
                     modifier = Modifier.clickable(enabled = enabled) {
                         val id = activeVehicle?.id
                         leave { if (id == null) onOpenGarage() else onOpenVehicle(id) }

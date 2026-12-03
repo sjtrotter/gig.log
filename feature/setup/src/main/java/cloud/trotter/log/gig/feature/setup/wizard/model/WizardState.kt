@@ -65,7 +65,7 @@ data class WizardState(
     val userSetEconomyFields: Set<EconomyField> = emptySet(),
 
     // Strategy Variables
-    val strategy: OfferStrategy = OfferStrategy.MANUAL,
+    val strategy: OfferStrategy = OfferStrategy.CHERRY_PICKER,
 
     // Targets & Enforcement
     val enforceMinPayout: Boolean = false,
