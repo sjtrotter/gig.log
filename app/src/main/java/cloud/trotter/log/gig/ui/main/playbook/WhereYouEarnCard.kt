@@ -168,6 +168,29 @@ fun AllTimeBadge(modifier: Modifier = Modifier) {
     AppChip(text = stringResource(R.string.patterns_tab_all_time_badge), modifier = modifier)
 }
 
+/**
+ * The Stores screen's line above the rows: the minimum on the left when [showMinimum] (the profit sort), and on the
+ * right, under every sort, the figure column's label, the chip's own "Profit/delivery" string, ending where the
+ * figures end (before the chevron). Under By wait or Recent a bare dollar figure would otherwise read as total profit.
+ */
+@Composable
+internal fun StoresListHeader(showMinimum: Boolean, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (showMinimum) RankedMinimumLabel(Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = stringResource(R.string.stores_sort_profit_per_delivery),
+            style = MaterialTheme.typography.labelSmall,
+            color = AppTheme.colors.neutral,
+        )
+        Spacer(Modifier.width(CHEVRON_GAP + CHEVRON_SIZE))
+    }
+}
+
+/** The row's tap-through chevron and its gap from the figure; the header's figure label ends where they start. */
+private val CHEVRON_SIZE = 20.dp
+private val CHEVRON_GAP = 4.dp
+
 /** The rank column's width; a row without a rank keeps it blank so the names line up. */
 private val RANK_WIDTH = 30.dp
 
@@ -265,12 +288,12 @@ private fun LeaderboardRow(rank: Int?, card: StoreReportCard, barScale: Double, 
             style = AppTheme.num.smNum,
             color = figureColor,
         )
-        Spacer(Modifier.width(4.dp))
+        Spacer(Modifier.width(CHEVRON_GAP))
         Icon(
             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = null,
             tint = c.neutral,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(CHEVRON_SIZE),
         )
     }
 }
