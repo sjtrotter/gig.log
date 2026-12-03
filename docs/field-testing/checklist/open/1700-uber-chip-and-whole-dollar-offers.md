@@ -1,0 +1,5 @@
+status: active
+issues: #1700, #1701
+
+- **An Uber offer with an ID-check chip names its store, and a whole-dollar offer is recognized (#1700, #1701):** online in Uber, watch for an offer card that carries a chip above the store line ("Must verify ID" on alcohol or ID-check orders, often with "1-5 bags" on a big-box order) and for an offer whose pay is drawn without cents ("$10"). On a chip card the voice and the chat line name the store, never "Must verify ID", and the offer's row in the shift timeline shows the store. Two chip offers from different stores close together stay two offers. A "$10" card gets the offer card and the voice with pay $10.00; declining it with the X books the decline to that card, not to the offer before it. In the log: `SCREEN: offer` (VERBOSE, tag `Classifier`) and `OFFER_RECEIVED` with `pay=10.0` (INFO); on the debug build a "$10" card leaves no new UNKNOWN capture under `captures/uber/accessibility.window/`, and no `Tts: speaking: Offer. Must verify ID` line appears.
+  - Confirmed: 0/2

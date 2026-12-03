@@ -178,9 +178,16 @@
                   "hasIdSuffix": "primary_touch_area"
                 }
               },
+              // #1701: the pay node, with cents ("$10.00", unanchored as before) OR a whole-dollar
+              // figure ("$10"). Uber draws round pay without cents; the cents-only arm sent such a
+              // card UNKNOWN, so the offer was never seen and its decline booked to the card
+              // before it. The whole-dollar arm is anchored to the WHOLE node text, so a "$10" in a
+              // longer line ("Earn $10 more", "$10 off") cannot satisfy it. Rule-local on purpose:
+              // CurrencyShape (running totals, receipts) keeps its two-decimal rule, which exists
+              // to reject mid-spin reads; an offer card's pay is a static figure.
               {
                 "exists": {
-                  "hasTextMatchesRegex": "\\$\\d+\\.\\d{2}"
+                  "hasTextMatchesRegex": "\\$\\d+\\.\\d{2}|^\\$[1-9]\\d{0,3}$"
                 }
               },
               {
@@ -409,6 +416,18 @@
                           {
                             "hasTextMatchesRegex": ",\\s[A-Z][A-Za-z .]+$"
                           },
+                          // #1700: the card chips Uber draws ABOVE the store line. "Must verify ID" (an ID
+                          // check at the door, e.g. alcohol) won the first-match store read, so the voice said
+                          // "Offer. Must verify ID", offer_records named it the merchant, and two unrelated chip
+                          // offers shared one presentationKey. The chip vocabulary is the Trip Radar board
+                          // audit's (#856) list, plus the bag-count chip ("1-5 bags"). Anchored ^…$ (the finder
+                          // is a containsMatchIn) so a store whose name merely contains a word is never skipped.
+                          {
+                            "hasTextMatchesRegex": "^(?:Must verify ID|Customer verification|Standard bag required|Takes longer to match|Starting soon)$"
+                          },
+                          {
+                            "hasTextMatchesRegex": "^\\d+(?:-\\d+)? bags?$"
+                          },
                           // #858 LAYER 2 (defense in depth): never let the expiry
                           // overlay win the store read. Layer 1 (the require
                           // `notExists` above) already stops an overlay-bearing
@@ -488,6 +507,13 @@
                               },
                               {
                                 "hasTextMatchesRegex": ",\\s[A-Z][A-Za-z .]+$"
+                              },
+                              // #1700: same two chip arms as the top-level list (lockstep).
+                              {
+                                "hasTextMatchesRegex": "^(?:Must verify ID|Customer verification|Standard bag required|Takes longer to match|Starting soon)$"
+                              },
+                              {
+                                "hasTextMatchesRegex": "^\\d+(?:-\\d+)? bags?$"
                               },
                               // #858 LAYER 2, orders[] half — same two arms as the
                               // top-level storeName negation above. This one is the
