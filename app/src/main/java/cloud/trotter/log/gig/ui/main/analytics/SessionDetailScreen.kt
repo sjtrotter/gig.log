@@ -44,10 +44,13 @@ import cloud.trotter.log.gig.core.designsystem.theme.AppTheme
 import cloud.trotter.log.gig.domain.analytics.RecordsStatus
 import cloud.trotter.log.gig.domain.analytics.SessionDetail
 import cloud.trotter.log.gig.domain.analytics.checks.MoneyCheck
+import cloud.trotter.log.gig.domain.analytics.checks.ShiftCheck
 import cloud.trotter.log.gig.domain.analytics.receipts.ReceiptMatchPlan
 import cloud.trotter.log.gig.domain.analytics.receipts.ReceiptStatus
 import cloud.trotter.log.gig.domain.analytics.timeline.JobCard
 import cloud.trotter.log.gig.domain.analytics.timeline.JobState
+import cloud.trotter.log.gig.domain.analytics.timeline.OfferTie
+import cloud.trotter.log.gig.domain.analytics.timeline.OfferTiePlan
 import cloud.trotter.log.gig.domain.analytics.timeline.PassedOffer
 import cloud.trotter.log.gig.domain.analytics.timeline.PassedRun
 import cloud.trotter.log.gig.domain.analytics.search.SearchRow
@@ -100,6 +103,8 @@ fun SessionDetailScreen(
             onUndoMarkedUnassigned = viewModel::undoOfferUnassigned,
             onConfirmReceiptMatch = viewModel::confirmReceiptMatch,
             onUndoReceiptMatch = viewModel::undoReceiptMatch,
+            onConfirmOfferTie = viewModel::confirmOfferTie,
+            onUndoOfferTie = viewModel::undoOfferTie,
         ),
     )
 }
@@ -143,6 +148,10 @@ internal class ShiftPageActions(
     val onConfirmReceiptMatch: (commandId: String, plan: ReceiptMatchPlan, suggestedAtOpen: Set<Long>) -> Unit = { _, _, _ -> },
     /** #1599: Undo match on the job sheet. */
     val onUndoReceiptMatch: (matchCommandId: String) -> Unit = {},
+    /** #1606: Confirm on "Which offer was this delivery from?", the plan exactly as it showed. */
+    val onConfirmOfferTie: (OfferTiePlan) -> Unit = {},
+    /** #1606: Undo offer choice on the job sheet. */
+    val onUndoOfferTie: (jobId: String, offerEventSequenceId: Long) -> Unit = { _, _ -> },
 )
 
 /**
@@ -289,6 +298,7 @@ private fun ShiftPageBody(
     var expanded by rememberSaveable(saver = expandedSaver) { mutableStateOf(emptySet()) }
     var sheetKey by rememberSaveable { mutableStateOf<String?>(null) }
     var receiptSheet by rememberSaveable { mutableStateOf<String?>(null) }
+    var tieSheet by rememberSaveable { mutableStateOf<String?>(null) }
     var landed by rememberSaveable { mutableStateOf(false) }
     var pendingLanding by remember { mutableStateOf<RowLanding?>(null) }
     var highlightKey by remember { mutableStateOf<String?>(null) }
@@ -307,8 +317,9 @@ private fun ShiftPageBody(
 
     // A row link lands once, after the timeline has loaded: open its run and its sheet, then scroll to it. A receipt
     // check's link (#1599) waits for its receipt instead, opens its sheet while the receipt is open, and scrolls to the
-    // checks.
-    LaunchedEffect(landingRow, state.timeline, shown, state.receipts) {
+    // checks. A tie check's link (#1606) opens its sheet while the tie is open and scrolls to the checks; once answered
+    // it lands on the job's card.
+    LaunchedEffect(landingRow, state.timeline, shown, state.receipts, state.checks) {
         if (landed || landingRow == null || !shown) return@LaunchedEffect
         if (landingRow.startsWith(MATCH_KEY_PREFIX)) {
             val id = landingRow.removePrefix(MATCH_KEY_PREFIX)
@@ -318,9 +329,16 @@ private fun ShiftPageBody(
             pendingLanding = RowLanding(PageItem.Checks.key, null, null)
             return@LaunchedEffect
         }
+        val tieJob = landingRow.removePrefix(TIE_KEY_PREFIX).takeIf { landingRow.startsWith(TIE_KEY_PREFIX) }
+        if (tieJob != null && state.checks.any { it is ShiftCheck.OfferNotMatched && it.jobId == tieJob }) {
+            landed = true
+            tieSheet = tieJob
+            pendingLanding = RowLanding(PageItem.Checks.key, null, null)
+            return@LaunchedEffect
+        }
         if (state.timeline.isEmpty()) return@LaunchedEffect
         landed = true
-        val landing = RowLanding.of(state.timeline, landingRow) ?: return@LaunchedEffect
+        val landing = RowLanding.of(state.timeline, tieJob?.let(::jobRowKey) ?: landingRow) ?: return@LaunchedEffect
         landing.expandRun?.let { expanded = expanded + it }
         landing.openJob?.let { sheetKey = it }
         pendingLanding = landing
@@ -362,7 +380,12 @@ private fun ShiftPageBody(
                         }
                     }
                     PageItem.Check -> check?.let { MoneyCheckBlock(it, detail.session.platform.displayName) }
-                    PageItem.Checks -> ShiftChecksBlock(state.checks, onMatch = { receiptSheet = it })
+                    PageItem.Checks -> ShiftChecksBlock(
+                        state.checks,
+                        onMatch = { receiptSheet = it },
+                        canChoose = { job -> OfferTie.candidates(job, state.offers).isNotEmpty() },
+                        onChoose = { tieSheet = it },
+                    )
                     PageItem.Corrections -> CorrectionButtons(
                         ended = detail.session.endedAt != null,
                         onAddMissed = { dialogs.showAdd = true },
@@ -425,6 +448,7 @@ private fun ShiftPageBody(
             onDismiss = { sheetKey = null },
             undoMatchFor = { seq -> state.receipts.undoByDelivery[seq] },
             onUndoMatch = actions.onUndoReceiptMatch,
+            onUndoTie = tieUndo(sheetCard, state, actions),
         )
     }
     // One sheet at a time; a receipt that leaves OPEN (matched, or an undo later) never re-opens its sheet by itself.
@@ -447,5 +471,31 @@ private fun ShiftPageBody(
             onDismiss = { receiptSheet = null },
         )
     }
+    // #1606: one sheet at a time; a tie the dasher answers (its check gone) closes its sheet.
+    val openTie = tieSheet?.takeIf { job -> state.checks.any { it is ShiftCheck.OfferNotMatched && it.jobId == job } }
+    LaunchedEffect(tieSheet, state.checks) {
+        val job = tieSheet ?: return@LaunchedEffect
+        if (state.checks.none { it is ShiftCheck.OfferNotMatched && it.jobId == job }) tieSheet = null
+    }
+    if (openTie != null && sheetCard == null && openReceipt == null) {
+        OfferTieSheet(
+            jobId = openTie,
+            offers = state.offers,
+            receipts = state.receipts,
+            onConfirm = { plan ->
+                actions.onConfirmOfferTie(plan)
+                tieSheet = null
+            },
+            onDismiss = { tieSheet = null },
+        )
+    }
     ShiftPageDialogs(detail, dialogs, actions)
+}
+
+/** #1606: the job sheet's Undo offer choice for a card whose tie the dasher answered, unless a receipt match holds it. */
+private fun tieUndo(card: JobCard, state: SessionDetailUiState, actions: ShiftPageActions): (() -> Unit)? {
+    val seq = card.tieAnswerOfferSeq ?: return null
+    val job = card.jobId ?: return null
+    if (OfferTie.undoBlocked(job, state.receipts.deliveries, state.receipts.active)) return null
+    return { actions.onUndoOfferTie(job, seq) }
 }

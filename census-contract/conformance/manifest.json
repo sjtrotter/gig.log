@@ -1,14 +1,14 @@
 {
     "formatVersion": 1,
-    "totalRecords": 1063,
+    "totalRecords": 1058,
     "builtBySchema": {
         "notification.skeleton.v1": 7,
         "notification.skeleton.v2": 5,
-        "uinode.skeleton.v2": 1049
+        "uinode.skeleton.v2": 1044
     },
     "refusedByReason": {
         "INVALID_CHANNEL": 1,
         "SENSITIVE_NOTIFICATION": 1
     },
-    "sha256": "0f8949117b37c34cafd879470e1badb25ba2db3fc9b70bca1ba0727d609b8920"
+    "sha256": "a8f0291062480caab1e384bd2defa45a19a9a85165321a4a216a7ace31950370"
 }

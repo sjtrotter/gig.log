@@ -11,6 +11,10 @@ import cloud.trotter.log.gig.domain.model.event.payload.ReceiptMatchUndonePayloa
 import cloud.trotter.log.gig.domain.model.event.payload.ReceiptMatchedPayload
 import cloud.trotter.log.gig.domain.model.event.payload.OfferOutcomeCorrectionPayload
 import cloud.trotter.log.gig.domain.model.event.payload.OfferOutcomeResolution
+import cloud.trotter.log.gig.domain.model.event.payload.OfferTieAnswerUndonePayload
+import cloud.trotter.log.gig.domain.model.event.payload.OfferTieAnsweredPayload
+import cloud.trotter.log.gig.domain.model.event.payload.OfferTieLine
+import cloud.trotter.log.gig.domain.analytics.timeline.OfferTiePlan
 import cloud.trotter.log.gig.domain.model.event.payload.SessionMilesCorrectionPayload
 import cloud.trotter.log.gig.domain.model.event.payload.SessionMilesOperation
 import cloud.trotter.log.gig.domain.model.event.payload.SessionReportCorrectionPayload
@@ -314,5 +318,35 @@ class CorrectionRepositoryTest {
         assertEquals(AppEventType.RECEIPT_MATCH_UNDONE, captor.firstValue.type)
         assertEquals("S1", captor.firstValue.sessionId)
         assertEquals(ReceiptMatchUndonePayload("S1", "cmd-1"), captor.firstValue.payload)
+    }
+
+    @Test
+    fun `#1606 answerOfferTie appends the plan as the sheet showed it, and undoOfferTie names the offer and job`() = runTest {
+        val tie = OfferTiePlan("J1", 5, listOf(PlannedRow(7, null, "NONE", 401), PlannedRow(8, null, "NONE", 400)), 0, 801)
+        repo.answerOfferTie("S1", tie)
+        repo.undoOfferTie("S1", "J1", 5)
+        val captor = argumentCaptor<cloud.trotter.log.gig.domain.model.event.AppEvent>()
+        verify(appEventRepo, times(2)).appendUserEvent(captor.capture(), anyOrNull())
+        assertEquals(listOf(AppEventType.OFFER_TIE_ANSWERED, AppEventType.OFFER_TIE_ANSWER_UNDONE), captor.allValues.map { it.type })
+        assertEquals(
+            OfferTieAnsweredPayload("S1", "J1", 5, listOf(OfferTieLine(7, null, "NONE", 401), OfferTieLine(8, null, "NONE", 400))),
+            captor.allValues[0].payload,
+        )
+        assertEquals(OfferTieAnswerUndonePayload("S1", "J1", 5), captor.allValues[1].payload)
+    }
+
+    @Test
+    fun `answerOfferTie rejects a malformed plan and appends nothing`() = runTest {
+        val ok = OfferTiePlan("J1", 5, emptyList(), 0, 0)
+        val bad = listOf(
+            ok.copy(jobId = " "),
+            ok.copy(offerEventSequenceId = 0),
+            ok.copy(estimated = listOf(PlannedRow(7, null, "NONE", null))),
+            ok.copy(estimated = listOf(PlannedRow(7, null, "NONE", 1), PlannedRow(7, null, "NONE", 1))),
+        )
+        for (plan in bad) {
+            assertThrows(IllegalArgumentException::class.java) { runBlocking { repo.answerOfferTie("S1", plan) } }
+        }
+        verify(appEventRepo, never()).appendUserEvent(any(), anyOrNull())
     }
 }

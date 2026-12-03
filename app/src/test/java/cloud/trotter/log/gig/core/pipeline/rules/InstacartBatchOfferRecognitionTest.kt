@@ -34,7 +34,8 @@ import java.io.File
 /**
  * #1712 — Instacart's batch offer, recognized and parsed from the batch detail sheet (`instacart.screen.batch_offer`,
  * `matchers/rules-unbound/instacart.json5`, debug build only), pinned against the five fielded batches
- * (`snapshots/batch_offer/`: no tip, whole-dollar tip, cents tip, deliver-only, and first and settled frames).
+ * (`snapshots/batch_offer/`: no tip, whole-dollar tip, cents tip, deliver-only, and first and settled frames), plus
+ * #1732's sixth, whose total renders whole-dollar ("$15").
  *
  * - The sheet's id alone never matches: the empty `batch_acceptance_sheet` outlives the visit on list and offline
  *   frames. It takes "Accept" inside that sheet.
@@ -198,6 +199,32 @@ class InstacartBatchOfferRecognitionTest {
     }
 
     @Test
+    fun `a whole-dollar total reads as that many dollars and hashes like the same total with cents`() {
+        // #1732: the sheet drew the total as "$15". The cents-only pattern read no pay, the card and voice said "Pay
+        // unknown", and the hash was built around a null.
+        val node = batch(WHOLE_DOLLAR)
+        assertEquals(BATCH_ID, match(node)?.ruleId)
+        val whole = offer(node)
+        assertEquals(15.0, whole.payAmount!!, 0.0)
+        assertNotNull(whole.offerHash)
+        fun text(to: String) = node.rewrite { if (it.text == "\$15") it.copy(text = to) else it }
+        assertEquals("\$15 and \$15.00 are one total", whole.offerHash, offer(text("\$15.00")).offerHash)
+        assertNotEquals("\$15 and \$16 are two", whole.offerHash, offer(text("\$16")).offerHash)
+        assertNotEquals("\$15 and \$15.01 are two", whole.offerHash, offer(text("\$15.01")).offerHash)
+    }
+
+    @Test
+    fun `the earnings and tip line never becomes pay, with or without cents in the total`() {
+        // "$11.23 batch earnings + $3.77 tip" sits under the total; the pattern is anchored to the whole node, so with the
+        // total gone pay is null rather than a figure lifted from that line.
+        val node = batch(WHOLE_DOLLAR)
+        assertTrue("precondition: the split line is on the frame",
+            node.findAll { it.text?.contains("batch earnings") == true }.isNotEmpty())
+        val noTotal = node.rewrite { if (it.text == "\$15") it.copy(text = "Total") else it }
+        assertNull(offer(noTotal).payAmount)
+    }
+
+    @Test
     fun `every batch evaluates from the evaluator's own minutes`() {
         val evaluator = OfferEvaluator()
         val config = EvaluationConfig().forPlatform(Platform.Instacart)
@@ -307,6 +334,7 @@ class InstacartBatchOfferRecognitionTest {
         const val BATCH4 = "ae6580"
         const val BATCH5_FIRST = "ecf93d"
         const val BATCH5_SETTLED = "1d06bd"
+        const val WHOLE_DOLLAR = "5381ba"
         const val ACCOUNT_MENU = "03af8e"
 
         val BATCH_FRAMES = listOf(BATCH1_FIRST, BATCH1_SETTLED, BATCH2_FIRST, BATCH2_SETTLED, BATCH3, BATCH4, BATCH5_FIRST, BATCH5_SETTLED)
@@ -321,6 +349,7 @@ class InstacartBatchOfferRecognitionTest {
             BATCH4 to Expected(14.10, 1.9, OrderType.SHOP_FOR_ITEMS, items = 3),
             BATCH5_FIRST to Expected(18.73, 13.9, OrderType.PICKUP),
             BATCH5_SETTLED to Expected(18.73, 13.9, OrderType.PICKUP),
+            WHOLE_DOLLAR to Expected(15.0, 16.8, OrderType.SHOP_FOR_ITEMS, items = 2),
         )
 
         val ONLINE_FRAMES = listOf("f09216", "3e1dd9", "06ea19", "70174b", "0c64a6", "e9281c", "d3280f", "5ec89b", "fc63ec", "e508d7")

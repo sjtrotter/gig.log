@@ -1009,6 +1009,66 @@ the decision all or nothing. With no `JOB_RECEIPT_SETTLED` in the log every row 
   tip/base split per drop (the lines' tip and base fields stay empty). A settled row's pay source reads "Receipt split"
   on the shift page (its basis is `DROP_SHARE`).
 
+### Tie answers (#1606, no schema change, no projector bump)
+
+A job the offer pool left unmatched (two or more pooled offers tied at its store, `ShiftCheck.OfferNotMatched`) gets
+its offer only from the dasher's answer. With no answer in the log every row folds as before.
+
+- **Events.** `OFFER_TIE_ANSWERED` (`OfferTieAnsweredPayload`: the shift, the job, the chosen offer's
+  `offer_records` sequence id, and one `OfferTieLine` per delivery the preview estimated, with the pay and basis it
+  showed and the new cents; a record, never read as a gate) and `OFFER_TIE_ANSWER_UNDONE` (the shift, the job and the
+  offer). Both are dasher-owned, append-only and in `RecordFolds.BOOKKEEPING_EVENTS`. `OfferTieFolds` is the
+  `ReceiptMatchFolds` shape: the target shift must have ENDED at the event's log position and the outcome carries no
+  context; a blank job, a sequence id below 1, a delivery twice or negative cents is a counted skip.
+- **One owner.** `domain.analytics.timeline.OfferTie`: `isCandidate` (the offer tied on the job, is still
+  `OFFER_NOT_TAKEN` or a demoted `OFFER_DECLINED`, and no job claims it), `candidates` (most recent first, a display
+  choice; none pre-selected), `answers` (accepted, `linkedJobId` the job, the job in its `ambiguousJobIds`, and its
+  source event a not-taken or declined offer), `plan`, `estimates` and `undoBlocked`. The provenance is the row's own
+  source event type (`TimelineOffer.sourceOutcome`, read by joining `app_events` on the row's sequence id:
+  `AnalyticsDao.offersWithSourceForSession`, `StoreSearchDao.offersForSessions`), because the row shape alone is not
+  an answer: an offer the pool accepted keeps its tie list, and in a one-batch rebuild store resolution's time-based
+  nominee can link it to the job it tied on, which an incremental fold does not. An answer joins its linked job before
+  the hash join (`ShiftTimeline.joinedJob`), since a content hash can name another job's offer instance; no other join
+  changes. `JobCard.tieAnswerOfferSeq` names the answering offer; `ShiftChecks` raises no `OfferNotMatched` for a job
+  whose card has one. The shift page's offer read now also observes `app_events`.
+- **Pay.** The chosen offer's quoted pay becomes an `OFFER_PAY` estimate split evenly in cents
+  (`DropPayApportioner.evenSplitCents`, display order) only when every delivery of the job is open: no pay, basis
+  `NONE`, no `driverAdjustedAt`, not moved into the shift, named by no match row, and the job carries no offer hash of
+  its own. Otherwise no row moves and the sheet says "Delivery pay $X, no change": receipt pay, another estimate, a
+  match or a dasher edit on any delivery of the job keeps the whole job as recorded (the #691 no-mixing guard), so a
+  driver-owned row and receipt pay are never overwritten. An add-on quote (`ShiftTimeline.isAddOnQuote`) or an offer
+  with no pay adds no estimate. The estimate is the machine's kind (no `driverAdjustedAt`), so a later receipt match
+  replaces or clears it like any offer estimate. A receipt match never answers a tie and a tie answer never matches a
+  receipt. The preview's before and after totals come from `receipts.PayPreview`, which the receipt match's `plan`
+  shares.
+- **Apply** (`OfferTieApply`, in the batch transaction, in event order; no table of its own). Answer: the offer row
+  exists, is of the shift and is a candidate for the job, and no offer of the shift already answers it (so a second
+  write of one Confirm is a counted skip). It rewrites the row's `outcome` to `OFFER_ACCEPTED` and stamps `linkedJobId`
+  (the one place an offer row's outcome changes: the original outcome is the type of the row's own source event, which
+  stays in the log), and writes the plan `OfferTie.plan` derives over the shift's delivery rows sequenced before the
+  answer (`DeliveryCorrections.applyOfferEstimate`); a difference from the payload's lines is a WARN. Undo: the row
+  still answers the job (its source event read with `AppEventDao.eventAt`), and no match row
+  names a delivery of the job (`undoBlocked`: that match's own undo would restore an estimate the answer no longer
+  owns). It writes the outcome back to the source event's type, `linkedJobId` and `storeKey` back to null (sweeping a
+  key only that row held), and `clearEstimate` on each `OfferTie.estimates` row: a job with no offer of its own gets
+  an `OFFER_PAY` row only from an answer, so these are the answer's; a row the dasher edited since keeps the dasher's
+  pay. Every refusal is a counted skip with a WARN of ids.
+- **Resolution order.** A tie answer or undo changes which offers store resolution may nominate, so the projector runs
+  the batch's resolutions sequenced before it first, as an earlier batch would have; with no tie event in a batch the
+  order is unchanged (every correction, then every resolution), so history folds byte-identically.
+- **No `PROJECTOR_VERSION` bump.** The two event types cannot exist in folded history, and no existing row's fold
+  changes. Rebuild equals the incremental fold (`OfferTieProjectorTest`).
+- **Stated costs.** The session row's offer counters (`offersAccepted`, `offersTimeout`, `offersDeclined`) keep what
+  the app recorded during the shift; the offer rows, which the funnel reads, carry the answer. A row the dasher changed
+  with a tip-only edit after the answer keeps its estimate through an undo. While a receipt match names a delivery of
+  the job the job sheet offers no Undo offer choice; undoing the match first brings it back.
+- **Page.** The tie check line carries a Choose button while a candidate is left; it opens "Which offer was this
+  delivery from?" (`OfferTieSheet`): each candidate with its time, store, outcome, offered pay and miles as a radio
+  row; picking one shows "Delivery pay $A to $B" or "Delivery pay $A, no change"; Confirm (enabled after a pick) writes
+  `OFFER_TIE_ANSWERED`; Not sure, Back, a swipe or a scrim tap save nothing. A tie check's link (`tie:<jobId>`,
+  `landingRowOf`) opens the sheet while the tie is open, else lands on the job's card. The answered job's sheet ends in
+  "Undo offer choice", which writes `OFFER_TIE_ANSWER_UNDONE`.
+
 ### Session report correction (#1134, Room v17)
 
 `SESSION_REPORT_CORRECTION` is an append-only driver statement about a dash's platform-reported
@@ -1410,7 +1470,8 @@ Automated build/migration/export-drift checks and two field confirmations are se
 `DeliveryCorrections` (`:core:data`, `analytics/DeliveryCorrections.kt`) owns the single-row decisions of the three
 delivery corrections: `applyPay` (legacy `PAY_ADJUSTMENT`), `applyDelivery` (`DELIVERY_ADJUSTMENT`) and
 `applyReceiptReprice` (`DELIVERY_RECEIPT_REPRICE`), and of the receipt match (#1599): `applyReceiptShare`,
-`clearEstimate` and `restoreBeforeMatch`, each a `row.copy` of the money columns it names. The re-price's driver-owned
+`clearEstimate` and `restoreBeforeMatch`, and of the tie answer (#1606): `applyOfferEstimate`, each a `row.copy` of the
+money columns it names. The re-price's driver-owned
 guard refuses `MANUAL`, `USER_CORRECTED`, `RECEIPT_MATCHED` and any `driverAdjustedAt`. Each takes the row the projector already read and returns
 `CorrectionOutcome.Write(row, followUps)` or, for a re-price only, `Skip(DriverOwned | AlreadyPriced)`. Pay and delivery
 always write (a note-only edit writes an identical row; `adjustmentSkips` depends on it). Follow-ups are the two WARN
@@ -1490,20 +1551,21 @@ time, store pin and re-price time. Both driver pay corrections read one private 
   offer was lost), and `MoneyDiffers(higher, amount)` from `MoneyCheck` (moved to `:domain` with
   `SessionDetail.reportSource()` / `effectiveReport()`). #1119 S2 adds `OfferNotMatched(jobId, offerSeqs)`: one per job
   a tie at its store left unmatched, from every passed offer carrying that job in `ambiguousJobIds` (a demoted,
-  inferred decline included), in first-seen order with the sequence ids sorted. #1599 adds `ReceiptNotMatched(evidenceId,
+  inferred decline included), in first-seen order with the sequence ids sorted; none for a job the dasher answered
+  (#1606). #1599 adds `ReceiptNotMatched(evidenceId,
   totalCents, firstSeenAt)`: one per OPEN saved receipt (`ShiftReceipts`), after the tie checks and before the money
   check, also when the totals agree. A running shift raises none. The shift page computes it from its
   own detail and timeline (`SessionDetailUiState.checks`); `ShiftChecksRepository.checks(sessionId)` is the read for
   other screens.
 - **Page.** Under the money check, one line for the offers with no delivery ("1 accepted offer has no delivery
   recorded"), one per group ("1 job has 2 accepted offers and 1 delivery") and one per tie ("1 job could be from 2
-  offers", #1119 S2; a link lands on the job's card, after the other two kinds), then one row per unmatched receipt
+  offers", #1119 S2; a link lands after the other two kinds and opens its answer sheet, #1606), then one row per unmatched receipt
   ("Receipt $20.50 · 2:14 PM · not matched", #1599) with a Match button that opens "Which deliveries did this receipt
   pay for?" (`ReceiptMatchSheet`); its link, `match:<evidenceId>`, lands last and opens the sheet. The sheet lists
   every delivery of the shift with the suggestion ticked and marked Suggested, a locked delivery disabled with its
   reason, and the preview (each row's new pay or "Estimate removed", "Delivery pay $A to $B", the independent total);
   Confirm writes `RECEIPT_MATCHED`, and nothing else on the sheet writes. It is the one sheet that shows estimates.
-  The sheet that answers a tie and its correction are a follow-up. A NO_DELIVERY card opens "What happened
+  The tie check's Choose button and link open the sheet that answers it (#1606, "Tie answers" above). A NO_DELIVERY card opens "What happened
   to this offer?" (`OfferQuestionSheet`) for its first open offer: "It was unassigned" writes `OFFER_OUTCOME_CORRECTION`;
   "Add a missed delivery" opens `AddMissedDeliveryDialog` prefilled with the offer's store and pay and writes
   `MANUAL_DELIVERY` at the offer's decision time naming it; Close leaves it open. A group shows its line and no sheet.

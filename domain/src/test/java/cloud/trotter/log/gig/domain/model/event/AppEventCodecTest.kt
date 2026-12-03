@@ -37,6 +37,9 @@ import cloud.trotter.log.gig.domain.model.event.payload.SessionStopPayload
 import cloud.trotter.log.gig.domain.model.offer.ParsedOffer
 import cloud.trotter.log.gig.domain.state.Flow
 import cloud.trotter.log.gig.domain.state.OfferPayAttribution
+import cloud.trotter.log.gig.domain.model.event.payload.OfferTieAnswerUndonePayload
+import cloud.trotter.log.gig.domain.model.event.payload.OfferTieAnsweredPayload
+import cloud.trotter.log.gig.domain.model.event.payload.OfferTieLine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -214,6 +217,19 @@ class AppEventCodecTest {
         assertEquals(matched, roundTrip(AppEventType.RECEIPT_MATCHED, matched))
         val undone = ReceiptMatchUndonePayload(sessionId = "s1", matchCommandId = "cmd-1")
         assertEquals(undone, roundTrip(AppEventType.RECEIPT_MATCH_UNDONE, undone))
+    }
+
+    @Test
+    fun `#1606 — the tie answer and its undo round-trip, an answer with no estimate included`() {
+        val answered = OfferTieAnsweredPayload(
+            sessionId = "s1", jobId = "J1", offerEventSequenceId = 5L,
+            lines = listOf(OfferTieLine(7L, priorPayCents = null, priorPayBasis = "NONE", newPayCents = 401)),
+        )
+        assertEquals(answered, roundTrip(AppEventType.OFFER_TIE_ANSWERED, answered))
+        val bare = OfferTieAnsweredPayload(sessionId = "s1", jobId = "J1", offerEventSequenceId = 5L)
+        assertEquals(bare, roundTrip(AppEventType.OFFER_TIE_ANSWERED, bare))
+        val undone = OfferTieAnswerUndonePayload(sessionId = "s1", jobId = "J1", offerEventSequenceId = 5L)
+        assertEquals(undone, roundTrip(AppEventType.OFFER_TIE_ANSWER_UNDONE, undone))
     }
 
     @Test

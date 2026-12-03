@@ -195,6 +195,14 @@
             "parsedOffer": "ParsedOffer(offerHash=4022551a8b9d206d05501153aa23890979bc3e57cd1e01913ca2f77e5e3a90eb, presentationKey=null, assignmentIdHash=null, itemCount=0, itemCountIsUnits=false, payAmount=18.73, payTextRaw=null, distanceMiles=13.9, distanceTextRaw=null, dueByTimeText=null, dueByTimeMillis=null, timeToCompleteMinutes=null, stopCount=null, dropoffCount=null, badges=[], initialCountdownSeconds=null, orders=[ParsedOrder(orderIndex=0, orderType=PICKUP, storeName=, itemCount=1, isItemCountEstimated=true, badges=[], countUnit=ITEMS)], offerKind=null, displayStoreName=null, rawExtractedTexts=null, quoteBasis=TOTAL, offerScope=STANDALONE)"
         }
     },
+    "batch_offer/2026-11-30_20-04-53-716__instacart__accessibility.window__batch_offer__5381ba.json": {
+        "ruleId": "instacart.screen.batch_offer",
+        "intent": "batch_offer",
+        "shape": "offer",
+        "fields": {
+            "parsedOffer": "ParsedOffer(offerHash=c236be1fa847d24ddbf2223bcafd319973af5f89242b841b7db10f9c684db054, presentationKey=null, assignmentIdHash=null, itemCount=2, itemCountIsUnits=false, payAmount=15.0, payTextRaw=null, distanceMiles=16.8, distanceTextRaw=null, dueByTimeText=null, dueByTimeMillis=null, timeToCompleteMinutes=null, stopCount=null, dropoffCount=null, badges=[], initialCountdownSeconds=null, orders=[ParsedOrder(orderIndex=0, orderType=SHOP_FOR_ITEMS, storeName=, itemCount=2, isItemCountEstimated=false, badges=[], countUnit=ITEMS)], offerKind=null, displayStoreName=null, rawExtractedTexts=null, quoteBasis=TOTAL, offerScope=STANDALONE)"
+        }
+    },
     "camera_capture/2026-04-03_20-19-00__UNKNOWN__6348cf8.json": {
         "ruleId": "doordash.screen.camera_capture",
         "intent": "camera_capture",
@@ -3916,6 +3924,30 @@
         "shape": "offer",
         "fields": {
             "parsedOffer": "ParsedOffer(offerHash=2142626f9b179829832f665436b00fafae2bf21ce11b052c6707f55ca3dd318f, presentationKey=b99b2492a1b22c758035feae76f98b1eaf18771fd1daa091ac745294de70d6f6, assignmentIdHash=null, itemCount=0, itemCountIsUnits=false, payAmount=13.04, payTextRaw=null, distanceMiles=14.0, distanceTextRaw=null, dueByTimeText=null, dueByTimeMillis=null, timeToCompleteMinutes=39, stopCount=null, dropoffCount=null, badges=[], initialCountdownSeconds=null, orders=[ParsedOrder(orderIndex=0, orderType=PICKUP, storeName=Delivery (2), itemCount=1, isItemCountEstimated=true, badges=[], countUnit=ITEMS)], offerKind=MATCH, displayStoreName=Sonic (3035 Tpc Pkwy), rawExtractedTexts=null, quoteBasis=TOTAL, offerScope=STANDALONE)"
+        }
+    },
+    "offer/2026-11-20_12-01-22-479__uber__accessibility.window__offer__0ce5b2.json": {
+        "ruleId": "uber.screen.offer",
+        "intent": "offer",
+        "shape": "offer",
+        "fields": {
+            "parsedOffer": "ParsedOffer(offerHash=5c3ed38b09e3e8529495852b57360cd78463978bd7594e8b5971f05d3bedba58, presentationKey=3afa80098d961bafe6f71d8a88a0ed9ccbe548713480cdd76f8350de3cc69b8b, assignmentIdHash=null, itemCount=0, itemCountIsUnits=false, payAmount=7.65, payTextRaw=null, distanceMiles=2.8, distanceTextRaw=null, dueByTimeText=null, dueByTimeMillis=null, timeToCompleteMinutes=15, stopCount=null, dropoffCount=null, badges=[], initialCountdownSeconds=null, orders=[ParsedOrder(orderIndex=0, orderType=PICKUP, storeName=Twin Liquors - Babcock/Huebner, itemCount=1, isItemCountEstimated=true, badges=[], countUnit=ITEMS)], offerKind=DIRECT, displayStoreName=Twin Liquors - Babcock/Huebner, rawExtractedTexts=null, quoteBasis=TOTAL, offerScope=STANDALONE)"
+        }
+    },
+    "offer/2026-11-20_19-30-57-400__uber__accessibility.window__UNKNOWN__3d4bd8.json": {
+        "ruleId": "uber.screen.offer",
+        "intent": "offer",
+        "shape": "offer",
+        "fields": {
+            "parsedOffer": "ParsedOffer(offerHash=2f84e1ee19f70c1c700e91c086371d47803a703a3a52155eecad1a92778bd196, presentationKey=b761a4cf51ee236ab095cd7a929db72c05d315f0689058e194de36c177fb868b, assignmentIdHash=null, itemCount=0, itemCountIsUnits=false, payAmount=10.0, payTextRaw=null, distanceMiles=13.1, distanceTextRaw=null, dueByTimeText=null, dueByTimeMillis=null, timeToCompleteMinutes=28, stopCount=null, dropoffCount=null, badges=[], initialCountdownSeconds=null, orders=[ParsedOrder(orderIndex=0, orderType=PICKUP, storeName=Alamo Cafe (San Antonio), itemCount=1, isItemCountEstimated=true, badges=[], countUnit=ITEMS)], offerKind=DIRECT, displayStoreName=Alamo Cafe (San Antonio), rawExtractedTexts=null, quoteBasis=TOTAL, offerScope=STANDALONE)"
+        }
+    },
+    "offer/2026-11-20_19-32-26-799__uber__accessibility.window__offer__39f31b.json": {
+        "ruleId": "uber.screen.offer",
+        "intent": "offer",
+        "shape": "offer",
+        "fields": {
+            "parsedOffer": "ParsedOffer(offerHash=aabf75adb9f0b42993b5f8b5422ad0dbbc56d0f7a1d034fec6b844d0332b5841, presentationKey=4fc8abee8a363ca8dde861020768c07645138cacd939335ce84d02e827a99445, assignmentIdHash=null, itemCount=0, itemCountIsUnits=false, payAmount=8.05, payTextRaw=null, distanceMiles=4.9, distanceTextRaw=null, dueByTimeText=null, dueByTimeMillis=null, timeToCompleteMinutes=31, stopCount=null, dropoffCount=null, badges=[], initialCountdownSeconds=null, orders=[ParsedOrder(orderIndex=0, orderType=PICKUP, storeName=Walmart SAN ANTONIO #1198, itemCount=1, isItemCountEstimated=true, badges=[], countUnit=ITEMS)], offerKind=DIRECT, displayStoreName=Walmart SAN ANTONIO #1198, rawExtractedTexts=null, quoteBasis=TOTAL, offerScope=STANDALONE)"
         }
     },
     "offer_accepting/2026-07-26_11-26-00-810__doordash__accessibility.window__UNKNOWN__c43214.json": {

@@ -33,7 +33,11 @@ data class OfferRecordEntity(
     /** Platform.wire, resolved from session context. */
     val platform: String,
     val offerHash: String,
-    /** "OFFER_ACCEPTED" | "OFFER_DECLINED" | "OFFER_TIMEOUT" | "OFFER_NOT_TAKEN" (AppEventType.name; #1119 S2 adds the last). */
+    /**
+     * "OFFER_ACCEPTED" | "OFFER_DECLINED" | "OFFER_TIMEOUT" | "OFFER_NOT_TAKEN" (AppEventType.name; #1119 S2 adds the last).
+     * #1606: the dasher's tie answer rewrites a not-taken or demoted declined row to "OFFER_ACCEPTED" (the row's source
+     * event keeps the original) and its undo restores it.
+     */
     val outcome: String,
     val presentedAt: Long,
     val decidedAt: Long,

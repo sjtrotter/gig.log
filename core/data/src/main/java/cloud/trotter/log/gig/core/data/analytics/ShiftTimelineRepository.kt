@@ -3,6 +3,7 @@ package cloud.trotter.log.gig.core.data.analytics
 import cloud.trotter.log.gig.core.database.analytics.AnalyticsDao
 import cloud.trotter.log.gig.core.database.analytics.DeliveryRecordEntity
 import cloud.trotter.log.gig.core.database.analytics.OfferRecordEntity
+import cloud.trotter.log.gig.core.database.analytics.OfferRecordWithSource
 import cloud.trotter.log.gig.core.database.analytics.PickupRecordEntity
 import cloud.trotter.log.gig.domain.analytics.OfferOutcome
 import cloud.trotter.log.gig.domain.analytics.timeline.ShiftTimeline
@@ -22,9 +23,9 @@ import kotlinx.coroutines.flow.map
 @Singleton
 class ShiftTimelineRepository @Inject constructor(private val analyticsDao: AnalyticsDao) {
 
-    /** Every offer of the shift, every outcome, by decision time. */
+    /** Every offer of the shift, every outcome, by decision time, with its source event's outcome (#1606). */
     fun offersForSession(sessionId: String): Flow<List<TimelineOffer>> =
-        analyticsDao.offersForSession(sessionId).map { rows -> rows.map { it.toTimeline() } }
+        analyticsDao.offersWithSourceForSession(sessionId).map { rows -> rows.map { it.toTimeline() } }
 
     fun pickupsForSession(sessionId: String): Flow<List<TimelinePickup>> =
         analyticsDao.pickupsForSession(sessionId).map { rows -> rows.map { it.toTimeline() } }
@@ -49,7 +50,11 @@ data class ShiftTimelineRead(
     val deliveries: List<TimelineDelivery>,
 )
 
-internal fun OfferRecordEntity.toTimeline() = TimelineOffer(
+/** #1606: the row with its source event's outcome, the provenance [cloud.trotter.log.gig.domain.analytics.timeline.OfferTie.answers] reads. */
+internal fun OfferRecordWithSource.toTimeline() = offer.toTimeline(sourceType)
+
+/** [sourceType] is the row's source event type; null when not read, which no tie answer matches. */
+internal fun OfferRecordEntity.toTimeline(sourceType: String? = null) = TimelineOffer(
     eventSequenceId = eventSequenceId,
     offerHash = offerHash,
     outcome = OfferOutcome.fromEventTypeName(outcome),
@@ -63,6 +68,7 @@ internal fun OfferRecordEntity.toTimeline() = TimelineOffer(
     outcomeResolved = outcomeResolved,
     unassignedAt = unassignedAt,
     ambiguousJobIds = StringListColumn.decode(ambiguousJobIds).orEmpty(),
+    sourceOutcome = sourceType?.let { OfferOutcome.fromEventTypeName(it) },
 )
 
 internal fun PickupRecordEntity.toTimeline() = TimelinePickup(

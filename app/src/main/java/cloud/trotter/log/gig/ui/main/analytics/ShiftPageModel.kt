@@ -116,3 +116,8 @@ internal const val MATCH_KEY_PREFIX = "match:"
 
 /** The `row` link that opens the receipt sheet for [evidenceId] (#1599, a receipt check's landing). */
 internal fun receiptRowKey(evidenceId: String) = "$MATCH_KEY_PREFIX$evidenceId"
+
+internal const val TIE_KEY_PREFIX = "tie:"
+
+/** The `row` link that opens "Which offer was this delivery from?" for [jobId] (#1606, a tie check's landing). */
+internal fun tieRowKey(jobId: String) = "$TIE_KEY_PREFIX$jobId"

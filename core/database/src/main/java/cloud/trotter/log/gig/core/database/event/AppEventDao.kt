@@ -59,6 +59,13 @@ interface AppEventDao {
     suspend fun getEventsAfter(after: Long, limit: Int): List<AppEventEntity>
 
     /**
+     * The event at [sequenceId], or null. #1606: the tie answer's undo reads the offer row's source closing event, whose
+     * type is the outcome the row held before the answer (the log is immutable, so a refold reads the same).
+     */
+    @Query("SELECT * FROM app_events WHERE sequenceId = :sequenceId")
+    suspend fun eventAt(sequenceId: Long): AppEventEntity?
+
+    /**
      * The highest sequenceId in the log, or null when the log is empty. The
      * analytics projector's trigger (#314): Room invalidation re-emits this on
      * every insert, so a rising max wakes the catch-up fold.
