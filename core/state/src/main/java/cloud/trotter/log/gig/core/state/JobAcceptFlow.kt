@@ -420,7 +420,8 @@ internal fun PlatformRegionStepper.maybeSwapMisboundPickup(
     val exact = others.filter { StoreKeys.normalizedChain(it.expectedStoreHint!!) == screenChain }
     if (exact.size > 1) return noSwap
     val held = activeTask.storeName
-    if (exact.size == 1 && held != null && StoreKeys.normalizedChain(held) != screenChain) return noSwap
+    // A slot holding its own visit is [chainSiblingPickup]'s displacement case, never a swap.
+    if (exact.size == 1 && held != null && StoreKeys.normalizedChain(held) == StoreKeys.normalizedChain(ownAnchor)) return noSwap
     val match = exact.singleOrNull() ?: run {
         val tokenMatch = others
             .filter { StoreNameMatch.sharedLeadingTokens(screenStore, it.expectedStoreHint!!) >= 1 }

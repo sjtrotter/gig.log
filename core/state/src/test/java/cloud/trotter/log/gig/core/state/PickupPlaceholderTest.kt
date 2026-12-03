@@ -384,6 +384,29 @@ class PickupPlaceholderTest {
     }
 
     @Test
+    fun `the chain swap repairs a misbound slot whose held store is another form of the screen's chain`() {
+        // The Sprouts slot accumulated "CVS Pharmacy" (not its own visit); a "CVS" card names the CVS slot by
+        // exact chain. The held form's chain ("cvs pharmacy") differs from the screen's ("cvs"), but the data is
+        // still not the Sprouts order's, so the accumulation moves onto the CVS slot.
+        val job = Job(
+            jobId = "job-1", offerStoreHint = listOf("Sprouts", "CVS"), parentOfferHash = "o1", startedAt = 100L,
+            tasks = listOf(
+                Task(taskId = "pk-A", jobId = "job-1", phase = TaskPhase.PICKUP, expectedStoreHint = "Sprouts", storeName = "CVS Pharmacy", startedAt = 100L),
+                Task(taskId = "pk-B", jobId = "job-1", phase = TaskPhase.PICKUP, expectedStoreHint = "CVS", storeName = null, startedAt = 100L),
+            ),
+        )
+        val active = job.tasks.single { it.taskId == "pk-A" }
+        val r = stepRaw(
+            region(activeJob = job, activeTask = active),
+            pickupNavFlow, pickupNavFlow,
+            pickupObs(2_000L, "CVS"),
+        )
+        assertEquals("accumulation moved onto the CVS slot", "pk-B", r.activeTask?.taskId)
+        assertNull("the Sprouts slot is open again for its own order",
+            r.activeJob!!.tasks.single { it.taskId == "pk-A" }.storeName)
+    }
+
+    @Test
     fun `alternating chain-family cards A-B-A-B keep each order on its own pickup`() {
         // At-store cards (ARRIVED, so the arrival-gated stacked transition never fires) alternate between
         // the two orders. Each card resumes its own slot; neither slot ever takes the other's store or customer.
