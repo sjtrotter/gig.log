@@ -98,6 +98,7 @@ Five items the dev confirmed on 2026-10-07. Each full item appears once, with it
 - [UNKNOWN captures: one platform's flood never stops another platform's new screens from saving (debug build, #1722)](checklist/open/1722-unknown-captures-per-platform-limit.md)
 - [An offer whose pay wasn't read gets no verdict and no fake loss (#1733)](checklist/open/1733-unread-pay-no-verdict.md)
 - [Cash tip amount buttons always add; the log's gas row shows what the fill-up cost (#1482)](checklist/open/1482-cash-tip-buttons-add-gas-row-total.md)
+- [A two-order job at two stores of one chain keeps two pickups (#1331)](checklist/open/1331-two-stores-of-one-chain-keep-two-pickups.md)
 
 - [🆕 NEW — after a GPS dash, the delivery drill-down's rows carry an arrival odometer and…](checklist/open/1310-after-a-gps-dash-the-delivery-drill-down-s-rows.md)
 - [🆕 NEW — a 2-drop job's rows never exceed its odometer span and never show negative…](checklist/open/1108-a-2-drop-job-s-rows-never-exceed-its-odometer-span.md)
