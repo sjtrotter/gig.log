@@ -118,7 +118,7 @@ class PlayListingScreenshotsTest(private val theme: String) {
     @Test fun playbook() = shot("playbook", {
         text(string(R.string.playbook_screen_title)).assertExists()
         text("Sample Grocery").assertExists()
-    }) { PlaybookBody(ScreenshotData.playbook(showMore = false)) }
+    }) { PlaybookBody(ScreenshotData.playbook()) }
 
     // ── Icon and feature graphic ─────────────────────────────────────────
 

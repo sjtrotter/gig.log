@@ -59,7 +59,6 @@ class AppPreferencesRepository @Inject constructor(
     val fuelPriceAreaChoice: Flow<FuelAreaChoice> = dataSource.fuelPriceAreaChoice
     val odometerPrompts = dataSource.read(SimplePrefs.odometerPrompts)
     val dailyGoalDollars = dataSource.read(SimplePrefs.dailyGoalDollars)
-    val analyticsShowMore = dataSource.read(SimplePrefs.analyticsShowMore)
     val vehicleLookupAllowed = dataSource.vehicleLookupAllowed
     val appTheme = dataSource.read(SimplePrefs.appTheme)
     /** Driving / glance mode (#318) — the HUD honors this, the main app window never does. */
@@ -205,7 +204,6 @@ class AppPreferencesRepository @Inject constructor(
 
     suspend fun setOdometerPrompts(enabled: Boolean) = dataSource.write(SimplePrefs.odometerPrompts, enabled)
 
-    suspend fun setAnalyticsShowMore(enabled: Boolean) = dataSource.write(SimplePrefs.analyticsShowMore, enabled)
     suspend fun setVehicleLookupAllowed(allowed: Boolean) = dataSource.setVehicleLookupAllowed(allowed)
     suspend fun setTheme(theme: String) = dataSource.write(SimplePrefs.appTheme, theme)
     suspend fun setGlanceMode(enabled: Boolean) = dataSource.write(SimplePrefs.glanceMode, enabled)

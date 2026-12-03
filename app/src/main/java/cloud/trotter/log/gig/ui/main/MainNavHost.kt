@@ -36,7 +36,9 @@ import cloud.trotter.log.gig.ui.main.navigation.exit
 import cloud.trotter.log.gig.ui.main.navigation.mainGraph
 import cloud.trotter.log.gig.ui.main.navigation.screenTransition
 import cloud.trotter.log.gig.ui.main.plan.WeeklyPlanScreen
+import cloud.trotter.log.gig.ui.main.playbook.BestHoursWeekdayScreen
 import cloud.trotter.log.gig.ui.main.playbook.PlaybookScreen
+import cloud.trotter.log.gig.ui.main.playbook.StoresScreen
 import cloud.trotter.log.gig.ui.main.ratings.RatingsScreen
 import cloud.trotter.log.gig.ui.main.settings.AboutScreen
 import cloud.trotter.log.gig.ui.main.settings.EconomySettingsScreen
@@ -93,11 +95,15 @@ private fun MainScreen(route: String, actions: MainNavActions) {
         Screen.Playbook.route -> PlaybookScreen(
             onOpenSettings = actions::openSettings,
             onOpenPlan = actions::openPlaybookPlan,
+            onOpenWeekday = actions::openBestHoursByWeekday,
+            onOpenStores = actions::openStores,
         )
 
         // --- Below a tab ---
         Screen.Ratings.route -> RatingsScreen(onBack = actions::back)
         Screen.WeeklyPlan.route -> WeeklyPlanScreen(onBack = actions::back)
+        Screen.BestHoursByWeekday.route -> BestHoursWeekdayScreen(onBack = actions::back)
+        Screen.Stores.route -> StoresScreen(onBack = actions::back)
         Screen.SessionDetail.route -> SessionDetailScreen(onBack = actions::back, onSearchAll = actions::openSearch)
         Screen.Day.route -> DayScreen(onBack = actions::back, onOpenSession = { actions.openSession(it) })
         Screen.Shifts.route -> ShiftsScreen(

@@ -1,51 +1,22 @@
 package cloud.trotter.log.gig.ui.components
 
-import cloud.trotter.log.gig.domain.analytics.EarningsHeatmap
-import cloud.trotter.log.gig.domain.analytics.EarningsHeatmapCell
 import cloud.trotter.log.gig.domain.analytics.StoreReportCard
 
 /**
- * Pure, Compose-free logic for the #979 store leaderboard + heatmap Rate/Hours toggle (redesign stage
- * 5/7, brief §6). Compose-free on purpose (the `WindowLabel` precedent) — the
+ * Pure, Compose-free logic for the #979 store leaderboard (redesign stage 5/7, brief §6). The heatmap
+ * Rate/Hours mode it also held went with the Plan tab's heatmap card (#1513). Compose-free on purpose (the `WindowLabel` precedent) — the
  * interesting part is sort/threshold reasoning, and it should be provable without rendering.
  *
  * **Placement (#1024 review F7):** it lived in `ui/main/analytics/` for the Patterns tab, which #1024
  * retired. With zero consumers left in that package, leaving it there would have made a deleted tab's
  * folder the home of the Playbook's core render — so it moved to the shared components package
- * alongside [HeatmapGrid] and `DisclosureRow`. Its consumers are now `WhenYouEarnCard` /
- * `WhereYouEarnCard` (Playbook) and `PlanProvenanceCard` (Weekly Plan).
+ * alongside [HeatmapGrid] and `DisclosureRow`. Its consumers are now `WhereYouEarnCard` and `StoresScreen`
+ * (Plan).
  *
  * The **name** deliberately did not change: it is the #979 model as filed, referenced by that issue and
- * its review, and it owns two unrelated things (heatmap mode + leaderboard sort) that no single new name
- * describes honestly. A rename would trade a searchable history for a tidier label.
+ * its review. A rename would trade a searchable history for a tidier label.
  */
 object PatternsModel {
-
-    // ── Heatmap Rate/Hours toggle ───────────────────────────────────────
-
-    /** Which per-cell value the heatmap is currently tinted by — both are already computed on
-     *  [EarningsHeatmapCell] (brief §6: "thrown away at render"), this just picks one. */
-    enum class HeatmapMode { RATE, HOURS }
-
-    /**
-     * The value [mode] reads off [cell] for coloring. RATE reuses the existing masked
-     * [EarningsHeatmapCell.dollarsPerHour] (null below the coverage floor). HOURS has no floor/mask
-     * concept — every cell's [EarningsHeatmapCell.coverageHours] is a real measurement — so a
-     * genuinely-zero (never-dashed) hour is folded to `null` here on purpose: it lets the caller feed
-     * the result straight into [cloud.trotter.log.gig.core.designsystem.component.AppHeatScale.cellColor],
-     * whose `rate == null` branch already renders the "no data" swatch, which is exactly what "never
-     * dashed this hour" means in Hours mode. There is no Hours equivalent of Rate's third "worked, no
-     * net" state — coverage has no notion of a bad outcome, only more or less of it.
-     */
-    fun cellValue(cell: EarningsHeatmapCell, mode: HeatmapMode): Double? = when (mode) {
-        HeatmapMode.RATE -> cell.dollarsPerHour
-        HeatmapMode.HOURS -> cell.coverageHours.takeIf { it > 0.0 }
-    }
-
-    /** The color-scale top for Hours mode — the driver's own most-covered hour-of-week cell (mirrors
-     *  [EarningsHeatmap.maxDollarsPerHour] for Rate). Zero when the heatmap has no coverage at all. */
-    fun maxCoverageHours(heatmap: EarningsHeatmap): Double =
-        heatmap.cells.maxOfOrNull { it.coverageHours } ?: 0.0
 
     // ── Store leaderboard ───────────────────────────────────────────────
 

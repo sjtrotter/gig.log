@@ -1,11 +1,10 @@
 package cloud.trotter.log.gig.ui.main.playbook
 
-import cloud.trotter.log.gig.core.data.settings.AppPreferencesRepository
-import kotlinx.coroutines.runBlocking
 import androidx.lifecycle.viewModelScope
 import cloud.trotter.log.gig.core.data.analytics.AnalyticsRepository
 import cloud.trotter.log.gig.core.data.analytics.RecordsStatusRepository
 import cloud.trotter.log.gig.core.data.analytics.WeeklyPlanRepository
+import cloud.trotter.log.gig.domain.analytics.BestHoursList
 import cloud.trotter.log.gig.domain.analytics.EarningsHeatmap
 import cloud.trotter.log.gig.domain.analytics.HourOfWeekSamples
 import cloud.trotter.log.gig.domain.analytics.PlanTarget
@@ -30,7 +29,6 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -42,8 +40,8 @@ import org.mockito.kotlin.whenever
 import java.time.LocalDate
 
 /**
- * #1024 section C — the Playbook ViewModel: it reads four already-shipping sources and grades **this**
- * week's saved plan against the record.
+ * #1024 section C, #1513 — the Plan tab's ViewModel: it grades **this** week's saved plan against the record, ranks the
+ * best hours of the last 12 weeks from the same samples, and carries the stores.
  *
  * **Harness note — the midnight re-anchor is an unbounded virtual-time loop** (the documented
  * `WeeklyPlanViewModelTest` / `AnalyticsViewModelTest` pattern): settle with `runCurrent()`, never
@@ -53,9 +51,7 @@ import java.time.LocalDate
 class PlaybookViewModelTest {
 
     private val analyticsRepository: AnalyticsRepository = mock()
-    private val showMoreFlow = MutableStateFlow(false)
     private val weeklyPlanRepository: WeeklyPlanRepository = mock()
-    private val appPreferencesRepository: AppPreferencesRepository = mock()
     private val recordsStatus = MutableStateFlow(RecordsStatus.UP_TO_DATE)
     private val recordsStatusRepository: RecordsStatusRepository = mock { on { status } doReturn recordsStatus }
 
@@ -65,16 +61,15 @@ class PlaybookViewModelTest {
     private val thisWeek: LocalDate = WeeklyPlanSchedule.weekStartOf(LocalDate.now())
 
     /** A Monday 9–11am window worked in full: 2h online, $40 kept. */
-    private val samples = HourOfWeekSamples(
-        listOf(
-            SampledDay(
-                date = thisWeek,
-                dayIndex = 0,
-                coverageHours = MutableList(EarningsHeatmap.HOURS) { 0.0 }.also { it[9] = 1.0; it[10] = 1.0 },
-                netDollars = MutableList(EarningsHeatmap.HOURS) { 0.0 }.also { it[9] = 25.0; it[10] = 15.0 },
-            ),
-        ),
+    private fun mondayNineToEleven(date: LocalDate) = SampledDay(
+        date = date,
+        dayIndex = 0,
+        coverageHours = MutableList(EarningsHeatmap.HOURS) { 0.0 }.also { it[9] = 1.0; it[10] = 1.0 },
+        netDollars = MutableList(EarningsHeatmap.HOURS) { 0.0 }.also { it[9] = 25.0; it[10] = 15.0 },
     )
+
+    /** This week's Monday worked 9 to 11 AM. */
+    private val samplesFlow = MutableStateFlow(HourOfWeekSamples(listOf(mondayNineToEleven(thisWeek))))
 
     private fun planFor(weekStart: LocalDate) = SavedWeeklyPlan(
         weekStart = weekStart,
@@ -87,13 +82,7 @@ class PlaybookViewModelTest {
 
     @Before
     fun setUp() {
-        whenever(appPreferencesRepository.analyticsShowMore).thenReturn(showMoreFlow)
-        whenever(runBlocking { appPreferencesRepository.setAnalyticsShowMore(any()) }).thenAnswer {
-            showMoreFlow.value = it.getArgument(0)
-            Unit
-        }
-        whenever(analyticsRepository.hourOfWeekSamples(any())).thenAnswer { flowOf(samples) }
-        whenever(analyticsRepository.earningsHeatmap(any())).thenAnswer { flowOf(EarningsHeatmap.EMPTY) }
+        whenever(analyticsRepository.hourOfWeekSamples(any())).thenAnswer { samplesFlow }
         whenever(analyticsRepository.storeReportCards()).thenAnswer { flowOf(emptyList<StoreReportCard>()) }
         whenever(weeklyPlanRepository.savedPlans).thenReturn(savedPlans)
     }
@@ -103,9 +92,7 @@ class PlaybookViewModelTest {
 
     private fun TestScope.runWithViewModel(body: (PlaybookViewModel) -> Unit) {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        val viewModel = PlaybookViewModel(
-            analyticsRepository, weeklyPlanRepository, appPreferencesRepository, recordsStatusRepository,
-        )
+        val viewModel = PlaybookViewModel(analyticsRepository, weeklyPlanRepository, recordsStatusRepository)
         val collector = launch { viewModel.uiState.collect { } }
         testScheduler.runCurrent()
         try {
@@ -145,39 +132,12 @@ class PlaybookViewModelTest {
     }
 
     @Test
-    fun `shared preference emissions update show more without a local intent`() = runTest {
-        runWithViewModel { viewModel ->
-            showMoreFlow.value = true
-            testScheduler.runCurrent()
-            assertEquals(true, viewModel.uiState.value.showMore)
-            showMoreFlow.value = false
-            testScheduler.runCurrent()
-            assertEquals(false, viewModel.uiState.value.showMore)
-        }
-    }
-
-    @Test
-    fun `show more intent round trips through the shared preference`() = runTest {
-        runWithViewModel { viewModel ->
-            assertEquals(false, viewModel.uiState.value.showMore)
-            viewModel.setShowMore(true)
-            testScheduler.runCurrent()
-            assertEquals(true, showMoreFlow.value)
-            assertEquals(true, viewModel.uiState.value.showMore)
-            viewModel.setShowMore(false)
-            testScheduler.runCurrent()
-            assertEquals(false, viewModel.uiState.value.showMore)
-        }
-    }
-
-    @Test
     fun `this week's saved plan is graded against the record`() = runTest {
         savedPlans.value = listOf(planFor(thisWeek))
 
         runWithViewModel { viewModel ->
             val state = viewModel.uiState.value
             assertFalse(state.loading)
-            assertNotNull(state.savedPlan)
             val grade = requireNotNull(state.planGrade)
             // The week the card labels itself with has ONE owner: the plan's own frozen weekStart.
             assertEquals(thisWeek, grade.weekStart)
@@ -195,9 +155,7 @@ class PlaybookViewModelTest {
         savedPlans.value = listOf(planFor(thisWeek.minusWeeks(1)))
 
         runWithViewModel { viewModel ->
-            val state = viewModel.uiState.value
-            assertNull(state.savedPlan)
-            assertNull(state.planGrade)
+            assertNull(viewModel.uiState.value.planGrade)
         }
     }
 
@@ -205,29 +163,48 @@ class PlaybookViewModelTest {
      * F3 (#1024 review). `WeeklyPlanCodec.decode` drops structurally-impossible windows with
      * `mapNotNull` but keeps the plan row, so a corrupt/older blob can decode to a window-less plan
      * that still carries a `projectedKept`. Rendering it produces "Not started yet — 0 hours
-     * scheduled, $280 projected" forever, and outlines nothing on a heatmap captioned as outlined.
+     * scheduled, $280 projected" forever.
      */
     @Test
     fun `a decoded plan with no windows is treated as no plan at all`() = runTest {
         savedPlans.value = listOf(planFor(thisWeek).copy(windows = emptyList()))
 
         runWithViewModel { viewModel ->
-            val state = viewModel.uiState.value
-            assertNull(state.savedPlan)
-            assertNull(state.planGrade)
+            assertNull(viewModel.uiState.value.planGrade)
         }
     }
 
     @Test
-    fun `the lifetime sources ride through untouched`() = runTest {
-        val heatmap = EarningsHeatmap.EMPTY.copy(minCoverageHours = 0.75)
-        whenever(analyticsRepository.earningsHeatmap(any())).thenAnswer { flowOf(heatmap) }
+    fun `the stores ride through untouched`() = runTest {
         whenever(analyticsRepository.storeReportCards()).thenAnswer { flowOf(listOf(storeReportCard("Wendys"))) }
 
         runWithViewModel { viewModel ->
-            val state = viewModel.uiState.value
-            assertEquals(0.75, state.heatmap.minCoverageHours, 1e-9)
-            assertEquals("Wendys", state.storeCards.single().chainDisplay)
+            assertEquals("Wendys", viewModel.uiState.value.storeCards.single().chainDisplay)
+        }
+    }
+
+    @Test
+    fun `one Monday worked is not enough yet, and three Mondays rank`() = runTest {
+        runWithViewModel { viewModel ->
+            // This week's Monday, 9 to 11 AM: one day of the three a window needs.
+            val notYet = viewModel.uiState.value.bestHours as BestHoursList.NotEnoughYet
+            assertEquals(1, notYet.candidates.single().days)
+
+            samplesFlow.value = HourOfWeekSamples((2L downTo 0L).map { mondayNineToEleven(thisWeek.minusWeeks(it)) })
+            testScheduler.runCurrent()
+            val window = (viewModel.uiState.value.bestHours as BestHoursList.Ranked).windows.single()
+            assertEquals(0 to (9 to 11), window.dayIndex to (window.startHour to window.endHourExclusive))
+            assertEquals(3, window.days)
+            // The median of the hour bars: 9 AM $25, 10 AM $15.
+            assertEquals(20.0, window.dollarsPerHour, 1e-9)
+        }
+    }
+
+    @Test
+    fun `no time in the last 12 weeks is no shifts yet, though older shifts exist`() = runTest {
+        samplesFlow.value = HourOfWeekSamples(listOf(mondayNineToEleven(thisWeek.minusWeeks(12))))
+        runWithViewModel { viewModel ->
+            assertEquals(BestHoursList.NoShifts, viewModel.uiState.value.bestHours)
         }
     }
 

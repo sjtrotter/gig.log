@@ -40,6 +40,8 @@ internal fun RecapBody(state: AnalyticsUiState) =
 internal fun PlaybookBody(state: PlaybookUiState) =
     MainScaffold(selectedTab = TopLevel.PLAYBOOK, onSelectTab = {}) { modifier ->
         Box(modifier) {
-            PlaybookContent(uiState = state, onOpenSettings = {}, onOpenPlan = {}, onToggleShowMore = {}, onRetry = {})
+            PlaybookContent(
+                uiState = state, onOpenSettings = {}, onOpenPlan = {}, onOpenWeekday = {}, onOpenStores = {}, onRetry = {},
+            )
         }
     }

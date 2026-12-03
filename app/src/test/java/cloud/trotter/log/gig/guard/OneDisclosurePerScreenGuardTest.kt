@@ -17,9 +17,8 @@ class OneDisclosurePerScreenGuardTest {
     }
 
     @Test
-    fun eachHostHasExactlyOneFooterAndAtMostOneToggle() {
+    fun eachHostHasExactlyOneFooter() {
         val footerCall = Regex("""\bHowNumbersWorkFooter\s*\(""")
-        val toggleCall = Regex("""\bMoreNumbersToggle\s*\(""")
         // SessionDetailScreen does not render a footer, and Recap has none (#1515; the developer's 11-02 call: no
         // "How these numbers work" on the look-back screens). These are the actual footer hosts.
         val hosts = listOf(
@@ -29,18 +28,14 @@ class OneDisclosurePerScreenGuardTest {
         hosts.forEach { path ->
             val text = File(repoRoot, path).readText()
             assertEquals("$path must have exactly one footer", 1, footerCall.findAll(text).count())
-            assertTrue("$path must have at most one toggle", toggleCall.findAll(text).count() <= 1)
         }
     }
 
     @Test
-    fun disclosureCallsBelongOnlyToFooterAndToggle() {
+    fun disclosureCallsBelongOnlyToFooter() {
         val call = Regex("""\bDisclosureRow\s*\(""")
         val declaration = Regex("""\bfun\s+DisclosureRow\s*\(""")
-        val allowed = setOf(
-            "app/src/main/java/cloud/trotter/log/gig/ui/components/HowNumbersWorkFooter.kt",
-            "app/src/main/java/cloud/trotter/log/gig/ui/components/MoreNumbersToggle.kt",
-        )
+        val allowed = setOf("app/src/main/java/cloud/trotter/log/gig/ui/components/HowNumbersWorkFooter.kt")
         val violations = sources.filter { file ->
             val text = file.readText().replace(declaration, "fun declaration(")
             call.containsMatchIn(text) && file.relativeTo(repoRoot).invariantSeparatorsPath !in allowed

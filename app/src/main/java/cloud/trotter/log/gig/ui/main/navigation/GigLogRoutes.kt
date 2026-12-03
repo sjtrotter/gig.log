@@ -31,6 +31,15 @@ sealed class Screen(val route: String) {
     data object Playbook : Screen("playbook")
 
     /**
+     * By weekday (#1513): each weekday's hours over the last 12 weeks, opened from the Plan tab's best hours; it sits
+     * on the Plan tab's stack. Static, but in [graphRoutes] only: no deep link targets it.
+     */
+    data object BestHoursByWeekday : Screen("plan/weekday")
+
+    /** Stores (#1513): every store, sortable, opened from the Plan tab's "See all stores"; on the Plan tab's stack. */
+    data object Stores : Screen("plan/stores")
+
+    /**
      * The shift page: one shift's money and timeline. The [route] template carries the sessionId and an
      * optional `row`, a timeline item key to land on (search and Recap's links); [route] (the fun) URL-encodes
      * both, since a session id can hold arbitrary characters. The screen reads them back from `SavedStateHandle`.
@@ -150,7 +159,7 @@ sealed class Screen(val route: String) {
          * the routes no external link may target — the wizard, Ratings and the argument routes.
          */
         val graphRoutes: Set<String> by lazy {
-            allRoutes + setOf(Wizard.route, Ratings.route, SessionDetail.route, Day.route, Shifts.route, Spending.route, Month.route, Search.route, VehicleEdit.route, CensusReview.route)
+            allRoutes + setOf(Wizard.route, Ratings.route, BestHoursByWeekday.route, Stores.route, SessionDetail.route, Day.route, Shifts.route, Spending.route, Month.route, Search.route, VehicleEdit.route, CensusReview.route)
         }
     }
 }

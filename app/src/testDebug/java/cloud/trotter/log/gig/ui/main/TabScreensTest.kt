@@ -10,6 +10,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.performSemanticsAction
@@ -21,7 +22,9 @@ import cloud.trotter.log.gig.feature.settings.StrategySettingsContent
 import cloud.trotter.log.gig.ui.ScreenshotData
 import cloud.trotter.log.gig.ui.main.analytics.AnalyticsContent
 import cloud.trotter.log.gig.ui.main.dashboard.DashboardBody
+import cloud.trotter.log.gig.ui.main.playbook.BY_WEEKDAY_TAG
 import cloud.trotter.log.gig.ui.main.playbook.PlaybookContent
+import cloud.trotter.log.gig.ui.main.playbook.SEE_ALL_STORES_TAG
 import cloud.trotter.log.gig.ui.main.settings.SettingsHomeContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -120,13 +123,26 @@ class TabScreensTest {
     @Test fun `Plan has a gear and no back button`() {
         show {
             PlaybookContent(
-                uiState = ScreenshotData.playbook(showMore = false),
-                onOpenSettings = { calls += "settings" }, onOpenPlan = {}, onToggleShowMore = {}, onRetry = {},
+                uiState = ScreenshotData.playbook(),
+                onOpenSettings = { calls += "settings" }, onOpenPlan = {}, onOpenWeekday = {}, onOpenStores = {}, onRetry = {},
             )
         }
         compose.onNodeWithContentDescription(back).assertDoesNotExist()
         click(compose.onNodeWithContentDescription(settings))
         assertEquals(listOf("settings"), calls)
+    }
+
+    @Test fun `Plan's By weekday row and See all stores open the screens below Plan`() {
+        show {
+            PlaybookContent(
+                uiState = ScreenshotData.playbook(),
+                onOpenSettings = {}, onOpenPlan = {},
+                onOpenWeekday = { calls += "weekday" }, onOpenStores = { calls += "stores" }, onRetry = {},
+            )
+        }
+        click(compose.onNodeWithTag(BY_WEEKDAY_TAG))
+        click(compose.onNodeWithTag(SEE_ALL_STORES_TAG))
+        assertEquals(listOf("weekday", "stores"), calls)
     }
 
     @Test fun `Settings home's back button calls back`() {
