@@ -2,6 +2,7 @@ package cloud.trotter.log.gig.core.data.analytics
 
 import cloud.trotter.log.gig.core.database.analytics.DeliveryRecordEntity
 import cloud.trotter.log.gig.core.database.analytics.OfferRecordEntity
+import cloud.trotter.log.gig.core.database.analytics.OfferRecordWithSource
 import cloud.trotter.log.gig.core.database.analytics.PickupRecordEntity
 import cloud.trotter.log.gig.core.database.analytics.StoreNameRow
 import cloud.trotter.log.gig.core.database.analytics.StoreSearchDao
@@ -30,7 +31,7 @@ class StoreSearchRepositoryTest {
     private val dao = object : StoreSearchDao {
         override fun offerNames(): Flow<List<StoreNameRow>> = offerNames
         override fun deliveryNames(): Flow<List<StoreNameRow>> = flowOf(emptyList())
-        override fun offersForSessions(sessionIds: List<String>): Flow<List<OfferRecordEntity>> = flowOf(emptyList())
+        override fun offersForSessions(sessionIds: List<String>): Flow<List<OfferRecordWithSource>> = flowOf(emptyList())
         override fun pickupsForSessions(sessionIds: List<String>): Flow<List<PickupRecordEntity>> = flowOf(emptyList())
         override fun deliveriesForSessions(sessionIds: List<String>): Flow<List<DeliveryRecordEntity>> = flowOf(emptyList())
     }

@@ -7,6 +7,7 @@ import cloud.trotter.log.gig.core.data.analytics.RecordsStatusRepository
 import cloud.trotter.log.gig.core.data.analytics.StoreSearchRepository
 import cloud.trotter.log.gig.core.database.analytics.DeliveryRecordEntity
 import cloud.trotter.log.gig.core.database.analytics.OfferRecordEntity
+import cloud.trotter.log.gig.core.database.analytics.OfferRecordWithSource
 import cloud.trotter.log.gig.core.database.analytics.PickupRecordEntity
 import cloud.trotter.log.gig.core.database.analytics.StoreNameRow
 import cloud.trotter.log.gig.core.database.analytics.StoreSearchDao
@@ -60,7 +61,8 @@ class SearchViewModelTest {
         private fun <T> read(value: () -> T): Flow<T> = flow { fail?.let { throw it }; emit(value()) }
         override fun offerNames() = read { offers.map { StoreNameRow(it.eventSequenceId, it.sessionId!!, it.merchantName!!) } }
         override fun deliveryNames() = read { emptyList<StoreNameRow>() }
-        override fun offersForSessions(sessionIds: List<String>) = read { offers.filter { it.sessionId in sessionIds } }
+        override fun offersForSessions(sessionIds: List<String>) =
+            read { offers.filter { it.sessionId in sessionIds }.map { OfferRecordWithSource(it, it.outcome) } }
         override fun pickupsForSessions(sessionIds: List<String>) = read { emptyList<PickupRecordEntity>() }
         override fun deliveriesForSessions(sessionIds: List<String>) = read { emptyList<DeliveryRecordEntity>() }
     }
