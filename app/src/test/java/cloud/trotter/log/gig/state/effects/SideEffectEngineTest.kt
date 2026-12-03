@@ -1,5 +1,6 @@
 package cloud.trotter.log.gig.state.effects
 
+import cloud.trotter.log.gig.domain.model.chat.ChatLineKind
 import cloud.trotter.log.gig.domain.offer.story.*
 import cloud.trotter.log.gig.core.data.settings.DevSettingsRepository
 import android.util.Log
@@ -208,7 +209,7 @@ class SideEffectEngineTest {
             engine.process(logEvent(AppEventType.DELIVERY_COMPLETED, occurredAt = 1_000L))
             runCurrent()
 
-            verify(bubbleManager).postMessage(eq("after the poison"), any(), any(), anyOrNull())
+            verify(bubbleManager).postMessage(eq("after the poison"), any(), any(), anyOrNull(), any())
             verifyBlocking(appEventRepo) { insertAndMark(any(), any(), anyOrNull(), any()) }
         }
 
@@ -918,7 +919,7 @@ class SideEffectEngineTest {
         engine.process(bubble, recovering = false)
         runCurrent()
 
-        verify(bubbleManager, times(1)).postMessage(eq("Pickup: Petsmart"), any(), any(), anyOrNull())
+        verify(bubbleManager, times(1)).postMessage(eq("Pickup: Petsmart"), any(), any(), anyOrNull(), any())
         verifyBlocking(effectsFiredDao, times(1)) { markFired(any()) }
     }
 
@@ -934,7 +935,7 @@ class SideEffectEngineTest {
         engine.process(bubble, recovering = false)
         runCurrent()
 
-        verify(bubbleManager, times(2)).postMessage(eq("Offer Accepted"), any(), any(), anyOrNull())
+        verify(bubbleManager, times(2)).postMessage(eq("Offer Accepted"), any(), any(), anyOrNull(), any())
     }
 
     @Test
@@ -944,13 +945,19 @@ class SideEffectEngineTest {
         // for the provenance the effect carries — nothing here may re-derive it.
         val engine = buildEngine(StandardTestDispatcher(testScheduler))
 
-        engine.process(AppEffect.UpdateBubble("Offer Declined", sessionId = "uber-sess"), recovering = false)
+        engine.process(
+            AppEffect.UpdateBubble("Offer Declined", sessionId = "uber-sess", kind = ChatLineKind.OFFER_OUTCOME),
+            recovering = false,
+        )
         engine.process(AppEffect.UpdateBubble("Welcome"), recovering = false)
         runCurrent()
 
-        verify(bubbleManager).postMessage(eq("Offer Declined"), any(), any(), eq("uber-sess"))
+        // #1351: the producer's kind travels with the line too, so the log never matches its text.
+        verify(bubbleManager).postMessage(
+            eq("Offer Declined"), any(), any(), eq("uber-sess"), eq(ChatLineKind.OFFER_OUTCOME),
+        )
         // A genuinely session-less effect still hands null down (BubbleManager falls back).
-        verify(bubbleManager).postMessage(eq("Welcome"), any(), any(), eq(null))
+        verify(bubbleManager).postMessage(eq("Welcome"), any(), any(), eq(null), eq(ChatLineKind.NOTE))
     }
 
     @Test
@@ -1010,9 +1017,9 @@ class SideEffectEngineTest {
         runCurrent()
 
         inOrder(bubbleManager) {
-            verify(bubbleManager).postMessage(eq("first"), any(), any(), anyOrNull())
-            verify(bubbleManager).postMessage(eq("second"), any(), any(), anyOrNull())
-            verify(bubbleManager).postMessage(eq("third"), any(), any(), anyOrNull())
+            verify(bubbleManager).postMessage(eq("first"), any(), any(), anyOrNull(), any())
+            verify(bubbleManager).postMessage(eq("second"), any(), any(), anyOrNull(), any())
+            verify(bubbleManager).postMessage(eq("third"), any(), any(), anyOrNull(), any())
         }
     }
 
@@ -1058,7 +1065,7 @@ class SideEffectEngineTest {
         engine.process(AppEffect.UpdateBubble("after-timer"))
         runCurrent() // no time advanced — the timer is still pending
 
-        verify(bubbleManager).postMessage(eq("after-timer"), any(), any(), anyOrNull())
+        verify(bubbleManager).postMessage(eq("after-timer"), any(), any(), anyOrNull(), any())
     }
 
     // =========================================================================

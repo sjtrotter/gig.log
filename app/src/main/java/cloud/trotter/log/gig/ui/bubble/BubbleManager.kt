@@ -38,6 +38,7 @@ import cloud.trotter.log.gig.core.data.vehicle.OdometerReadingRepository
 import cloud.trotter.log.gig.core.state.StateManagerV2
 import cloud.trotter.log.gig.state.effects.OfferActionReceiver
 import cloud.trotter.log.gig.domain.evaluation.OfferEvaluation
+import cloud.trotter.log.gig.domain.model.chat.ChatLineKind
 import cloud.trotter.log.gig.domain.model.chat.ChatPersona
 import cloud.trotter.log.gig.domain.state.OfferIntent
 import cloud.trotter.log.gig.domain.state.Platform
@@ -286,8 +287,9 @@ class BubbleManager @Inject constructor(
         persona: ChatPersona = ChatPersona.Dispatcher,
         expand: Boolean = false,
         sessionId: String? = null,
+        kind: ChatLineKind = ChatLineKind.NOTE,
     ) {
-        enqueueMessage(text, persona, expand, sessionId)
+        enqueueMessage(text, persona, expand, sessionId, kind = kind)
     }
 
     /** Vehicle names stay in on-device chat, never in diagnostic logs. */
@@ -298,6 +300,7 @@ class BubbleManager @Inject constructor(
     /** The save job lets session-start copy await its preceding history line. */
     private fun enqueueMessage(
         text: CharSequence, persona: ChatPersona, expand: Boolean, sessionId: String?, logText: Boolean = true,
+        kind: ChatLineKind = ChatLineKind.NOTE,
     ): Job {
         // #551 P7: chat text can carry raw merchant/store text ("Pickup: <store>"), so the
         // shareable INFO stream logs a counts-only milestone; the raw body stays on DEBUG.
@@ -307,7 +310,7 @@ class BubbleManager @Inject constructor(
 
         // 2. UPDATED: Launched in a coroutine because the Repository is pure suspend now!
         val saved = scope.launch {
-            chatRepository.saveMessage(sessionId ?: activeSessionId.value, text.toString(), persona)
+            chatRepository.saveMessage(sessionId ?: activeSessionId.value, text.toString(), persona, kind)
         }
 
         // Post Notification

@@ -1,5 +1,6 @@
 package cloud.trotter.log.gig.core.state
 
+import cloud.trotter.log.gig.domain.model.chat.ChatLineKind
 import cloud.trotter.log.gig.domain.capture.ReplayMetadata
 import cloud.trotter.log.gig.domain.model.event.AppEventType
 import cloud.trotter.log.gig.domain.model.event.payload.SessionEndSource
@@ -86,7 +87,9 @@ class ManualShiftEndTest {
         assertEquals(t0 + 3_600_000L, stop.event.occurredAt)
         assertEquals(session.sessionId, payload.sessionId)
         assertEquals(1, step.effects.filterIsInstance<AppEffect.EndSession>().size)
-        assertTrue(step.effects.filterIsInstance<AppEffect.UpdateBubble>().any { it.text == "Shift ended by hand." })
+        assertTrue(step.effects.filterIsInstance<AppEffect.UpdateBubble>().any {
+            it.text == "Shift ended by hand." && it.kind == ChatLineKind.SESSION_SUMMARY
+        })
 
         val next = machine.step(step.newState, screen(t0 + 3_700_000L, Flow.OfferPresented))
         val fresh = next.newState.region().session

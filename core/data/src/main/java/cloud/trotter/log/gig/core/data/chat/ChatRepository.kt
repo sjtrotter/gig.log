@@ -3,6 +3,7 @@ package cloud.trotter.log.gig.core.data.chat
 import cloud.trotter.log.gig.core.database.chat.ChatDao
 import cloud.trotter.log.gig.core.database.chat.mappers.toDomain
 import cloud.trotter.log.gig.core.database.chat.mappers.toEntity
+import cloud.trotter.log.gig.domain.model.chat.ChatLineKind
 import cloud.trotter.log.gig.domain.model.chat.ChatMessage
 import cloud.trotter.log.gig.domain.model.chat.ChatPersona
 import kotlinx.coroutines.flow.Flow
@@ -22,13 +23,19 @@ class ChatRepository @Inject constructor(
         }
     }
 
-    suspend fun saveMessage(dashId: String?, text: String, persona: ChatPersona) {
+    suspend fun saveMessage(
+        dashId: String?,
+        text: String,
+        persona: ChatPersona,
+        kind: ChatLineKind = ChatLineKind.NOTE,
+    ) {
         val domainMessage = ChatMessage(
             id = UUID.randomUUID().toString(),
             dashId = dashId, // Saved!
             text = text,
             timestamp = System.currentTimeMillis(),
-            persona = persona
+            persona = persona,
+            kind = kind,
         )
 
         chatDao.insertMessage(domainMessage.toEntity())

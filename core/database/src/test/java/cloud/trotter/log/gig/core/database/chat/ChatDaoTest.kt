@@ -2,6 +2,11 @@ package cloud.trotter.log.gig.core.database.chat
 
 import androidx.room.Room
 import cloud.trotter.log.gig.core.database.GigLogDatabase
+import cloud.trotter.log.gig.core.database.chat.mappers.toDomain
+import cloud.trotter.log.gig.core.database.chat.mappers.toEntity
+import cloud.trotter.log.gig.domain.model.chat.ChatLineKind
+import cloud.trotter.log.gig.domain.model.chat.ChatMessage
+import cloud.trotter.log.gig.domain.model.chat.ChatPersona
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -62,5 +67,18 @@ class ChatDaoTest {
         assertEquals(2, dao.deleteOlderThan(ChatRetention.cutoffMs(now)))
         assertEquals(listOf("dash-a"), dao.getAllSessionIds().first())
         assertEquals(listOf("c"), dao.getMessagesForSession("dash-a").first().map { it.id })
+    }
+
+    @Test fun `every line kind survives a save and read`() = runBlocking {
+        val dao = db.chatDao()
+        ChatLineKind.entries.forEach { kind ->
+            dao.insertMessage(ChatMessage(kind.name, "dash", "line", now, ChatPersona.Dispatcher, kind).toEntity())
+        }
+        val read = dao.getMessagesForSession("dash").first().associate { it.id to it.toDomain().kind }
+        assertEquals(ChatLineKind.entries.associateBy { it.name }, read)
+    }
+
+    @Test fun `an unknown stored kind reads as a note`() {
+        assertEquals(ChatLineKind.NOTE, line("future", now).copy(kind = "FUTURE_KIND").toDomain().kind)
     }
 }

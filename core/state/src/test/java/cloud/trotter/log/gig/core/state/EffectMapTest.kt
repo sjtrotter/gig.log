@@ -1,5 +1,6 @@
 package cloud.trotter.log.gig.core.state
 
+import cloud.trotter.log.gig.domain.model.chat.ChatLineKind
 import cloud.trotter.log.gig.domain.action.ActionTrigger
 import cloud.trotter.log.gig.domain.action.RuleAction
 import cloud.trotter.log.gig.domain.capture.ReplayMetadata
@@ -528,7 +529,7 @@ class EffectMapTest {
 
         val effects = effectMap.diff(prev, next, clickObs(intent = "accept_offer"))
         assertTrue("the tap acks instantly", effects.any {
-            it is AppEffect.UpdateBubble && it.text == "Accepting…"
+            it is AppEffect.UpdateBubble && it.text == "Accepting…" && it.kind == ChatLineKind.ACTION_ACK
         })
         assertFalse("a click must never claim the outcome (#601)", effects.any {
             it is AppEffect.UpdateBubble && it.text == "Offer accepted"
@@ -542,7 +543,7 @@ class EffectMapTest {
 
         val effects = effectMap.diff(prev, next, clickObs(intent = "decline_offer"))
         assertTrue("the tap acks instantly", effects.any {
-            it is AppEffect.UpdateBubble && it.text == "Declining…"
+            it is AppEffect.UpdateBubble && it.text == "Declining…" && it.kind == ChatLineKind.ACTION_ACK
         })
         assertFalse("a click must never claim the outcome (#601)", effects.any {
             it is AppEffect.UpdateBubble && it.text == "Offer declined"
@@ -586,7 +587,10 @@ class EffectMapTest {
         val outcome = popEffects.logEvents().first { it.event.type == AppEventType.OFFER_ACCEPTED }.event.type
         assertTrue(
             "the pop card equals expectedOutcomeCard(loggedOutcome)",
-            popEffects.any { it is AppEffect.UpdateBubble && it.text == expectedOutcomeCard(outcome) },
+            popEffects.any {
+                it is AppEffect.UpdateBubble && it.text == expectedOutcomeCard(outcome) &&
+                    it.kind == ChatLineKind.OFFER_OUTCOME
+            },
         )
     }
 
@@ -596,7 +600,8 @@ class EffectMapTest {
         val prevAtClick = offerState(flow = Flow.OfferPresented, offer = testPendingOffer.copy(declineCommittedAt = 900L))
         val clickEffects = effectMap.diff(prevAtClick, prevAtClick, clickObs(intent = "accept_offer"))
         assertTrue("the race warning fires instead of an ack", clickEffects.any {
-            it is AppEffect.UpdateBubble && it.text == "Already declined. Accept won't go through."
+            it is AppEffect.UpdateBubble && it.text == "Already declined. Accept won't go through." &&
+                it.kind == ChatLineKind.ACTION_ACK
         })
         assertFalse("no Accepting… ack when the decline already committed", clickEffects.any {
             it is AppEffect.UpdateBubble && it.text == "Accepting…"
@@ -747,7 +752,7 @@ class EffectMapTest {
             it is AppEffect.ScheduleTimeout && it.type == TimeoutType.SESSION_PAUSED_SAFETY
         })
         assertTrue("Should emit UpdateBubble", effects.any {
-            it is AppEffect.UpdateBubble && it.text.contains("paused")
+            it is AppEffect.UpdateBubble && it.text.contains("paused") && it.kind == ChatLineKind.NOTE
         })
     }
 

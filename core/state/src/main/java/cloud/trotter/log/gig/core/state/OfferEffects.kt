@@ -2,6 +2,7 @@ package cloud.trotter.log.gig.core.state
 
 import cloud.trotter.log.gig.domain.evaluation.OfferEvaluation
 import cloud.trotter.log.gig.domain.model.cards.FlowCardSnapshot
+import cloud.trotter.log.gig.domain.model.chat.ChatLineKind
 import cloud.trotter.log.gig.domain.model.chat.ChatPersona
 import cloud.trotter.log.gig.core.state.model.RegionDecisions
 import cloud.trotter.log.gig.domain.model.event.AppEventType
@@ -63,6 +64,7 @@ internal fun EffectMap.diffOfferLifecycle(
                     outcomeCardText(d.outcome) + (if (d.replaced) ", replaced by a new offer" else ""),
                     persona = ChatPersona.Dispatcher,
                     sessionId = d.sessionId,
+                    kind = ChatLineKind.OFFER_OUTCOME,
                 ),
             )
         }
@@ -220,13 +222,21 @@ internal fun EffectMap.diffOfferLifecycle(
                             "Already declined. Accept won't go through.",
                             persona = ChatPersona.Dispatcher,
                             sessionId = sessionId,
+                            kind = ChatLineKind.ACTION_ACK,
                         )
                     )
                 } else {
-                    add(AppEffect.UpdateBubble("Accepting…", persona = ChatPersona.Dispatcher, sessionId = sessionId))
+                    add(
+                        AppEffect.UpdateBubble(
+                            "Accepting…", persona = ChatPersona.Dispatcher, sessionId = sessionId,
+                            kind = ChatLineKind.ACTION_ACK,
+                        )
+                    )
                 }
             OfferIntent.DECLINE -> add(
-                AppEffect.UpdateBubble("Declining…", persona = ChatPersona.Dispatcher, sessionId = sessionId)
+                AppEffect.UpdateBubble(
+                    "Declining…", persona = ChatPersona.Dispatcher, sessionId = sessionId, kind = ChatLineKind.ACTION_ACK,
+                )
             )
         }
     }

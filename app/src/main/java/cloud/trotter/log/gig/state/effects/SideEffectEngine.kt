@@ -285,7 +285,7 @@ class SideEffectEngine @Inject constructor(
 
             is AppEffect.UpdateBubble -> {
                 // #867: the effect's OWN originating session, not the active-at-save-time one.
-                bubbleManager.postMessage(effect.text, effect.persona, effect.expand, effect.sessionId)
+                bubbleManager.postMessage(effect.text, effect.persona, effect.expand, effect.sessionId, effect.kind)
             }
 
             is AppEffect.CaptureScreenshot -> captureEvidence(effect)

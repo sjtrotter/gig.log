@@ -138,7 +138,7 @@ class BubbleManagerSessionAttributionTest {
         manager.startSession(uberSession, Platform.Uber.name)
 
         verifyBlocking(chatRepository, timeout(5_000)) {
-            saveMessage(eq(uberSession), any(), any())
+            saveMessage(eq(uberSession), any(), any(), any())
         }
     }
 
@@ -185,7 +185,7 @@ class BubbleManagerSessionAttributionTest {
         manager.endSession(Platform.Uber.name, sessionId = uberSession)
 
         verifyBlocking(chatRepository, timeout(5_000)) {
-            saveMessage(eq(uberSession), any(), any())
+            saveMessage(eq(uberSession), any(), any(), any())
         }
     }
 }
