@@ -10,7 +10,8 @@
 `state.offerSurface` and `state.idleSurface` carry rule-declared surface evidence through compilation,
 branch overrides, match results, classification, and the observation journal. `idleSurface: no_orders`
 is a load-validated vocabulary (`StateMachineContract.IDLE_SURFACES`) and requires resolved `flow: idle`;
-unknown values and incompatible flows reject the whole file. Only DoorDash's `waiting_for_offer`
+unknown values and incompatible flows reject the whole file. The flow check runs once, per compiled branch,
+on the resolved surface and flow (#1335); `parseStateBlock` only rejects an unknown value. Only DoorDash's `waiting_for_offer`
 Finding-offers screen declares it. Navigation and offline idle screens do not prove that no order
 survives. The abandon edge also requires `modeHint: online` (#1312). Both editor schemas share the
 main schema's `stateBlock` definition via references, and census drafts use the same vocabulary.

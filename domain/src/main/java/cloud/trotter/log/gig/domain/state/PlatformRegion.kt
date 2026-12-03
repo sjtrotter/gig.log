@@ -788,6 +788,18 @@ data class PendingDestructive(
      */
     val absorbedRetireDeadline: Long? = null,
     /**
+     * The [since] of a `JOB_ABANDON` this `SESSION_END` absorbed when it armed over it (#1335), the
+     * whole-job twin of [absorbedRetireSince]: `endSession` closes the job as abandoned at this
+     * instant before the teardown. A task frame that cancels the end discards it with the end.
+     * Only meaningful on [DestructiveKind.SESSION_END]; null = nothing absorbed.
+     */
+    val absorbedAbandonSince: Long? = null,
+    /**
+     * The absorbed `JOB_ABANDON`'s `deadline` (#1335): a floor on this pending's deadline at arm and
+     * tighten time, as [absorbedRetireDeadline] is, and shifted with it by `recoveryHygiene`.
+     */
+    val absorbedAbandonDeadline: Long? = null,
+    /**
      * #1668: a `SESSION_END` armed by the dasher's end-shift confirm tap rather than by an Offline
      * edge. Its cancel rule differs: only an offer or task-flow screen cancels it, so a hint-only
      * redraw never resumes the shift under it, a flow-less frame's inherited lifecycle never clears

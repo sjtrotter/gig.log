@@ -196,6 +196,8 @@ fun AppState.recoveryHygiene(nowMs: Long): AppState {
                     pend.copy(
                         deadline = rebasedDeadline,
                         absorbedRetireDeadline = pend.absorbedRetireDeadline?.plus(shift),
+                        // #1335: the absorbed abandon's floor is the same kind of boundary.
+                        absorbedAbandonDeadline = pend.absorbedAbandonDeadline?.plus(shift),
                         wakeId = wakeId,
                     )
                 }
