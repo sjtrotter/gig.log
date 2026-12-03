@@ -4128,6 +4128,22 @@
             "parsedOffer": "ParsedOffer(offerHash=5e74163852a85812acf5d8d3ea78655d38157c6a3952de79d5b0be4b08a2db4e, presentationKey=null, assignmentIdHash=null, itemCount=127, itemCountIsUnits=false, payAmount=10.5, payTextRaw=null, distanceMiles=1.5, distanceTextRaw=null, dueByTimeText=null, dueByTimeMillis=null, timeToCompleteMinutes=1, stopCount=1, dropoffCount=null, badges=[], initialCountdownSeconds=45, orders=[ParsedOrder(orderIndex=0, orderType=SHOP_FOR_ITEMS, storeName=H-E-B, itemCount=95, isItemCountEstimated=false, badges=[], countUnit=ITEMS), ParsedOrder(orderIndex=1, orderType=SHOP_FOR_ITEMS, storeName=H-E-B, itemCount=32, isItemCountEstimated=false, badges=[], countUnit=ITEMS)], offerKind=null, displayStoreName=null, rawExtractedTexts=null, quoteBasis=INCREMENTAL, offerScope=ADD_ON)"
         }
     },
+    "offer_popup/2026-11-30_18-33-58-958__doordash__accessibility.window__UNKNOWN__77369f.json": {
+        "ruleId": "doordash.screen.offer_popup",
+        "intent": "offer_popup",
+        "shape": "offer",
+        "fields": {
+            "parsedOffer": "ParsedOffer(offerHash=1afb3e332ba2c863f6bd3ae843a59478a1624d7d0f592b4b315833fa7edc64f5, presentationKey=null, assignmentIdHash=null, itemCount=0, itemCountIsUnits=false, payAmount=9.45, payTextRaw=null, distanceMiles=5.3, distanceTextRaw=null, dueByTimeText=null, dueByTimeMillis=null, timeToCompleteMinutes=22, stopCount=null, dropoffCount=1, badges=[], initialCountdownSeconds=36, orders=[ParsedOrder(orderIndex=0, orderType=PICKUP, storeName=San Poke, itemCount=1, isItemCountEstimated=true, badges=[], countUnit=ITEMS)], offerKind=null, displayStoreName=null, rawExtractedTexts=null, quoteBasis=TOTAL, offerScope=STANDALONE)"
+        }
+    },
+    "offer_popup/2026-11-30_18-33-59-238__doordash__accessibility.window__UNKNOWN__262b4c.json": {
+        "ruleId": "doordash.screen.offer_popup",
+        "intent": "offer_popup",
+        "shape": "offer",
+        "fields": {
+            "parsedOffer": "ParsedOffer(offerHash=1afb3e332ba2c863f6bd3ae843a59478a1624d7d0f592b4b315833fa7edc64f5, presentationKey=null, assignmentIdHash=null, itemCount=0, itemCountIsUnits=false, payAmount=9.45, payTextRaw=null, distanceMiles=5.3, distanceTextRaw=null, dueByTimeText=null, dueByTimeMillis=null, timeToCompleteMinutes=22, stopCount=null, dropoffCount=1, badges=[], initialCountdownSeconds=35, orders=[ParsedOrder(orderIndex=0, orderType=PICKUP, storeName=San Poke, itemCount=1, isItemCountEstimated=true, badges=[], countUnit=ITEMS)], offerKind=null, displayStoreName=null, rawExtractedTexts=null, quoteBasis=TOTAL, offerScope=STANDALONE)"
+        }
+    },
     "offer_popup/20260128_163448_533_OFFER_POPUP.json": {
         "ruleId": "doordash.screen.offer_popup",
         "intent": "offer_popup",

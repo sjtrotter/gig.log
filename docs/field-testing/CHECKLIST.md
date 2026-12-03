@@ -69,6 +69,7 @@ Five items the dev confirmed on 2026-10-07. Each full item appears once, with it
 ## §2 Active
 
 - [A boosted offer card is recognized and its offer recorded (#1343)](checklist/open/1343-boosted-offer-card-recorded.md)
+- [An offer card with no store address line is recognized (#1734)](checklist/open/1734-offer-card-no-address-recognized.md)
 - [The going-to-store sheet's store name is the store (#1396)](checklist/open/1396-going-to-store-sheet-store-name.md)
 - [A two-order shop offer reads as a shop (#1528)](checklist/open/1528-two-order-shop-offer-reads-as-a-shop.md)
 - [The Play build's screen reading card (#170, #1413)](checklist/open/170-play-build-screen-reading-card.md)

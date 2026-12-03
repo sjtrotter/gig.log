@@ -124,9 +124,10 @@ initial_decline / decline_offer click rules carry label-only arms (exact `Accept
 shape is unobserved, so no clickable/no-id assumption is made; the confirm sheet's `confirmDeclineButton`
 binds the Compose `Decline offer` View directly and deliberately NOT the Gold `Decline & pause store`
 variant (it pauses the store — a side effect quick-decline consent never covered). Partial inflation frames
-(no Accept / no disclaimer / no merchant row) stay UNKNOWN by design (two negatives committed). The same rollout moved the offer PUSH to a new channel
+(no Accept / no disclaimer / no merchant row) stay UNKNOWN by design (two negatives committed). The merchant-row anchor is a named holder by the same EXCLUSION as the `orders` walk, never an address: until #1734 it
+required a ZIP-bearing address sibling, and a 2026-11-30 card (8.109.11) whose store line had no address fell to UNKNOWN. The same rollout moved the offer PUSH to a new channel
 (`dasher-notification-channel-nexus-new-offer-no-sound-haptics`), added to `new_order`. Residuals
-on #1114: badges resolve at OFFER level, a card whose every merchant address lacks a ZIP fails the recognition anchor, and — the field finding that matters most — Compose taps produced NO click envelopes, so an
+on #1114: badges resolve at OFFER level, and — the field finding that matters most — Compose taps produced NO click envelopes, so an
 accept was inferred from the pickup-phase exit and a decline resolved as `OFFER_TIMEOUT`; since #1119 S2 the
 Compose accept is linked by the offer pool (a pickup frame naming the card's store) and the confirm sheet only
 demotes a pool entry.
