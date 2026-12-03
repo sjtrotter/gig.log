@@ -13,9 +13,15 @@
   // made, and the batch rule binds no Accept target. There is no accept or work-edge rule yet, so
   // an accepted batch still ends the shift as not taken.
   //
+  // An accepted batch's order screens (#1730) are recognized only so their captures are masked: the
+  // checkout's payment step and the receipt camera and scanner are blocked as sensitive, and seven
+  // order surfaces (head to store, the Messages list and threads, the chat camera, the delivery intro
+  // and page, gather bags) mask every string but their own anchors. None of them moves the lifecycle.
+  //
   // Evidence: Instacart Shopper 4.506.5-p and 4.507.5-p, sanitized fixtures in the snapshot corpus
-  // (`snapshots/online/`, `snapshots/offline/`, `snapshots/batch_offer/`, `snapshots/UNKNOWN/negative/`,
-  // `clicks/instacart/`), InstacartOnlineOfflineRecognitionTest and InstacartBatchOfferRecognitionTest.
+  // (`snapshots/online/`, `snapshots/offline/`, `snapshots/batch_offer/`, `snapshots/order_*/`,
+  // `snapshots/SENSITIVE/`, `snapshots/UNKNOWN/negative/`, `clicks/instacart/`),
+  // InstacartOnlineOfflineRecognitionTest, InstacartBatchOfferRecognitionTest and InstacartOrderPrivacyTest.
   "$schema": "../../docs/rules.schema.json",
   "format_version": 2,
   "platform_id": "instacart.shopper",
@@ -130,6 +136,73 @@
                 },
                 {
                   "hasTextContaining": "Driver's License"
+                }
+              ]
+            }
+          }
+        },
+        // #1730: the order's checkout and receipt surfaces, fielded on an accepted batch (Instacart 4.507.5-p).
+        // The shopper pays at the store with Instacart's card, and these screens are that purchase's record:
+        // the payment step, the receipt camera with its OCR read (a date and the total), and the receipt
+        // barcode scanner. They are blocked, not recognized: the purchase record is the shopper's own payment
+        // data, and the camera and scanner are document-image capture surfaces. This differs from DoorDash's
+        // receipt scan, which is recognize-and-redact (#995): there the photo is of the store's order
+        // receipt, here it is the shopper's own card purchase.
+        //
+        // The text anchors are `SensitiveTextMarkers` keywords, so the rules-independent backstop drops these
+        // frames with no rule loaded. The scanner branch is id-only (its prompts are not keywords; id-only
+        // branches are exempt from SensitiveMarkerAssetCoverageTest).
+        //
+        // Known residual: the checkout's first frame while it draws in shows only the Close, Chat and More
+        // Options descriptions and a Done label, which nothing Instacart-specific separates from other order
+        // pages, so it is not blocked. The fielded frame carries no payment value. It is pinned in
+        // `snapshots/UNKNOWN/negative/` (`…__c1778e.json`) and by InstacartOrderPrivacyTest, so a structural
+        // anchor for it is a deliberate change.
+        {
+          "intent": "sensitive.checkout_payment",
+          "require": {
+            "exists": {
+              "hasTextContaining": "1. Select payment"
+            }
+          }
+        },
+        {
+          // The receipt camera ("Confirm payment details by taking up to 8 photos of the receipt…") and its
+          // review, which shows the OCR read of the receipt's date and total. Both draw the edge guides.
+          "intent": "sensitive.receipt_capture",
+          "require": {
+            "exists": {
+              "any": [
+                {
+                  "hasTextContaining": "Confirm payment details by taking up to"
+                },
+                {
+                  "hasTextContaining": "Right receipt edge"
+                },
+                {
+                  "hasTextContaining": "Left receipt edge"
+                }
+              ]
+            }
+          }
+        },
+        {
+          // The receipt barcode scanner ("Scan receipt"), by its own view ids.
+          "intent": "sensitive.receipt_scan",
+          "require": {
+            "exists": {
+              "any": [
+                {
+                  "hasIdSuffix": "is_receiptScan_topNav"
+                },
+                {
+                  "hasIdSuffix": "is_receiptScan_header"
+                },
+                {
+                  "hasIdSuffix": "is_receiptScan_barcodeLayout"
+                },
+                {
+                  "hasIdSuffix": "is_receiptScan_footerButton"
                 }
               ]
             }
@@ -406,6 +479,517 @@
           "find": {
             "hasDescContaining": ""
           }
+        }
+      ]
+    },
+    // #1730: the order screens of an accepted batch, recognized so their captures are masked. Seven surfaces, one
+    // rule each, all lifecycle-neutral: no `state` block and no parse, so they move no flow, mode, job or offer
+    // (#1731 adds the order lifecycle). Before these rules the screens were UNKNOWN, and the UNKNOWN backstops
+    // missed what they carry: a bare first name, "<name> B.", a city line without a comma, "Message <name>",
+    // and free chat text.
+    //
+    // Redact: each rule masks EVERY string on the frame plain (`[redacted]`, no hash: a short first name's 4-hex
+    // suffix would be guessable). Two entries, first match wins: the rule's anchor nodes, whose `keepExact` keeps
+    // a field only when its whole value is one of the rule's anchor labels (every other field of an anchor node,
+    // a state or hint beside the label, still masks), then every other node (`isLeaf` true or false). So a masked
+    // capture still recognizes. The store name, the due time and the product names mask too. Selecting a
+    // container (`android:id/content`) would mask that node only, never its subtree, which is why the second
+    // selector matches every node. Anchors are platform chrome only (no store or customer value), English, and
+    // appear on no frame of another rule (InstacartOrderPrivacyTest).
+    //
+    // Priority 40-46: after the sensitive block and the batch sheet, ahead of the online and offline Shop rules,
+    // so a combined frame lands on a masking rule rather than a rule with no redact. Evidence: one accepted
+    // batch, Instacart 4.507.5-p, sanitized fixtures under `snapshots/order_*/`.
+    {
+      // The active delivery page: the map, the customer's street and city lines, Message <name> and Call <name>
+      // descriptions, the item list, the due time and "Delivery steps" with "Confirm arrival". Anchor: those two
+      // labels and "Navigate", all fixed chrome.
+      "id": "instacart.screen.order_delivery",
+      "priority": 40,
+      "require": {
+        "all": [
+          {
+            "exists": {
+              "hasText": "Delivery steps"
+            }
+          },
+          {
+            "exists": {
+              "hasText": "Confirm arrival"
+            }
+          },
+          {
+            "exists": {
+              "hasText": "Navigate"
+            }
+          }
+        ]
+      },
+      "redact": [
+        {
+          "find": {
+            "any": [
+              {
+                "hasText": "Delivery steps"
+              },
+              {
+                "hasText": "Confirm arrival"
+              },
+              {
+                "hasText": "Navigate"
+              }
+            ]
+          },
+          "keepExact": [
+            "Delivery steps",
+            "Confirm arrival",
+            "Navigate"
+          ],
+          "plainMask": true
+        },
+        {
+          "find": {
+            "any": [
+              {
+                "isLeaf": true
+              },
+              {
+                "isLeaf": false
+              }
+            ]
+          },
+          "plainMask": true
+        }
+      ]
+    },
+    {
+      // The delivery intro: the "Delivery" header over the order card (`current_order_card`, a Compose test tag)
+      // with the customer's first name and last initial, the due time and "Start delivery".
+      "id": "instacart.screen.order_delivery_intro",
+      "priority": 41,
+      "require": {
+        "all": [
+          {
+            "exists": {
+              "hasIdSuffix": "current_order_card"
+            }
+          },
+          {
+            "exists": {
+              "hasText": "Delivery"
+            }
+          },
+          {
+            "exists": {
+              "hasText": "Start delivery"
+            }
+          }
+        ]
+      },
+      "redact": [
+        {
+          "find": {
+            "any": [
+              {
+                "hasText": "Delivery"
+              },
+              {
+                "hasText": "Start delivery"
+              }
+            ]
+          },
+          "keepExact": [
+            "Delivery",
+            "Start delivery"
+          ],
+          "plainMask": true
+        },
+        {
+          "find": {
+            "any": [
+              {
+                "isLeaf": true
+              },
+              {
+                "isLeaf": false
+              }
+            ]
+          },
+          "plainMask": true
+        }
+      ]
+    },
+    {
+      // The gather-bags step: "Gather <customer>'s bags" over "Check for these items to ensure you have the right
+      // order." and "Next". The anchor reads only the "Gather " prefix, never the name's shape. The title and the
+      // instruction keep their prefixes (so a masked capture still recognizes) and mask the rest, whatever it says.
+      "id": "instacart.screen.order_gather_bags",
+      "priority": 42,
+      "require": {
+        "all": [
+          {
+            "exists": {
+              "hasTextStartsWith": "Gather "
+            }
+          },
+          {
+            "exists": {
+              "hasTextStartsWith": "Check for these items"
+            }
+          },
+          {
+            "exists": {
+              "hasText": "Next"
+            }
+          }
+        ]
+      },
+      "redact": [
+        {
+          "find": {
+            "hasTextStartsWith": "Gather "
+          },
+          "keepPrefix": [
+            "Gather "
+          ],
+          "plainMask": true
+        },
+        {
+          "find": {
+            "hasTextStartsWith": "Check for these items"
+          },
+          "keepPrefix": [
+            "Check for these items"
+          ],
+          "plainMask": true
+        },
+        {
+          "find": {
+            "hasText": "Next"
+          },
+          "keepExact": [
+            "Next"
+          ],
+          "plainMask": true
+        },
+        {
+          "find": {
+            "any": [
+              {
+                "isLeaf": true
+              },
+              {
+                "isLeaf": false
+              }
+            ]
+          },
+          "plainMask": true
+        }
+      ]
+    },
+    {
+      // The head-to-store page after an accept: the store and its street, "Batch summary", one row per order with
+      // the customer's first name, last initial and order count ("<name> (12th order)"), and "Start shopping".
+      "id": "instacart.screen.order_head_to_store",
+      "priority": 43,
+      "require": {
+        "all": [
+          {
+            "exists": {
+              "hasText": "Head to this store"
+            }
+          },
+          {
+            "exists": {
+              "hasText": "Batch summary"
+            }
+          },
+          {
+            "exists": {
+              "hasText": "Start shopping"
+            }
+          }
+        ]
+      },
+      "redact": [
+        {
+          "find": {
+            "any": [
+              {
+                "hasText": "Head to this store"
+              },
+              {
+                "hasText": "Batch summary"
+              },
+              {
+                "hasText": "Start shopping"
+              }
+            ]
+          },
+          "keepExact": [
+            "Head to this store",
+            "Batch summary",
+            "Start shopping"
+          ],
+          "plainMask": true
+        },
+        {
+          "find": {
+            "any": [
+              {
+                "isLeaf": true
+              },
+              {
+                "isLeaf": false
+              }
+            ]
+          },
+          "plainMask": true
+        }
+      ]
+    },
+    {
+      // The Messages list: one row per customer under "Current Customers", the row title being the customer's name
+      // and the row preview their last message (both ids are also CustomerTextMarkers id rows, for an unrecognized
+      // render).
+      "id": "instacart.screen.order_chat_list",
+      "priority": 44,
+      "require": {
+        "all": [
+          {
+            "exists": {
+              "hasIdSuffix": "communication_chats"
+            }
+          },
+          {
+            "exists": {
+              "hasText": "Current Customers"
+            }
+          },
+          {
+            "exists": {
+              "hasText": "Messages"
+            }
+          }
+        ]
+      },
+      "redact": [
+        {
+          "find": {
+            "any": [
+              {
+                "hasText": "Current Customers"
+              },
+              {
+                "hasText": "Messages"
+              }
+            ]
+          },
+          "keepExact": [
+            "Current Customers",
+            "Messages"
+          ],
+          "plainMask": true
+        },
+        {
+          "find": {
+            "any": [
+              {
+                "isLeaf": true
+              },
+              {
+                "isLeaf": false
+              }
+            ]
+          },
+          "plainMask": true
+        }
+      ]
+    },
+    {
+      // A customer's chat thread: the header is the customer's first name, the body the messages both ways and
+      // system lines that name the customer. Anchor: the header's "Batch details" description and the composer ("Add
+      // photo" and "Send" descriptions) or, while the photo picker covers the composer, its "Take photo" and "Pick
+      // From Gallery" rows. The redact keeps those labels by structure as well as text: the two descriptions on
+      // their View / ImageView, and the picker labels only on a TextView that is not screen-reader focusable (the
+      // label merged into its clickable row; a message's text is focusable), so a message reading "Take photo"
+      // still masks.
+      "id": "instacart.screen.order_chat_thread",
+      "priority": 45,
+      "require": {
+        "all": [
+          {
+            "exists": {
+              "hasDesc": "Batch details"
+            }
+          },
+          {
+            "any": [
+              {
+                "all": [
+                  {
+                    "exists": {
+                      "hasDesc": "Add photo"
+                    }
+                  },
+                  {
+                    "exists": {
+                      "hasDesc": "Send"
+                    }
+                  }
+                ]
+              },
+              {
+                "all": [
+                  {
+                    "exists": {
+                      "hasText": "Take photo"
+                    }
+                  },
+                  {
+                    "exists": {
+                      "hasText": "Pick From Gallery"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "redact": [
+        {
+          "find": {
+            "any": [
+              {
+                "all": [
+                  {
+                    "hasDesc": "Batch details"
+                  },
+                  {
+                    "hasClassName": "android.view.View"
+                  }
+                ]
+              },
+              {
+                "all": [
+                  {
+                    "hasDesc": "Add photo"
+                  },
+                  {
+                    "hasClassName": "android.widget.ImageView"
+                  }
+                ]
+              },
+              {
+                "all": [
+                  {
+                    "hasDesc": "Send"
+                  },
+                  {
+                    "hasClassName": "android.widget.ImageView"
+                  }
+                ]
+              },
+              {
+                "all": [
+                  {
+                    "hasText": "Take photo"
+                  },
+                  {
+                    "hasClassName": "android.widget.TextView"
+                  },
+                  {
+                    "isScreenReaderFocusable": false
+                  }
+                ]
+              },
+              {
+                "all": [
+                  {
+                    "hasText": "Pick From Gallery"
+                  },
+                  {
+                    "hasClassName": "android.widget.TextView"
+                  },
+                  {
+                    "isScreenReaderFocusable": false
+                  }
+                ]
+              }
+            ]
+          },
+          "keepExact": [
+            "Batch details",
+            "Add photo",
+            "Send",
+            "Take photo",
+            "Pick From Gallery"
+          ],
+          "plainMask": true
+        },
+        {
+          "find": {
+            "any": [
+              {
+                "isLeaf": true
+              },
+              {
+                "isLeaf": false
+              }
+            ]
+          },
+          "plainMask": true
+        }
+      ]
+    },
+    {
+      // The chat's camera, reviewing a photo before it is sent (Retake / Send). The capture is a node tree, never
+      // the image, and this camera is not an ID or signature capture, so it is recognized, not blocked. Nothing on
+      // it names the customer today; the blanket mask covers a future caption.
+      "id": "instacart.screen.order_chat_camera",
+      "priority": 46,
+      "require": {
+        "all": [
+          {
+            "exists": {
+              "hasIdSuffix": "frozen_image_cropper_layout"
+            }
+          },
+          {
+            "exists": {
+              "hasIdSuffix": "review_controls_container"
+            }
+          },
+          {
+            "exists": {
+              "hasText": "Send"
+            }
+          }
+        ]
+      },
+      "redact": [
+        {
+          "find": {
+            "hasText": "Send"
+          },
+          "keepExact": [
+            "Send"
+          ],
+          "plainMask": true
+        },
+        {
+          "find": {
+            "any": [
+              {
+                "isLeaf": true
+              },
+              {
+                "isLeaf": false
+              }
+            ]
+          },
+          "plainMask": true
         }
       ]
     },

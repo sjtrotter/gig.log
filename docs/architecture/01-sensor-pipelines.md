@@ -107,7 +107,11 @@ slot over-masks toward privacy (#985's timeline order-detail sheet,
 `doordash.screen.timeline_task_detail`, is anchored on its own chrome — `Copy address` text AND
 `Close sheet` contentDescription, BOTH required — and masks the merchant render too; store NAMES
 stay raw); a receipt-scan camera is NOT in the blocked document-image family — recognize-and-redact
-like the #463 ID-CHECK screens (dev ruling, #995); the **combined-frame class** means a redact only
+like the #463 ID-CHECK screens (dev ruling, #995) — **except Instacart's (#1730)**: there the shopper pays at the
+store with Instacart's card, so the receipt camera, its OCR review (the receipt's date and total) and the receipt
+barcode scanner are the shopper's own purchase record and a document-image surface, and
+`instacart.screen.sensitive.known` blocks them with the checkout's payment step (`1. Select payment`); DoorDash's
+receipt scan photographs the store's order receipt and stays recognize-and-redact; the **combined-frame class** means a redact only
 protects the frames its OWN rule wins, so a banner that can inflate over another rule's frame
 (`arriving_at_title`) is declared by EVERY rule in `dropoff.json5` plus `navigation_generic`, pinned
 by a parity test (#993); and a name entry enumerates every conjugation a surface renders —
@@ -271,6 +275,30 @@ entry, and `pickup_navigation` gets its first redact block (`address_subpremise_
 `bottom_sheet_subpremise_line` twin; its fixtures render no customer node, so nothing else is declared). Note (fable review of PR #1247): a parse-less recognized screen has a constant `Observation.identity()`, so `FrameGate` suppresses consecutive board re-renders — the live pipeline stores about one board envelope per visit; the before/after counts above describe the stored 07-25 captures re-classified, not device behaviour. Precision (Astra review of PR #1249): the board frame itself cannot mint an offer (no `state`), but like every recognized frame it moves `FrameGate.lastIdentity`, so an offer card re-rendered byte-identically AFTER a board frame is admitted as a new presentation instead of being identity-suppressed — the general dedup rule (§1), not an #858 regression: an expired card is not redrawn by Uber, and an identical NEW offer should be admitted.
 
 **Pickup sheet: merchant instructions and the store name (#1397, #1396).** The merchant's pickup instructions (`instructions_line_2_expanded` and its `_collapsed` twin) are free text the merchant writes, and a fielded one named the customer. Every pickup-section screen rule, plus `waiting_for_offer` and the recognize-only belt rules, masks both ids whole-node `plainMask` as the FIRST entry of its `redact`; the ids are `CONTENT` rows in `ID_MARKERS`, so UNKNOWN frames are scrubbed too. `instructions_title` (the merchant name) stays raw. Pinned by `PickupInstructionBodyRedactTest`. Separately, `pickup_pre_arrival` parses `storeName` only from the `user_name` whose preceding sibling is the `Pickup from` label: a mid-render frame that drew the customer card first had stored the customer's name as the store (`PickupPreArrivalStoreNameTest`).
+
+**Instacart order screens: block and blanket mask (#1730, debug build).** An accepted batch's screens reached
+UNKNOWN capture with customer text the UNKNOWN backstops cannot see: a bare first name (chat header), `First L.`
+without a lead-in, a city line without a comma, `Message <name>` / `Call <name>` descriptions and free chat text. Two
+controls. (1) The checkout's payment step and the receipt camera, its OCR review and its barcode scanner are
+`instacart.screen.sensitive.known` branches (`sensitive.checkout_payment`, `sensitive.receipt_capture`, the id-only
+`sensitive.receipt_scan`); the four text anchors are `SensitiveMarkerData.KEYWORDS`, so the rules-independent scan
+drops them with no rule loaded (no `FILTER_REV` bump: adding keywords only withholds more). The checkout's sparse
+first frame (Close / Chat / More Options + Done) has no Instacart-specific anchor and is the documented residual,
+pinned in `UNKNOWN/negative/`. (2) Seven recognize-only rules (`instacart.screen.order_*`, priority 40-46, no
+`state`, no parse) each carry a blanket redact, both entries `plainMask`: the anchor nodes with `keepExact` (a field
+whose whole value is one of the rule's anchor labels stays; every other field of that node masks), then every node, so
+every string on the frame masks except the anchor labels themselves (gather bags keeps its `Gather ` and `Check for
+these items` prefixes through `keepPrefix` entries ahead of them) and the masked envelope re-classifies. The keep is
+per field, never per node: a `state` or hint beside an anchor's label masks. The chat thread keeps its picker labels
+only on a TextView that is not screen-reader focusable, so a message reading `Take photo` masks. A redact `find` is a
+per-node predicate, so selecting a container (`android:id/content`) would mask that node only; the match-all second
+entry is what reaches every node. The Messages list's `list_communication_row_title_textview` /
+`list_communication_row_message_textview` are `ID_MARKER_TABLE` rows (EXACT, like `tvTitle` / `tvLastMessage`) for
+an UNKNOWN render, which also put them in the DoorDash recognize-only belts. Residual: a tap on a blocked receipt or
+checkout window is classified against the last NON-sensitive screen (`ObservationClassifier` never caches a
+sensitive frame as click context), so the click envelope (debug only) is written with that screen's redact and the
+node-level marker scans, not dropped. Pinned by `InstacartOrderPrivacyTest` (real `CaptureWriter` envelopes),
+`InstacartOrderScreensReplayTest` and `FlowlessRecognitionNeutralityTest`.
 
 
 **Mapper linkage backstop (#1164, #909 family):** both `AccessibilitySource` snapshot paths AND the click path share ONE seam, `mapNodeOrNull`. It drops a frame on an API-MISMATCH `LinkageError` only (`IncompatibleClassChangeError` — `NoSuchMethodError`/`NoSuchFieldError`/`AbstractMethodError` — and `NoClassDefFoundError`), counts every refusal (`mapperLinkageRefusals`, summary only when non-zero), and WARNs once per process under `Pipeline` with the error CLASS simple name only (a message is not PII-safe by construction); every other `Error` (`VerifyError`, `ExceptionInInitializerError`, `VirtualMachineError`) still propagates to the supervisor. An ordinary mapping `Exception` at the same seam is counted under `mappingFailures` and logged at DEBUG only (class name only; this WIDENED the counter to the window paths, which never counted before #1293 — the click path's count was restored) (review follow-up, PR #1303: #1293 had routed the click path through the seam and silently dropped the counter it used to get from the click path's own catch).

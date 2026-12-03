@@ -141,6 +141,18 @@ object SensitiveMarkerData {
         "Activate a physical card",
         "Request a physical card",
         "Align the character strip",
+        // instacart.screen.sensitive.known (#1730) — an Instacart order's checkout and receipt surfaces, fielded
+        // 2026-11-30 reaching UNKNOWN capture: the payment step ("1. Select payment"), the receipt camera's
+        // instruction, and the two edge guides drawn on the camera and on its review, which shows the OCR read of
+        // the receipt's date and total. The rule blocks them (`sensitive.checkout_payment`,
+        // `sensitive.receipt_capture`); these keywords are the rules-independent backstop and the shareable-log
+        // scrub anchor. Each phrase appears on no other surface in the committed corpus (the #738 uniqueness
+        // discipline). The receipt barcode scanner is blocked by view id only; its prompts are not keywords.
+        // Drift-guarded by SensitiveMarkerAssetCoverageTest.
+        "1. Select payment",
+        "Confirm payment details by taking up to",
+        "Right receipt edge",
+        "Left receipt edge",
     )
 
     /**

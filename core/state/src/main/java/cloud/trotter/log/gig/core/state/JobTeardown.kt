@@ -30,10 +30,33 @@ internal fun PlatformRegionStepper.commitDestructive(
     // [timestamp] is the honest completion instant (the grace's `since`, #732); [observedAt] is
     // the frame that commits it, which is what a re-price decided here must be stamped with.
     DestructiveKind.TASK_RETIRE -> retireActiveTask(sink, region, timestamp, observedAt)
+    // #1335: the same two stamps as the retire — tasks at the arming instant, the close's re-price at the frame.
     DestructiveKind.JOB_ABANDON -> abandonActiveJob(
         sink,
-        region.copy(pendingDestructive = null), timestamp, reason = "unassign then no-orders idle (#1312)",
-        arrivedDropsComplete = false,
+        region.copy(pendingDestructive = null), timestamp, reason = JOB_ABANDON_REASON,
+        arrivedDropsComplete = false, observedAt = observedAt,
+    )
+}
+
+private const val JOB_ABANDON_REASON = "unassign then no-orders idle (#1312)"
+
+/**
+ * #1335: a `SESSION_END` that absorbed a whole-job abandon ([PendingDestructive.absorbedAbandonSince])
+ * closes the job as the abandon's own commit would have, before the teardown: open tasks unassigned at
+ * the abandon's instant, the close's re-price stamped at [observedAt]. Unlike an absorbed retire there is
+ * no maturity gate: the only evidence that contradicts an abandon is a task frame, and that cancels the
+ * end itself, so an early end (a new shift starting) is no reason to drop the abandonment.
+ */
+private fun PlatformRegionStepper.honorAbsorbedAbandon(
+    sink: DecisionSink,
+    region: PlatformRegion,
+    observedAt: Long,
+): PlatformRegion {
+    val pend = region.pendingDestructive?.takeIf { it.kind == DestructiveKind.SESSION_END } ?: return region
+    val since = pend.absorbedAbandonSince ?: return region
+    return abandonActiveJob(
+        sink, region, since, reason = "$JOB_ABANDON_REASON, absorbed by the shift end (#1335)",
+        arrivedDropsComplete = false, observedAt = observedAt,
     )
 }
 
@@ -90,10 +113,12 @@ internal fun PlatformRegionStepper.retireActiveTask(
  */
 internal fun PlatformRegionStepper.endSession(
     sink: DecisionSink,
-    live: PlatformRegion,
+    ending: PlatformRegion,
     timestamp: Long,
     observedAt: Long = timestamp,
 ): PlatformRegion {
+    // #1335: an absorbed whole-job abandon closes its job first, so the teardown below finds none.
+    val live = honorAbsorbedAbandon(sink, ending, observedAt)
     // #1078 round 6 maturity gate, read off the pre-flush region (the flush touches only the pool and the hold);
     // see the HONORED/FORCE-STAMPED note below.
     val pend = live.pendingDestructive?.takeIf { it.kind == DestructiveKind.SESSION_END }

@@ -393,6 +393,11 @@
           "enum": ["customerName"],
           "description": "Optional (#733). 'customerName' canonicalizes the masked token (first-token + second-token initial, via CustomerNameKey) BEFORE the <4hex> distinctness hash, so the mask hex equals the persisted customerNameHash when the parse chain uses 'normalizeCustomerName' + 'sha256'. Set ONLY on customer-NAME entries; NEVER on address/instruction entries (canonicalizing an address would degrade its mask distinctness)."
         },
+        "keepExact": {
+          "type": "array",
+          "description": "Optional (#1730). Fixed labels a matched node keeps: a field (text, contentDescription, stateDescription or any other scrubbable string) whose WHOLE value equals one of them, case-insensitive, stays as written; every other field of the node masks. The keep is per field, so an anchor node's companion fields still mask, and a value that only starts with a label masks whole. Lets a blanket mask keep a rule's own anchor labels so a masked capture still recognizes.",
+          "items": { "type": "string", "minLength": 1 }
+        },
         "plainMask": {
           "type": "boolean",
           "description": "Optional (#795). When true, mask to the plain '[redacted]' constant with NO '<4hex>' distinctness suffix. The suffix is safe for a large plaintext space (a customer name leaks nothing usable in 16 bits, #623) but is REVERSIBLE over a small-space secret whose ENTIRE node text is the secret — a 4-digit delivery PIN keypad node has only 10 000 possibilities, fewer than the 65 536 the 4 hex chars distinguish, so the prefix is very often injective and the exact PIN is brute-forceable. Set on such secret nodes. Mutually exclusive with 'normalize' (both shape the hash; a plain mask has none) — rejected at compile."
@@ -1542,6 +1547,10 @@
         {
           "required": ["isHeading"],
           "properties": { "isHeading": { "type": "boolean", "description": "Node's heading flag equals this value (#1147)." } }
+        },
+        {
+          "required": ["isScreenReaderFocusable"],
+          "properties": { "isScreenReaderFocusable": { "type": "boolean", "description": "Node's screen-reader-focusable flag equals this value (#1730): a Compose control's label merged into its clickable row is false, a chat message's text is true." } }
         },
         {
           "required": ["hasClickAction"],

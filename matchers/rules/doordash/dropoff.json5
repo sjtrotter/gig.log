@@ -3210,6 +3210,15 @@
           "plainMask": true
         },
         {
+          "comment": "#1730: Instacart's Messages list row title and preview, now `ID_MARKERS` rows; inert on DoorDash frames, carried so the belt stays a superset of ID_MARKERS.",
+          "find": { "hasIdSuffix": "list_communication_row_title_textview" },
+          "plainMask": true
+        },
+        {
+          "find": { "hasIdSuffix": "list_communication_row_message_textview" },
+          "plainMask": true
+        },
+        {
           "comment": "#919: the chat compose box — user-authored draft text; `ID_MARKERS` row, plain-masked.",
           "find": { "hasIdSuffix": "message_input" },
           "plainMask": true
@@ -4340,6 +4349,15 @@
           "find": {
             "hasIdSuffix": "tvLastMessage"
           },
+          "plainMask": true
+        },
+        {
+          "comment": "#1730: Instacart's Messages list row title and preview, now `ID_MARKERS` rows; inert on DoorDash frames, carried so the belt stays a superset of ID_MARKERS.",
+          "find": { "hasIdSuffix": "list_communication_row_title_textview" },
+          "plainMask": true
+        },
+        {
+          "find": { "hasIdSuffix": "list_communication_row_message_textview" },
           "plainMask": true
         },
         {

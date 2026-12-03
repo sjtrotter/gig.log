@@ -286,7 +286,22 @@ data class CompiledRedactEntry(
      * hash-shaping knobs; a plain mask has no hash to shape) — rejected at compile.
      */
     val plainMask: Boolean = false,
-)
+    /**
+     * Fixed labels this entry keeps (#1730): a field of a matched node whose whole value equals one
+     * (case-insensitive) is left as written; every other field of the node masks. The keep is per FIELD,
+     * so an anchor node's companion fields (a `stateDescription` beside an anchor `contentDescription`)
+     * still mask.
+     */
+    val keepExact: List<String> = emptyList(),
+) {
+    /** Mask one field of a node this entry matched, keeping it only when it is exactly a [keepExact] label. */
+    fun maskField(value: String?): String? =
+        if (value != null && keepExact.any { it.equals(value, ignoreCase = true) }) {
+            value
+        } else {
+            CompiledRedact.mask(value, keepPrefix, normalize, plainMask)
+        }
+}
 
 /**
  * The compiled `redact` block for a screen rule (#598) — "recognition is data"
@@ -335,7 +350,7 @@ data class CompiledRedact(
         // exactly as they did for text/desc.
         val maskedSelf =
             if (match != null) {
-                node.mapScrubbableStrings { mask(it, match.keepPrefix, match.normalize, match.plainMask) }
+                node.mapScrubbableStrings { match.maskField(it) }
             } else {
                 node
             }
