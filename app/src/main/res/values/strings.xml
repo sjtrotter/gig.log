@@ -484,6 +484,14 @@
     <string name="receipt_match_not_sure">Not sure</string>
     <string name="receipt_match_confirm">Confirm match</string>
     <string name="shift_page_undo_match">Undo match</string>
+    <!-- #1606: the tie check's button and "Which offer was this delivery from?". -->
+    <string name="shift_check_offer_choose">Choose</string>
+    <string name="shift_check_offer_choose_cd">Choose which offer this job was from</string>
+    <string name="offer_tie_title">Which offer was this delivery from?</string>
+    <!-- The shift's delivery pay when the chosen offer adds no estimate: "Delivery pay $51.51, no change". -->
+    <string name="offer_tie_pay_unchanged_format">Delivery pay %1$s, no change</string>
+    <string name="offer_tie_confirm">Confirm offer</string>
+    <string name="shift_page_undo_offer_choice">Undo offer choice</string>
 
     <!-- main/analytics/NoSessionAssignDialogs.kt (#660 piece 2) -->
     <string name="no_session_assign_title">Deliveries without a shift</string>

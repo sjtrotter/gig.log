@@ -228,6 +228,20 @@ internal object DeliveryCorrections {
         )
     }
 
+    /**
+     * #1606: the chosen offer's estimate on a delivery of a tied job: basis `OFFER_PAY`, no `driverAdjustedAt` (it is
+     * an estimate like the machine's, so a receipt match may replace it), net against the row's own frozen cpm. Every
+     * other column kept. The undo is [clearEstimate].
+     */
+    fun applyOfferEstimate(row: DeliveryRecordEntity, cents: Long): DeliveryRecordEntity {
+        val pay = cents / 100.0
+        return row.copy(
+            realizedPay = pay,
+            payBasis = PayBasis.OFFER_PAY,
+            netProfit = NetProfit.realized(pay, row.realizedMiles, row.frozenCostPerMile),
+        )
+    }
+
     /** #1599: an estimate the match removes (it was the matched offer's money). Net keeps the driven cost (#1133). */
     fun clearEstimate(row: DeliveryRecordEntity): DeliveryRecordEntity = row.copy(
         realizedPay = null,

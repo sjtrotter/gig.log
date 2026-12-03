@@ -21,6 +21,8 @@ import cloud.trotter.log.gig.domain.analytics.OfferUnassignFold
 import cloud.trotter.log.gig.domain.analytics.OfferFold
 import cloud.trotter.log.gig.domain.analytics.OfferOutcomeCorrectionFold
 import cloud.trotter.log.gig.domain.analytics.OfferReconcileFold
+import cloud.trotter.log.gig.domain.analytics.OfferTieAnswerFold
+import cloud.trotter.log.gig.domain.analytics.OfferTieUndoFold
 import cloud.trotter.log.gig.domain.analytics.PayAdjustmentFold
 import cloud.trotter.log.gig.domain.analytics.PayBasis
 import cloud.trotter.log.gig.domain.analytics.PickupFold
@@ -97,6 +99,7 @@ class AnalyticsProjector @Inject constructor(
     private val deliveryCorrectionApply = DeliveryCorrectionApply(db, analyticsDao, storeResolutionRunner)
     private val sessionAssignApply = SessionAssignApply(analyticsDao)
     private val offerOutcomeApply = OfferOutcomeApply(analyticsDao)
+    private val offerTieApply = OfferTieApply(analyticsDao, appEventDao, db.receiptMatchDao(), storeResolutionRunner) // #1606
 
     private val rebuildingFlag = MutableStateFlow(false)
 
@@ -277,6 +280,8 @@ class AnalyticsProjector @Inject constructor(
             outcome.receiptMatch?.let { adjustments += Adjustment.ReceiptMatch(ev.sequenceId, ev.event.occurredAt, it) }
             outcome.receiptMatchUndo?.let { adjustments += Adjustment.ReceiptMatchUndo(ev.sequenceId, ev.event.occurredAt, it) }
             outcome.jobSettlement?.let { adjustments += Adjustment.JobSettlement(ev.sequenceId, ev.event.occurredAt, it) }
+            outcome.offerTieAnswer?.let { adjustments += Adjustment.OfferTieAnswer(ev.sequenceId, ev.event.occurredAt, it) }
+            outcome.offerTieUndo?.let { adjustments += Adjustment.OfferTieUndo(ev.sequenceId, ev.event.occurredAt, it) }
             outcome.context?.let { ctx ->
                 contexts[ctx.sessionId] = ctx
                 touched += ctx.sessionId
@@ -306,6 +311,15 @@ class AnalyticsProjector @Inject constructor(
             // Each apply reads its target row fresh by-PK, so two edits of one row compose in log order.
             // Determinism: a correction always sequences after its target's completion, so a from-zero
             // refold replays this same ascending order and reproduces identical rows.
+            // #1606: a tie answer or its undo changes which offers store resolution may link, so the resolutions
+            // logged before it run first, as they would have in an earlier batch; every other correction keeps the
+            // order below (all corrections, then all resolutions).
+            val pendingResolutions = ArrayDeque(resolutions.sortedBy { it.sequenceId })
+            suspend fun resolveBefore(sequenceId: Long) {
+                while ((pendingResolutions.firstOrNull()?.sequenceId ?: Long.MAX_VALUE) < sequenceId) {
+                    storeResolutionRunner.resolve(pendingResolutions.removeFirst().resolution)
+                }
+            }
             (adjustments + receipts).sortedBy { it.sequenceId }.forEach { adj ->
                 val skipped = when (adj) {
                     is Adjustment.ExpenseLogged -> ledgerDao.applyExpenseLogged(adj.fold)
@@ -354,13 +368,21 @@ class AnalyticsProjector @Inject constructor(
                     is Adjustment.ReceiptMatch -> receiptMatchApply.applyMatch(adj.fold) // #1599
                     is Adjustment.ReceiptMatchUndo -> receiptMatchApply.applyUndo(adj.fold)
                     is Adjustment.JobSettlement -> jobSettlementApply.apply(adj.fold) // #1601
+                    is Adjustment.OfferTieAnswer -> {
+                        resolveBefore(adj.sequenceId)
+                        offerTieApply.applyAnswer(adj.fold) // #1606
+                    }
+                    is Adjustment.OfferTieUndo -> {
+                        resolveBefore(adj.sequenceId)
+                        offerTieApply.applyUndo(adj.fold)
+                    }
                 }
                 if (skipped) adjustmentSkips++
             }
             // #159: store resolution reads the just-committed rows for each triggered job and stamps the
             // storeKey back onto them (resolve-from-rows, F1). sequenceId-ordered (M1) so incremental
             // fold ≡ from-zero refold.
-            resolutions.sortedBy { it.sequenceId }.forEach { storeResolutionRunner.resolve(it.resolution) }
+            while (pendingResolutions.isNotEmpty()) storeResolutionRunner.resolve(pendingResolutions.removeFirst().resolution)
             analyticsDao.setWatermark(
                 AnalyticsProjectionStateEntity(watermarkSequenceId = lastSeq, projectorVersion = PROJECTOR_VERSION),
             )
@@ -459,6 +481,8 @@ class AnalyticsProjector @Inject constructor(
         data class ReceiptMatch(override val sequenceId: Long, override val occurredAt: Long, val fold: ReceiptMatchFold) : Adjustment
         data class ReceiptMatchUndo(override val sequenceId: Long, override val occurredAt: Long, val fold: ReceiptMatchUndoFold) : Adjustment
         data class JobSettlement(override val sequenceId: Long, override val occurredAt: Long, val fold: JobSettlementFold) : Adjustment
+        data class OfferTieAnswer(override val sequenceId: Long, override val occurredAt: Long, val fold: OfferTieAnswerFold) : Adjustment
+        data class OfferTieUndo(override val sequenceId: Long, override val occurredAt: Long, val fold: OfferTieUndoFold) : Adjustment
     }
 
     /** A #159 store-resolution trigger carrying its source event's [sequenceId] for the seq-ordered

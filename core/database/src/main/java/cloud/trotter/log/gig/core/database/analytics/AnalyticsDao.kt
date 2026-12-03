@@ -154,6 +154,26 @@ interface AnalyticsDao {
     @Query("SELECT * FROM delivery_records WHERE sessionId = :sessionId AND eventSequenceId < :beforeSequenceId")
     suspend fun deliveryRecordsInSessionBefore(sessionId: String, beforeSequenceId: Long): List<DeliveryRecordEntity>
 
+    /** #1606: every offer row of a shift, any outcome, by sequence id. */
+    @Query("SELECT * FROM offer_records WHERE sessionId = :sessionId ORDER BY eventSequenceId ASC")
+    suspend fun offerRecordsInSession(sessionId: String): List<OfferRecordEntity>
+
+    /** #1606: [offerRecordsInSession] with each row's source event type; the tie answer's apply reads it in the batch. */
+    @Query(
+        """SELECT o.*, e.eventType AS sourceType FROM offer_records o
+           LEFT JOIN app_events e ON e.sequenceId = o.eventSequenceId
+           WHERE o.sessionId = :sessionId ORDER BY o.eventSequenceId ASC"""
+    )
+    suspend fun offerRecordsWithSourceInSession(sessionId: String): List<OfferRecordWithSource>
+
+    /** #1606: [offersForSession] with each row's source event type, the shift timeline's read (a tie answer's provenance). */
+    @Query(
+        """SELECT o.*, e.eventType AS sourceType FROM offer_records o
+           LEFT JOIN app_events e ON e.sequenceId = o.eventSequenceId
+           WHERE o.sessionId = :sessionId ORDER BY o.decidedAt ASC, o.eventSequenceId ASC"""
+    )
+    fun offersWithSourceForSession(sessionId: String): Flow<List<OfferRecordWithSource>>
+
     /** #1517: a removed hand-added delivery's row; returns the rows deleted. */
     @Query("DELETE FROM delivery_records WHERE eventSequenceId = :eventSequenceId")
     suspend fun deleteDeliveryRecord(eventSequenceId: Long): Int

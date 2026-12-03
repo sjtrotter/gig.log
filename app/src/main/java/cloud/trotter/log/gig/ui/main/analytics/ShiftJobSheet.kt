@@ -30,7 +30,8 @@ private const val SEPARATOR = " · "
 /**
  * A job's story: the stores and day as the title, one line per recorded milestone with its time on the right
  * (a milestone not recorded is absent), and one "Fix this delivery" under each delivery, opening that delivery's
- * correction; under a delivery a receipt match still covers (#1599), "Undo match" ([undoMatchFor] names the match).
+ * correction; under a delivery a receipt match still covers (#1599), "Undo match" ([undoMatchFor] names the match);
+ * last, for a job whose tie the dasher answered (#1606), "Undo offer choice".
  * No estimates and no offered-against-paid difference. Back closes the sheet before the page.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -42,6 +43,8 @@ internal fun ShiftJobSheet(
     onDismiss: () -> Unit,
     undoMatchFor: (deliveryEventSequenceId: Long) -> String? = { null },
     onUndoMatch: (matchCommandId: String) -> Unit = {},
+    /** #1606: Undo offer choice, last, for a job whose tie the dasher answered; null hides it. */
+    onUndoTie: (() -> Unit)? = null,
 ) {
     val c = AppTheme.colors
     val manyStores = card.milestones.mapNotNull { it.store }.distinct().size > 1
@@ -65,6 +68,11 @@ internal fun ShiftJobSheet(
                             }
                         }
                     }
+                }
+            }
+            onUndoTie?.let { undo ->
+                TextButton(onClick = undo, modifier = Modifier.padding(bottom = 8.dp)) {
+                    Text(stringResource(R.string.shift_page_undo_offer_choice))
                 }
             }
         }
