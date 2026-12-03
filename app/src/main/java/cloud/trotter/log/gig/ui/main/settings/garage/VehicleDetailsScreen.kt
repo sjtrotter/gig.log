@@ -114,7 +114,7 @@ fun VehicleDetailsScreen(
                             viewModel.edits.focus("NAME", it.isFocused)
                         })
                 }
-                facts?.let { VehicleFacts(it, onEditCosts = null) }
+                facts?.let { VehicleFacts(it, onEditCosts = null, showRunningCosts = retired) }
                 if (!retired) vehicle?.let { target ->
                     VehicleOdometerSwitch(target.showsOdometer, enabled) { viewModel.setOdometerShown(it) }
                 }

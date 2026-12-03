@@ -23,6 +23,7 @@ import cloud.trotter.log.gig.core.data.strategy.StrategyRepository
 import cloud.trotter.log.gig.core.data.vehicle.*
 import cloud.trotter.log.gig.core.designsystem.theme.GigLogTheme
 import cloud.trotter.log.gig.domain.evaluation.UserEconomy
+import cloud.trotter.log.gig.domain.format.Formats
 import cloud.trotter.log.gig.domain.model.vehicle.Vehicle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -75,7 +76,11 @@ class EconomySettingsScreenTest {
         for (label in listOf("Tires", "Oil changes", "Brakes", "Depreciation", "Insurance", "Combined MPG", "Vehicle class")) {
             compose.onNodeWithText(label).assertDoesNotExist()
         }
-        compose.onNodeWithText("Current car").performClick()
+        // #1474: the row says what it opens, and cost per mile has two decimals.
+        val perMile = Formats.money(vm.userEconomy.value.operatingCostPerMile) + "/mi"
+        assertTrue(perMile, Regex("""\$\d+\.\d{2}/mi""").matches(perMile))
+        compose.onNodeWithText(perMile, useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Vehicle costs: Current car").performClick()
         compose.waitUntil { opened != null }
         assertEquals("car-id", opened)
         assertFalse(garageOpened)

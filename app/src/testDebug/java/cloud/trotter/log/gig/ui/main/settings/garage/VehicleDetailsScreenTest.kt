@@ -75,6 +75,8 @@ class VehicleDetailsScreenTest {
         showEditor()
         finishLoading(retired = true)
         compose.onNodeWithText("This vehicle").assertIsDisplayed()
+        // #1474: with no editable fields, the read-only list is the one place the costs show.
+        compose.onNodeWithText("Running costs").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Edit costs").assertDoesNotExist()
         compose.onNodeWithText("Name").assertDoesNotExist()
         compose.onNodeWithText("Bicycle").assertDoesNotExist()
@@ -140,6 +142,8 @@ class VehicleDetailsScreenTest {
         compose.onNodeWithText("Costs").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Combined MPG").assertExists()
         compose.onNodeWithText("Oil changes").performScrollTo().assertIsDisplayed()
+        // #1474: each cost shows once, in the editable fields.
+        compose.onNodeWithText("Running costs").assertDoesNotExist()
         compose.onNodeWithText("Phone & data").assertDoesNotExist()
         compose.onNodeWithText("Add vehicle").performScrollTo().performClick()
         compose.waitForIdle()

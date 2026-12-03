@@ -8,6 +8,8 @@ package cloud.trotter.log.gig.domain.config
  * program name (DoorDash "Platinum", Uber "Pro", etc.). This enum is a
  * wizard-UI selection only; it is never persisted — the wizard maps it to the
  * Boolean `protectStatsMode` strategy pref on Finish and rebuilds it from that
- * pref on load, so renaming a constant carries no migration hazard.
+ * pref on load, so renaming a constant carries no migration hazard. The two
+ * choices are the two that save something different (#1479): [CHERRY_PICKER]
+ * marks offers against the targets, [PROTECT_STATUS] also turns the protect mode on.
  */
-enum class OfferStrategy { CHERRY_PICKER, PROTECT_STATUS, MANUAL }
+enum class OfferStrategy { CHERRY_PICKER, PROTECT_STATUS }

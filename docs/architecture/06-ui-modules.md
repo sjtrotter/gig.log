@@ -29,7 +29,8 @@ five vehicle-shaped user-set fields — rendered by `VehicleCard(step, draft, ac
 `:app` Garage editor (`ui/main/settings/garage/`, #1359 slice B); the Garage list is an Android two-part row
 (radio + name selects; divider + gear opens the details, where Retire lives) and honours the mid-dash swap lock (#1379);
 a saved vehicle's details page is the one live editor of its costs and name, addressed by id, with fixed identity
-in the heading and no Save button; Reset to estimates resets its costs, keeping name, identity and fuel economy;
+in the heading and no Save button; its facts card lists the running costs read-only only for a retired vehicle, so
+each cost shows once (#1474); Reset to estimates resets its costs, keeping name, identity and fuel economy;
 unfinished fields flush before leaving or retiring, and a failed write stops the transition (#1385);
 a snackbar offers Undo for the latest saved field, restoring its previous value or estimate; type and
 identity change only by adding a new vehicle; the shared number inputs save when an edited field is finished; retired vehicles sit in a Retired section and can be restored (#1383);
@@ -44,7 +45,11 @@ figure no lookup returned, and a failed lookup keeps the figure, says so and off
 price does (#1478, #1566);
 the completion sheet renders the save's outcome from `WizardViewModel.saveStatus` (`SaveStatus`), so nothing says
 saved before the write finishes; the save writes a snapshot of the answers, so the steps take no touch or accessibility input while it runs (TalkBack reads "Saving"); a failure names what failed and offers Retry, closing it returns to the last step with
-the answers intact, and Skip has its own sheet that writes nothing until Done (#1473); the
+the answers intact, and Skip has its own sheet that writes nothing until Done (#1473); with a vehicle active, Save first
+asks whether setup updates it (it stays active) or adds a new vehicle (which becomes active), and
+`save(VehicleSaveChoice)` writes only the vehicle picked; a first run with none active adds one and makes it active, and
+a Retry writes the vehicle the failed try picked or added (#1474); the goal step's two choices are a radio group
+(`ChoiceRow` is `selectable` with `Role.RadioButton`) and load from the saved protect mode (#1479); the
 `WizardScreen` shell + `EconomyCostsCard` stay in `:app` with the shared `ui/components/economy/*`
 editor family, and the Dashboard-hosted `setup/consent/` #843 + `setup/permissions/` sheets stay in
 `:app`);

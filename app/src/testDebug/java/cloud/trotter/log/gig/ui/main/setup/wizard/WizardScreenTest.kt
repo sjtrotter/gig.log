@@ -4,12 +4,17 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import cloud.trotter.log.gig.core.designsystem.theme.GigLogTheme
+import cloud.trotter.log.gig.domain.config.OfferStrategy
 import cloud.trotter.log.gig.domain.evaluation.EconomyField
 import cloud.trotter.log.gig.domain.format.Formats
+import cloud.trotter.log.gig.domain.model.vehicle.Vehicle
 import cloud.trotter.log.gig.feature.setup.wizard.WizardViewModel
 import cloud.trotter.log.gig.feature.setup.wizard.model.SaveFailure
 import cloud.trotter.log.gig.feature.setup.wizard.model.SaveStatus
+import cloud.trotter.log.gig.feature.setup.wizard.model.VehicleSaveChoice
 import cloud.trotter.log.gig.feature.setup.wizard.model.WizardState
 import cloud.trotter.log.gig.feature.setup.wizard.model.WizardStep
 import cloud.trotter.log.gig.feature.setup.wizard.vehicle.VehicleDraft
@@ -32,6 +37,7 @@ class WizardScreenTest {
     private var savedCost: Double? = null
     private var savedPayout: Float? = null
     private val saveStatus = MutableStateFlow<SaveStatus>(SaveStatus.Idle)
+    private val activeVehicle = MutableStateFlow<Vehicle?>(null)
     /** What the mocked save reports once it starts; null leaves it running. */
     private var saveOutcome: SaveStatus? = SaveStatus.Saved
     private fun show(
@@ -45,11 +51,12 @@ class WizardScreenTest {
         whenever(vm.state).thenReturn(state)
         whenever(vm.steps).thenReturn(MutableStateFlow(steps))
         whenever(vm.saveStatus).thenReturn(saveStatus)
+        whenever(vm.activeVehicle).thenReturn(activeVehicle)
         whenever(vm.updateOilCost(any())).thenAnswer {
             state.value = state.value.copy(wear = state.value.wear.copy(oilCost = it.getArgument(0)),
                 userSetEconomyFields = state.value.userSetEconomyFields + EconomyField.OIL_COST)
         }
-        whenever(vm.save()).thenAnswer {
+        whenever(vm.save(anyOrNull())).thenAnswer {
             savedCost = state.value.wear.oilCost
             savedPayout = state.value.minPayout
             saveStatus.value = saveOutcome ?: SaveStatus.Saving
@@ -190,5 +197,57 @@ class WizardScreenTest {
         compose.onNodeWithText("Setup saved").assertIsDisplayed()
         assertEquals(moved, savedPayout)
         compose.onNodeWithText(shown).assertExists()
+    }
+
+    /** #1479: the goal step's two rows are one radio group, and the selected row is announced as selected. */
+    @Test fun `the goal rows are radio buttons with the saved choice selected`() {
+        state.value = state.value.copy(strategy = OfferStrategy.PROTECT_STATUS)
+        whenever(vm.updateStrategy(any())).thenAnswer { state.value = state.value.copy(strategy = it.getArgument(0)) }
+        show(steps = listOf(WizardStep.GOAL))
+        val radio = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
+        compose.onAllNodes(radio).assertCountEquals(2)
+        compose.onNode(radio and hasText("Protect acceptance rate")).assertIsSelected()
+        compose.onNode(radio and hasText("Cherry picker")).assertIsNotSelected().performClick()
+        compose.waitForIdle()
+        assertEquals(OfferStrategy.CHERRY_PICKER, state.value.strategy)
+        compose.onNode(radio and hasText("Cherry picker")).assertIsSelected()
+        compose.onNode(radio and hasText("Protect acceptance rate")).assertIsNotSelected()
+        compose.onNodeWithText("Manual").assertDoesNotExist()
+    }
+
+    /** #1474: with a vehicle active, Save asks which vehicle setup writes, and nothing is saved before the answer. */
+    @Test fun `a re-run asks which vehicle before it saves`() {
+        activeVehicle.value = Vehicle("car-id", "Blue car", 1L)
+        show(steps = listOf(WizardStep.MIN_PAYOUT))
+        compose.onNodeWithText("Save setup").performClick()
+        compose.onNodeWithText("Save setup to which vehicle?").assertIsDisplayed()
+        compose.onNodeWithText("Saves these figures to Blue car. It stays the active vehicle.").assertIsDisplayed()
+        compose.onNodeWithText("Adds a vehicle with these figures and makes it the active vehicle. " +
+            "Blue car stays in the Garage as it is.").assertIsDisplayed()
+        val dialogSave = compose.onAllNodesWithText("Save setup").filterToOne(hasAnyAncestor(isDialog()))
+        dialogSave.assertIsNotEnabled()
+        verify(vm, never()).save(anyOrNull())
+
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Save setup to which vehicle?").assertDoesNotExist()
+        verify(vm, never()).save(anyOrNull())
+
+        compose.onNodeWithText("Save setup").performClick()
+        compose.onNodeWithText("Update Blue car").performClick()
+        compose.onAllNodesWithText("Save setup").filterToOne(hasAnyAncestor(isDialog())).assertIsEnabled().performClick()
+        compose.waitForIdle()
+        verify(vm).save(VehicleSaveChoice.Update("car-id"))
+        compose.onNodeWithText("Setup saved").assertIsDisplayed()
+    }
+
+    /** #1474: "Add a new vehicle" saves as an add. */
+    @Test fun `a re-run can add a new vehicle`() {
+        activeVehicle.value = Vehicle("car-id", "Blue car", 1L)
+        show(steps = listOf(WizardStep.MIN_PAYOUT))
+        compose.onNodeWithText("Save setup").performClick()
+        compose.onNodeWithText("Add a new vehicle").performClick()
+        compose.onAllNodesWithText("Save setup").filterToOne(hasAnyAncestor(isDialog())).performClick()
+        compose.waitForIdle()
+        verify(vm).save(VehicleSaveChoice.AddNew)
     }
 }

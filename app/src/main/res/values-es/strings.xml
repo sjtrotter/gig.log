@@ -177,4 +177,11 @@
     </plurals>
     <string name="ratings_screen_read_on_format">Leídas el %1$s</string>
     <string name="ratings_screen_refresh_hint_format">Abre la pantalla Ratings de %1$s para actualizar</string>
+    <!-- #1474 -->
+    <string name="wizard_vehicle_choice_title">¿En qué vehículo se guarda la configuración?</string>
+    <string name="wizard_vehicle_choice_update_title">Actualizar %1$s</string>
+    <string name="wizard_vehicle_choice_update_desc">Guarda estos datos en %1$s. Sigue siendo el vehículo activo.</string>
+    <string name="wizard_vehicle_choice_add_title">Añadir un vehículo nuevo</string>
+    <string name="wizard_vehicle_choice_add_desc">Añade un vehículo con estos datos y lo hace el vehículo activo. %1$s queda en Garage sin cambios.</string>
+    <string name="economy_settings_vehicle_costs_format">Costos del vehículo: %1$s</string>
 </resources>

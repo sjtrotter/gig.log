@@ -260,8 +260,12 @@
     <string name="wizard_screen_goal_option1_desc">Rates below your targets show in amber.</string>
     <string name="wizard_screen_goal_option2_title">Protect acceptance rate</string>
     <string name="wizard_screen_goal_option2_desc">Every offer carries a Protect acceptance rate note.</string>
-    <string name="wizard_screen_goal_option3_title">Manual</string>
-    <string name="wizard_screen_goal_option3_desc">Numbers only. You decide.</string>
+    <!-- #1474: a re-run of setup asks which vehicle it saves to -->
+    <string name="wizard_vehicle_choice_title">Save setup to which vehicle?</string>
+    <string name="wizard_vehicle_choice_update_title">Update %1$s</string>
+    <string name="wizard_vehicle_choice_update_desc">Saves these figures to %1$s. It stays the active vehicle.</string>
+    <string name="wizard_vehicle_choice_add_title">Add a new vehicle</string>
+    <string name="wizard_vehicle_choice_add_desc">Adds a vehicle with these figures and makes it the active vehicle. %1$s stays in the Garage as it is.</string>
     <string name="wizard_screen_shopping_value_format" translatable="false">%1$s items</string>
     <string name="wizard_screen_shopping_footer">Shopping offers with more items show a note.</string>
     <string name="wizard_screen_hourly_value_format" translatable="false">%1$s/hr</string>
@@ -798,6 +802,7 @@
     <string name="economy_settings_vehicle_label">Vehicle</string>
     <string name="economy_settings_vehicle_description">%1$s · %2$s</string>
     <string name="economy_settings_vehicle_empty">No vehicle</string>
+    <string name="economy_settings_vehicle_costs_format">Vehicle costs: %1$s</string>
     <string name="economy_settings_vehicle_garage">Garage</string>
     <string name="bubble_chat_session_started_vehicle">%1$s started in %2$s</string>
     <string name="bubble_chat_vehicle_this_dash">This shift: %1$s</string>
