@@ -34,6 +34,14 @@ fun NavGraphBuilder.mainGraph(render: @Composable (route: String, entry: NavBack
                         defaultValue = null
                     },
                 )
+            Screen.Spending.route ->
+                listOf(
+                    navArgument(Screen.Spending.ARG_WEEK) {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
+                )
             Screen.Search.route ->
                 listOf(
                     navArgument(Screen.Search.ARG_QUERY) {

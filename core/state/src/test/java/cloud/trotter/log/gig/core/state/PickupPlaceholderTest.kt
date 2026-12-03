@@ -81,13 +81,20 @@ class PickupPlaceholderTest {
         acceptedAt = 500L,
     )
 
-    private fun pickupObs(timestamp: Long, store: String, subFlow: TaskSubFlow = TaskSubFlow.NAVIGATION) =
+    private fun pickupObs(
+        timestamp: Long,
+        store: String,
+        subFlow: TaskSubFlow = TaskSubFlow.NAVIGATION,
+        customerNameHash: String? = null,
+    ) =
         Observation.Screen(
             timestamp = timestamp, captureId = null, ruleId = "doordash.screen.pickup",
             metadata = ReplayMetadata.EMPTY,
             flow = if (subFlow == TaskSubFlow.ARRIVED) Flow.TaskPickupArrived else Flow.TaskPickupNavigation,
             modeHint = Mode.Online,
-            parsed = ParsedFields.TaskFields(phase = TaskPhase.PICKUP, subFlow = subFlow, storeName = store),
+            parsed = ParsedFields.TaskFields(
+                phase = TaskPhase.PICKUP, subFlow = subFlow, storeName = store, customerNameHash = customerNameHash,
+            ),
         )
 
     /** Step through the real FlowRegionStepper (accept/resolution paths). */
@@ -321,5 +328,140 @@ class PickupPlaceholderTest {
             pickupObs(2_000L, "Taco Bell"),
         )
         assertEquals("same-brand two-location: no clean divergence → no swap", "pk-A", r.activeTask?.taskId)
+    }
+
+    // =====================================================================
+    // #1331 — exact normalized-chain swap (stores of one chain family)
+    // =====================================================================
+
+    private fun paneraJob(vararg otherHints: String) = Job(
+        jobId = "job-1", offerStoreHint = listOf("Panera Bread") + otherHints, parentOfferHash = "o1", startedAt = 100L,
+        tasks = listOf(
+            Task(taskId = "pk-A", jobId = "job-1", phase = TaskPhase.PICKUP, expectedStoreHint = "Panera Bread", storeName = "Panera Bread", startedAt = 100L),
+        ) + otherHints.mapIndexed { i, hint ->
+            Task(taskId = "pk-${'B' + i}", jobId = "job-1", phase = TaskPhase.PICKUP, expectedStoreHint = hint, storeName = null, startedAt = 100L)
+        },
+    )
+
+    @Test
+    fun `a chain-family sibling's card displaces a correctly bound pickup with its data intact`() {
+        // The active slot holds its own visit ("Panera Bread" on the Panera Bread hint). A "Panera - Corporate"
+        // card names the Corporate slot by exact chain although both share "panera": a stacked transition,
+        // not an accumulation swap, so the Panera Bread visit keeps its store, customer and odometer.
+        val base = paneraJob("Panera - Corporate")
+        val active = base.tasks.single { it.taskId == "pk-A" }.copy(customerNameHash = "cust-a", odometerAtEntry = 100.0)
+        val job = base.copy(tasks = base.tasks.map { if (it.taskId == active.taskId) active else it })
+        val r = stepRaw(
+            region(activeJob = job, activeTask = active),
+            pickupNavFlow, pickupNavFlow,
+            pickupObs(2_000L, "Panera - Corporate", customerNameHash = "cust-b"),
+        )
+        assertEquals("the Corporate slot is active", "pk-B", r.activeTask?.taskId)
+        assertEquals("Panera - Corporate", r.activeTask?.storeName)
+        assertEquals("cust-b", r.activeTask?.customerNameHash)
+        val bread = r.recentTasks.single { it.taskId == "pk-A" }
+        assertEquals("the Panera Bread visit keeps its store", "Panera Bread", bread.storeName)
+        assertEquals("and its customer", "cust-a", bread.customerNameHash)
+        assertEquals("and its odometer", 100.0, bread.odometerAtEntry!!, 0.0)
+        assertNull("displaced, not confirmed", bread.confirmedAt)
+    }
+
+    @Test
+    fun `the chain swap still repairs a pickup that accumulated its sibling's store`() {
+        // The Panera Bread slot already carries "Panera - Corporate": its data is the Corporate order's, so
+        // the accumulation moves onto the Corporate slot and the Panera Bread slot reopens.
+        val job = paneraJob("Panera - Corporate")
+        val active = job.tasks.single { it.taskId == "pk-A" }.copy(storeName = "Panera - Corporate")
+        val r = stepRaw(
+            region(activeJob = job, activeTask = active),
+            pickupNavFlow, pickupNavFlow,
+            pickupObs(2_000L, "Panera - Corporate"),
+        )
+        assertEquals("accumulation moved onto the Corporate slot", "pk-B", r.activeTask?.taskId)
+        assertEquals("Panera - Corporate", r.activeTask?.storeName)
+        assertNull("the Panera Bread slot is open again for its own order",
+            r.activeJob!!.tasks.single { it.taskId == "pk-A" }.storeName)
+    }
+
+    @Test
+    fun `the chain swap repairs a misbound slot whose held store is another form of the screen's chain`() {
+        // The Sprouts slot accumulated "CVS Pharmacy" (not its own visit); a "CVS" card names the CVS slot by
+        // exact chain. The held form's chain ("cvs pharmacy") differs from the screen's ("cvs"), but the data is
+        // still not the Sprouts order's, so the accumulation moves onto the CVS slot.
+        val job = Job(
+            jobId = "job-1", offerStoreHint = listOf("Sprouts", "CVS"), parentOfferHash = "o1", startedAt = 100L,
+            tasks = listOf(
+                Task(taskId = "pk-A", jobId = "job-1", phase = TaskPhase.PICKUP, expectedStoreHint = "Sprouts", storeName = "CVS Pharmacy", startedAt = 100L),
+                Task(taskId = "pk-B", jobId = "job-1", phase = TaskPhase.PICKUP, expectedStoreHint = "CVS", storeName = null, startedAt = 100L),
+            ),
+        )
+        val active = job.tasks.single { it.taskId == "pk-A" }
+        val r = stepRaw(
+            region(activeJob = job, activeTask = active),
+            pickupNavFlow, pickupNavFlow,
+            pickupObs(2_000L, "CVS"),
+        )
+        assertEquals("accumulation moved onto the CVS slot", "pk-B", r.activeTask?.taskId)
+        assertNull("the Sprouts slot is open again for its own order",
+            r.activeJob!!.tasks.single { it.taskId == "pk-A" }.storeName)
+    }
+
+    @Test
+    fun `alternating chain-family cards A-B-A-B keep each order on its own pickup`() {
+        // At-store cards (ARRIVED, so the arrival-gated stacked transition never fires) alternate between
+        // the two orders. Each card resumes its own slot; neither slot ever takes the other's store or customer.
+        val base = paneraJob("Panera - Corporate")
+        val active = base.tasks.single { it.taskId == "pk-A" }.copy(customerNameHash = "cust-a", odometerAtEntry = 100.0)
+        val job = base.copy(tasks = base.tasks.map { if (it.taskId == active.taskId) active else it })
+        val arrivedFlow = FlowRegion(flow = Flow.TaskPickupArrived)
+        val cards = listOf(
+            "pk-B" to pickupObs(2_000L, "Panera - Corporate", TaskSubFlow.ARRIVED, "cust-b"),
+            "pk-A" to pickupObs(3_000L, "Panera Bread", TaskSubFlow.ARRIVED, "cust-a"),
+            "pk-B" to pickupObs(4_000L, "Panera - Corporate", TaskSubFlow.ARRIVED, "cust-b"),
+        )
+        var r = region(activeJob = job, activeTask = active)
+        val ownStore = mapOf("pk-A" to ("Panera Bread" to "cust-a"), "pk-B" to ("Panera - Corporate" to "cust-b"))
+        cards.forEach { (expectedActive, obs) ->
+            r = step(r, arrivedFlow, obs)
+            assertEquals("card at ${obs.timestamp} activates its own slot", expectedActive, r.activeTask?.taskId)
+            val seen = (r.activeJob!!.tasks + r.recentTasks + listOfNotNull(r.activeTask))
+                .filter { it.phase == TaskPhase.PICKUP && it.storeName != null }
+            seen.forEach { t ->
+                assertEquals("${t.taskId} keeps its own store at ${obs.timestamp}", ownStore.getValue(t.taskId).first, t.storeName)
+                assertEquals("${t.taskId} keeps its own customer at ${obs.timestamp}", ownStore.getValue(t.taskId).second, t.customerNameHash)
+            }
+        }
+        assertEquals("one Panera Bread task and one Corporate task, no extra mint",
+            setOf("pk-A", "pk-B"), (r.activeJob!!.tasks + r.recentTasks).filter { it.phase == TaskPhase.PICKUP }.map { it.taskId }.toSet())
+        assertEquals("the Panera Bread visit keeps its odometer",
+            100.0, r.recentTasks.last { it.taskId == "pk-A" }.odometerAtEntry!!, 0.0)
+    }
+
+    @Test
+    fun `no swap when the screen store's chain equals the active slot's own chain`() {
+        // "Panera Bread (Loop 410)" reduces to "panera bread", the active slot's own chain.
+        val job = paneraJob("Panera - Corporate")
+        val active = job.tasks.single { it.taskId == "pk-A" }
+        val r = stepRaw(
+            region(activeJob = job, activeTask = active),
+            pickupNavFlow, pickupNavFlow,
+            pickupObs(2_000L, "Panera Bread (Loop 410)"),
+        )
+        assertEquals("stays on its own slot", "pk-A", r.activeTask?.taskId)
+        assertNull("the Corporate slot stays open",
+            r.activeJob!!.tasks.single { it.taskId == "pk-B" }.storeName)
+    }
+
+    @Test
+    fun `no swap when two other slots share the screen store's chain`() {
+        // Both "Panera - Corporate" and "Panera - Downtown" reduce to "panera": ambiguous.
+        val job = paneraJob("Panera - Corporate", "Panera - Downtown")
+        val active = job.tasks.single { it.taskId == "pk-A" }
+        val r = stepRaw(
+            region(activeJob = job, activeTask = active),
+            pickupNavFlow, pickupNavFlow,
+            pickupObs(2_000L, "Panera - Corporate"),
+        )
+        assertEquals("ambiguous chain → no swap, stays put", "pk-A", r.activeTask?.taskId)
     }
 }

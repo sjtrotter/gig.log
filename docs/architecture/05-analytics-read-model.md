@@ -304,8 +304,13 @@ reads too. **Shifts to check** fan out `ShiftChecksRepository.checks(sessionIds)
 (`Screen.Day`, `analytics/day/{date}`, ISO date; `DayViewModel` reads `periodEconomics` over the one-day window and
 `RecapRepository.shifts`); a day with no shift is not clickable. **States:** no shift ever recorded
 (`RecapDao.anyShift`) shows one line; a week with no shift shows "No shifts Oct 19 to 25", last week's total and
-the Spending row; REBUILDING keeps only the period bar. Spending is `LedgerRepository.spending(window)`
-(`LedgerDao.spendingBetween`: expenses plus fuel by `occurredAt`, voids excluded), a separate ledger.
+the Spending row; REBUILDING keeps only the period bar. Spending is `LedgerRepository.spending(window)`, the total
+of `spendingSummary(window)` (#1520: `LedgerDao.expensesBetween` / `fuelBetween`, rows by `occurredAt` voids included,
+folded by the pure `:domain` `PeriodSpending.of`: one row per category, Gas first, voids left out, the total the sum
+of the rows), a separate ledger. Recap's Spending row opens the Spending screen (`Screen.Spending`,
+`analytics/spending?week={week}`, `SpendingViewModel`) on the same read, so the row and the screen show one figure;
+its Log spending is the bubble's expense entry (`ui/bubble/ExpenseEntry.kt`, the same `ExpenseActions` save and
+Undo).
 **Reads retired with the sections:** `decisionEconomics`, `estimateVsReality`, `offers` / `offerCount`,
 `timeEconomics`, `gapStats`, `payMixParts` and the public `platformEconomics` (each with its DAO query and row
 type: `offerOutcomes`, `offerScoreOutcomes`, `acceptedOfferRealizedRows`, `offersBetween`, `offerCount`,

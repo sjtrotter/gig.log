@@ -34,9 +34,7 @@ import cloud.trotter.log.gig.domain.model.bubble.BubbleSessionMode
 import cloud.trotter.log.gig.domain.model.event.AppEvent
 import cloud.trotter.log.gig.domain.model.event.AppEventType
 import cloud.trotter.log.gig.domain.model.event.payload.SessionStartPayload
-import cloud.trotter.log.gig.domain.model.vehicle.DashVehicles
 import cloud.trotter.log.gig.domain.model.vehicle.FuelType
-import cloud.trotter.log.gig.domain.model.vehicle.Vehicle
 import cloud.trotter.log.gig.domain.model.vehicle.VehicleOdometerReading
 import cloud.trotter.log.gig.domain.state.AppState
 import cloud.trotter.log.gig.domain.state.OfferIntent
@@ -107,8 +105,8 @@ class BubbleViewModel @Inject constructor(
     internal val goalActions = GoalActions(viewModelScope, appPreferencesRepository)
     internal fun recentLabels(category: cloud.trotter.log.gig.domain.analytics.ExpenseCategory) =
         ledgerRepository.recentLabels(category)
-    /** The one expense owner rule: the active dash, else none. */
-    internal fun expenseOwner() = focusedRegion.value?.session?.sessionId
+    /** The shown shift owns an entry ([entryOwner]), else none. */
+    internal fun expenseOwner() = entryOwner(focusedRegion.value)
 
     internal val cashTipActions = CashTipActions(viewModelScope, correctionRepository, analyticsRepository, clock)
     internal val projectionWatermark get() = analyticsRepository.projectionWatermark
@@ -259,17 +257,9 @@ class BubbleViewModel @Inject constructor(
         platform?.let { state.regions.platforms[it] }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    private val dashVehicle: StateFlow<Vehicle?> = combine(focusedRegion, stamps, garage) { region, stamps, garage ->
-        val id = DashVehicles.perDash(stamps).firstOrNull { it.sessionId == region?.session?.sessionId }?.vehicleId
-            ?: return@combine null
-        garage?.takeIf { it.readable }?.vehicles?.firstOrNull { it.id == id }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
-
-    val vehicleChip: StateFlow<VehicleChipModel?> = combine(garage, dashVehicle, focusedRegion) { garage, vehicle, region ->
-        VehicleChipMapper.map(garage?.let {
-            VehicleChipInput(it.active, vehicle, region?.session != null, it.vehicles, it.readable)
-        })
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    /** The shown shift's vehicle chip; the rule is [expenseVehicleChip], which Spending's entry reads too. */
+    val vehicleChip: StateFlow<VehicleChipModel?> = combine(garage, stamps, focusedRegion) { g, s, r -> expenseVehicleChip(g, s, r) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     /**
      * Messages scoped to the DISPLAYED dash session (#867 — it was the *active* one).

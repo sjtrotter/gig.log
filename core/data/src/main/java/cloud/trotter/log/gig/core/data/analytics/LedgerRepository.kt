@@ -5,12 +5,14 @@ import cloud.trotter.log.gig.core.data.event.AppEventRepo
 import cloud.trotter.log.gig.domain.analytics.ExpenseCategory
 import cloud.trotter.log.gig.domain.analytics.ExpenseRecord
 import cloud.trotter.log.gig.domain.analytics.FuelRecord
+import cloud.trotter.log.gig.domain.analytics.PeriodSpending
 import cloud.trotter.log.gig.domain.model.event.AppEvent
 import cloud.trotter.log.gig.domain.model.event.AppEventType
 import cloud.trotter.log.gig.domain.model.event.payload.ExpenseLoggedPayload
 import cloud.trotter.log.gig.domain.model.event.payload.FuelFillupPayload
 import cloud.trotter.log.gig.domain.model.event.payload.LedgerEntryVoidedPayload
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import cloud.trotter.log.gig.domain.analytics.AnalyticsWindow
 import java.time.LocalDate
@@ -104,11 +106,21 @@ class LedgerRepository @Inject constructor(
     fun fuelForSession(sessionId: String): Flow<List<FuelRecord>> =
         ledgerDao.fuelForSession(sessionId).map { rows -> rows.map { it.toDomain() } }
 
-    /** #1515: the window's spending, expenses plus fuel, voids excluded (Recap's Spending row). */
-    fun spending(window: AnalyticsWindow, zone: ZoneId = ZoneId.systemDefault()): Flow<Double> {
+    /**
+     * #1520: the window's logged spending by category (the Spending screen), entries by their own `occurredAt`, voids
+     * left out by the pure [PeriodSpending.of].
+     */
+    fun spendingSummary(window: AnalyticsWindow, zone: ZoneId = ZoneId.systemDefault()): Flow<PeriodSpending> {
         val bounds = PeriodBounds.of(window, zone)
-        return ledgerDao.spendingBetween(bounds.start, bounds.end)
+        return combine(
+            ledgerDao.expensesBetween(bounds.start, bounds.end),
+            ledgerDao.fuelBetween(bounds.start, bounds.end),
+        ) { expenses, fuel -> PeriodSpending.of(expenses.map { it.toDomain() }, fuel.map { it.toDomain() }) }
     }
+
+    /** #1515: the window's spending, expenses plus fuel (Recap's Spending row): [spendingSummary]'s total. */
+    fun spending(window: AnalyticsWindow, zone: ZoneId = ZoneId.systemDefault()): Flow<Double> =
+        spendingSummary(window, zone).map { it.total }
 
     /** Unassigned ledger rows beside a dash of this local day, including voids. */
     fun expensesUnassignedOn(date: LocalDate, zone: ZoneId): Flow<List<ExpenseRecord>> {

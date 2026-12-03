@@ -50,7 +50,7 @@ import java.time.YearMonth
  * chart by day, two tiles, the shifts to check and the rows. UDF: state in, `stepWeek` / `setMeasure` intents out;
  * fresh through the read-model Flows and a once-a-day date anchor, with no `rememberNow()` tick (a past week's
  * figures are fixed). A day with one shift opens it, a day with more opens the day page; the Shifts row opens the
- * Shifts list at the week shown.
+ * Shifts list at the week shown, the Spending row the Spending screen at that week.
  */
 @Composable
 fun AnalyticsScreen(
@@ -60,6 +60,7 @@ fun AnalyticsScreen(
     onOpenShifts: (weekStart: LocalDate) -> Unit,
     onOpenMonth: (YearMonth, RecapMeasure) -> Unit,
     onOpenSearch: () -> Unit = {},
+    onOpenSpending: (weekStart: LocalDate) -> Unit = {},
     viewModel: AnalyticsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -83,6 +84,7 @@ fun AnalyticsScreen(
         onPickWeek = viewModel::selectWeek,
         onPickMonth = { month -> onOpenMonth(month, uiState.measure) },
         onOpenSearch = onOpenSearch,
+        onOpenSpending = onOpenSpending,
     )
 
     // The assign dialog is a correction action: held back while the records rebuild or a read has failed.
@@ -116,6 +118,7 @@ internal fun AnalyticsContent(
     onPickWeek: (LocalDate) -> Unit = {},
     onPickMonth: (YearMonth) -> Unit = {},
     onOpenSearch: () -> Unit = {},
+    onOpenSpending: (weekStart: LocalDate) -> Unit = {},
 ) {
     Scaffold(
         topBar = {
@@ -153,7 +156,9 @@ internal fun AnalyticsContent(
                     RebuildingRecords()
                 }
                 !uiState.anyShift -> Column(Modifier.padding(16.dp)) { RecapNoShiftsYet() }
-                else -> RecapWeekBody(uiState, onStep, onSelectMeasure, onOpenDay, onOpenShift, onOpenShifts, onOpenNoSession)
+                else -> RecapWeekBody(
+                    uiState, onStep, onSelectMeasure, onOpenDay, onOpenShift, onOpenShifts, onOpenNoSession, onOpenSpending,
+                )
             }
         }
     }
@@ -169,6 +174,7 @@ private fun ColumnScope.RecapWeekBody(
     onOpenShift: (String, String?) -> Unit,
     onOpenShifts: (weekStart: LocalDate) -> Unit,
     onOpenNoSession: () -> Unit,
+    onOpenSpending: (weekStart: LocalDate) -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -190,7 +196,12 @@ private fun ColumnScope.RecapWeekBody(
         }
         // Deliveries with no shift are the one correction Recap still offers: the assign dialog is their only entry.
         NeedsALookCard(reviewItems(uiState.economics, onOpenNoSession).filter { it.action != null })
-        RecapRows(uiState, onOpenShifts = { uiState.week.startDate?.let(onOpenShifts) }, showShifts = !uiState.weekOff)
+        RecapRows(
+            uiState,
+            onOpenShifts = { uiState.week.startDate?.let(onOpenShifts) },
+            onOpenSpending = { uiState.week.startDate?.let(onOpenSpending) },
+            showShifts = !uiState.weekOff,
+        )
     }
 }
 
