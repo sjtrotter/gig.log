@@ -78,8 +78,16 @@ class AccessibilityPipeline @Inject constructor(
      * #1056: a confirmed resume re-admits [platform]'s unchanged screen once, so a running total parked
      * before the pause gets the fresh sighting it waits for. Only this pipeline's gate; the notification
      * pipeline keeps its own.
+     *
+     * The effect waits in the engine's queue while sensing runs on, so the unchanged frame may already have
+     * been dropped before [FrameGate.forget] ran, and a static screen sends no further event. So the forget
+     * is followed by a re-read of the current window ([AccessibilitySource.requestResample]); that frame
+     * enters the stream after the forget and is admitted.
      */
-    override fun readmit(platform: Platform) = frameGate.forget(platform)
+    override fun readmit(platform: Platform) {
+        frameGate.forget(platform)
+        source.requestResample()
+    }
 
     // ── Source flows ────────────────────────────────────────────────────
 

@@ -21,7 +21,12 @@ package (not the event's), so our own overlay is dropped (#4 / PR #334). Frame a
 (#1056) is the one outside write to `lastIdentity`: `AccessibilityPipeline` implements `:domain`'s `ScreenReadmission`
 with it, and the effect engine calls it on a same-session resume so the unchanged screen is admitted once more. It
 clears only when that platform's frame set `lastIdentity` (the gate records the admitting frame's platform, since an
-identity names none), leaves UNKNOWN suppression alone, and never touches the notification pipeline's own gate. Its UNKNOWN suppressor
+identity names none), leaves UNKNOWN suppression alone, and never touches the notification pipeline's own gate. The
+effect waits in the engine queue while sensing runs on, so the unchanged frame can be dropped before the forget, and a
+static screen sends no further event: `readmit` therefore also calls `AccessibilitySource.requestResample()`, which
+puts one package-less `TYPE_WINDOW_STATE_CHANGED` envelope on the source stream. `StateChangedPipeline` re-reads the
+window through the usual resolver (an event's window and package are log fields only), after the forget, so that frame
+is admitted; `PlatformForegrounds` ignores it for want of a package. Its UNKNOWN suppressor
 (`UnknownSuppressor`: a 32-hash LRU, 200 frames per burst across every platform, re-armed after 30 quiet minutes,
 #597) gates the diagnostic stream: recognition health, the shadow worker, the parse-shortfall count, the census
 publisher and its boundary read, and the census envelope hold. What a debug build SAVES to disk has its own limit

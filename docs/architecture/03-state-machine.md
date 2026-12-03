@@ -71,8 +71,14 @@ until the pill changed. `ModeEffects.diffMode` now emits `AppEffect.ReadmitScree
 Online edge that keeps the SAME session (a Paused resume, an Offline-to-Online heal), outside any `MODE_TO_ONLINE`
 override; a fresh session needs none because its start clears every park. `SideEffectEngine` routes it to the
 accessibility pipeline's gate (see 01-sensor-pipelines). It is unkeyed and external, so a recovery replay skips it,
-which is safe because a restarted process starts with an empty gate. The re-admitted frame is the sighting #1055 H1 asks
-for; nothing commits without it (`ResumeReadmissionTest`).
+which is safe because a restarted process starts with an empty gate. The pipeline forgets the identity and re-reads the
+window, so a frame dropped while the effect was queued is recovered. The re-admitted frame is the sighting #1055 H1 asks
+for; nothing commits without it (`ResumeReadmissionTest`). **Only a sighting from the re-based window confirms:** the
+agreeing arm of `settleSessionPay` leaves an unconfirmed park untouched when the read is stamped before `since`, because
+clearing the gate also lets through an identical frame read before the resume and still in flight. The frame that
+commits the resume stamps `since` itself and counts. Residual, accepted: such a stale frame still takes the
+re-admission, so the re-read that follows dedups against it and the park drops at its deadline (stale, never wrong);
+the window is the few milliseconds a frame spends between its read and the gate.
 **(b) BOTH feeds go through the gate** — the on-dash pill (`IdleFields.sessionPay`) and the receipt's
 "This dash so far" (`PostTaskFields.sessionEarnings`), read off the SAME wheel via
 `parseGlyphCurrency`; for the settled re-render to be admittable at all, `PostTaskFields.dedupeHash`

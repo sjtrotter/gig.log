@@ -681,4 +681,52 @@ class SessionPayParkOwnershipTest {
         assertEarnings(25.20, committed, "and the figure the dasher actually earned lands")
         assertNull(committed.doorDash?.pendingSessionPay)
     }
+
+    // =========================================================================
+    // #1056 — only a sighting from the re-based window confirms
+    // =========================================================================
+
+    /** The issue's sequence up to the timer-confirmed resume; returns the state and the resume instant. */
+    private fun resumedOnThePill(): Pair<AppState, Long> {
+        var state = committedState().withOpenJob().step(
+            pausedIdle(t0 + 500L),
+            receipt(t0 + 1_000L, sessionEarnings = 25.20),
+            idle("doordash.screen.waiting_for_offer", 25.20, t0 + 2_000L),
+        )
+        val resumeAt = state.doorDash!!.pendingModeResume!!.deadline + 1L
+        state = state.step(resumeCommitTimer(resumeAt))
+        assertEquals(Mode.Online, state.doorDash?.mode)
+        assertTrue("the premise: re-based unconfirmed", state.doorDash!!.pendingSessionPay!!.unconfirmed)
+        assertEquals("re-based at the resume", resumeAt, state.doorDash!!.pendingSessionPay!!.since)
+        return state to resumeAt
+    }
+
+    @Test
+    fun `an identical frame read before the re-base does not confirm it`() {
+        // The resume's re-admission clears FrameGate's identity, so an identical pill frame read before
+        // the resume but still in flight can be admitted after it. It is pre-pause evidence like the park.
+        val (resumed, resumeAt) = resumedOnThePill()
+
+        val stale = resumed.step(idle("doordash.screen.waiting_for_offer", 25.20, resumeAt - 500L))
+        assertTrue("still unconfirmed", stale.doorDash!!.pendingSessionPay!!.unconfirmed)
+        assertEquals("and untouched", resumed.doorDash?.pendingSessionPay, stale.doorDash?.pendingSessionPay)
+
+        val expired = stale.step(settleTimer(resumeAt + settle))
+        assertEarnings(16.70, expired, "nothing from the re-based window agreed, so nothing commits")
+        assertNull(expired.doorDash?.pendingSessionPay)
+    }
+
+    @Test
+    fun `a later identical frame still confirms after the stale one`() {
+        val (resumed, resumeAt) = resumedOnThePill()
+
+        val confirmed = resumed.step(
+            idle("doordash.screen.waiting_for_offer", 25.20, resumeAt - 500L),
+            idle("doordash.screen.waiting_for_offer", 25.20, resumeAt + 500L),
+        )
+        assertFalse("the post-resume sighting confirms", confirmed.doorDash!!.pendingSessionPay!!.unconfirmed)
+
+        val committed = confirmed.step(settleTimer(resumeAt + settle))
+        assertEarnings(25.20, committed, "the figure lands one window after the resume")
+    }
 }

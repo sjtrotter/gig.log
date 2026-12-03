@@ -46,7 +46,6 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -62,18 +61,19 @@ import org.mockito.kotlin.whenever
  * The issue's sequence, through the REAL `AccessibilityPipeline` (its real `FrameGate` admission) and the REAL
  * [StateMachine]. Only the edges are scripted: the classifier's verdict per frame, and the accessibility sources.
  * Screen frames enter the pipeline and reach the machine only if the gate admits them; timers and notifications
- * step the machine directly, as they never pass the accessibility gate. A step's [AppEffect.ReadmitScreen] is routed
- * to the pipeline's `readmit` exactly as `SideEffectEngine` routes it (`SideEffectEngineTest` pins that branch).
+ * step the machine directly, as they never pass the accessibility gate. A step's [AppEffect.ReadmitScreen] goes to
+ * the pipeline's `readmit` as `SideEffectEngine` routes it (`SideEffectEngineTest` pins that branch), either at once
+ * or held back to model a busy engine queue. `readmit` asks the source for a re-read of the window
+ * (`requestResample`); here that re-read is the window's current classification, stamped when it is read.
  *
  * 1. @10500 the dash is Paused with $16.70 committed.
  * 2. @11000 the receipt reads $25.20: the park freezes and the resume grace arms.
  * 3. @12000 the idle pill reads $25.20: the park moves to the pill (#1055 H3).
  * 4. @19001 the grace timer confirms the resume: the park is re-based UNCONFIRMED (#1055 H1).
- * 5. The next pill frame, identical to the one at @12000, is the fresh sighting that confirms it, and the settle
- *    timer commits $25.20.
+ * 5. The re-read of the unchanged pill is the fresh sighting that confirms it, and the settle timer commits $25.20.
  *
- * Before #1056 the frame in step 5 was dropped by the gate and the total stayed $16.70 until the pill changed;
- * the control case keeps that shape visible.
+ * Before #1056 the pill was dropped by the gate and the total stayed $16.70 until it changed; the control keeps
+ * that shape visible.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ResumeReadmissionTest {
@@ -90,11 +90,18 @@ class ResumeReadmissionTest {
         effectMap = EffectMap(),
     )
 
-    /** The production accessibility pipeline over scripted sources; [frame] pushes one screen through it. */
+    /** How a step's [AppEffect.ReadmitScreen] reaches the pipeline. */
+    private enum class Engine { PROMPT, DELAYED, NONE }
+
+    /** The production accessibility pipeline over scripted sources. */
     private class Sensing(private val scope: TestScope, private val doordash: String) {
         private val frames = MutableSharedFlow<TreeSnapshot>(extraBufferCapacity = 16)
         private var verdict: Observation.Screen? = null
-        val forwarded = mutableListOf<Observation>()
+        private val forwarded = mutableListOf<Observation>()
+        private var drained = 0
+
+        /** What a re-read of the window classifies as right now; null = nothing readable. */
+        var window: Observation.Screen? = null
         val pipeline: AccessibilityPipeline
 
         init {
@@ -103,6 +110,9 @@ class ResumeReadmissionTest {
             val stateChanged = mock<StateChangedPipeline> { on { output() } doAnswer { emptyFlow() } }
             val windows = mock<WindowsChangedPipeline> { on { output() } doAnswer { emptyFlow() } }
             val source = mock<AccessibilitySource> { on { events } doAnswer { MutableSharedFlow() } }
+            // The real one emits a window-state envelope that the state-changed path re-reads (pinned in
+            // `AccessibilitySourceResampleTest`); here the re-read is the window's current verdict.
+            doAnswer { window?.let { push(it) }; Unit }.whenever(source).requestResample()
             val classifier = mock<ObservationClassifier> { on { isReady } doReturn true }
             whenever(classifier.classifyFrame(any<PipelineEvent>())).doAnswer {
                 Classified(requireNotNull(verdict) { "no scripted verdict for this frame" }, generation)
@@ -128,31 +138,60 @@ class ResumeReadmissionTest {
             scope.runCurrent()
         }
 
-        /** Push one screen frame whose classification is [obs]; returns what the gate forwarded, or null. */
-        fun frame(obs: Observation.Screen): Observation? {
-            val before = forwarded.size
+        /** Queue one screen frame classified as [obs]; it is processed on the next [drain]. */
+        fun push(obs: Observation.Screen) {
             verdict = obs
             check(frames.tryEmit(TreeSnapshot(TREE, doordash)))
+        }
+
+        /** Run the pipeline and return what the gate forwarded since the last drain. */
+        fun drain(): List<Observation> {
             scope.runCurrent()
-            return forwarded.drop(before).singleOrNull()
+            return forwarded.drop(drained).also { drained = forwarded.size }
         }
     }
 
-    private class Dash(var state: AppState, val routeReadmit: Boolean, val sensing: Sensing)
+    private inner class Dash(scope: TestScope, val engine: Engine) {
+        var state = AppState()
+        val sensing = Sensing(scope, doordash)
+        private val held = mutableListOf<Platform>()
 
-    private fun Dash.step(obs: Observation) {
-        val t = machine.step(state, obs)
-        state = t.newState
-        if (routeReadmit) {
-            t.effects.filterIsInstance<AppEffect.ReadmitScreen>().forEach { sensing.pipeline.readmit(it.platform) }
+        fun step(obs: Observation) {
+            val t = machine.step(state, obs)
+            state = t.newState
+            val readmits = t.effects.filterIsInstance<AppEffect.ReadmitScreen>().map { it.platform }
+            when (engine) {
+                Engine.PROMPT -> readmit(readmits)
+                Engine.DELAYED -> held += readmits
+                Engine.NONE -> Unit
+            }
         }
-    }
 
-    /** A screen frame: it reaches the machine only if the real gate admits it. */
-    private fun Dash.screen(obs: Observation.Screen): Boolean {
-        val admitted = sensing.frame(obs) ?: return false
-        step(admitted)
-        return true
+        /** The held-back readmissions finally run on the engine's worker. */
+        fun flushEngine() {
+            val due = held.toList()
+            held.clear()
+            readmit(due)
+        }
+
+        private fun readmit(platforms: List<Platform>) {
+            platforms.forEach { sensing.pipeline.readmit(it) }
+            if (platforms.isNotEmpty()) admitted()
+        }
+
+        /** Feed what the gate forwarded to the machine; true when anything was. */
+        private fun admitted(): Boolean {
+            val out = sensing.drain()
+            out.forEach(::step)
+            return out.isNotEmpty()
+        }
+
+        /** A screen frame: it reaches the machine only if the real gate admits it. */
+        fun screen(obs: Observation.Screen): Boolean {
+            sensing.window = obs
+            sensing.push(obs)
+            return admitted()
+        }
     }
 
     private fun idle(sessionPay: Double?, timestamp: Long) = Observation.Screen(
@@ -209,6 +248,8 @@ class ResumeReadmissionTest {
 
     private fun Dash.earnings(): Double = doorDash.session?.runningEarnings ?: Double.NaN
 
+    private fun Dash.unconfirmed(): Boolean = requireNotNull(doorDash.pendingSessionPay).unconfirmed
+
     /** The receipt's total is this dash's only while it owns the job the receipt describes (#1103): fixture. */
     private fun Dash.openJob() {
         val job = Job(jobId = "job-1", offerStoreHint = emptyList(), parentOfferHash = null, startedAt = t0 - settle)
@@ -219,9 +260,9 @@ class ResumeReadmissionTest {
         )
     }
 
-    /** Steps 1 to 4: returns the dash right after the timer-confirmed resume, and the resume instant. */
-    private fun TestScope.pausedThenResumed(routeReadmit: Boolean): Pair<Dash, Long> {
-        val dash = Dash(AppState(), routeReadmit, Sensing(this, doordash))
+    /** Steps 1 to 3: the dash paused with $25.20 parked on the pill; returns it and the resume instant. */
+    private fun TestScope.pausedOnThePill(engine: Engine): Pair<Dash, Long> {
+        val dash = Dash(this, engine)
         assertTrue(dash.screen(idle(16.70, t0 - 2 * settle)))
         dash.step(timer(TimeoutType.SESSION_PAY_SETTLE, t0 - settle))
         assertEquals("the premise: $16.70 committed", 16.70, dash.earnings(), 0.0001)
@@ -232,24 +273,18 @@ class ResumeReadmissionTest {
         assertTrue(dash.screen(receipt(t0 + 1_000L, sessionEarnings = 25.20)))
         assertTrue("the pill's first $25.20 frame is admitted", dash.screen(idle(25.20, t0 + 2_000L)))
         assertEquals("the park moved to the pill", Flow.Idle, dash.doorDash.pendingSessionPay?.flow)
-
-        val resumeAt = requireNotNull(dash.doorDash.pendingModeResume).deadline + 1L
-        dash.step(timer(TimeoutType.MODE_RESUME_COMMIT, resumeAt))
-        assertEquals("the resume committed", Mode.Online, dash.doorDash.mode)
-        assertTrue("re-based unconfirmed (#1055 H1)", requireNotNull(dash.doorDash.pendingSessionPay).unconfirmed)
-        return dash to resumeAt
+        return dash to requireNotNull(dash.doorDash.pendingModeResume).deadline + 1L
     }
 
     @Test
-    fun `the unchanged pill after a confirmed resume is admitted and commits the total`() = runTest {
-        val (dash, resumeAt) = pausedThenResumed(routeReadmit = true)
+    fun `the resume re-reads the unchanged pill and the total commits`() = runTest {
+        val (dash, resumeAt) = pausedOnThePill(Engine.PROMPT)
+        // The pill is still on screen; a re-read after the resume classifies it at that moment.
+        dash.sensing.window = idle(25.20, resumeAt + 100L)
 
-        assertTrue(
-            "the identical pill frame is admitted once after the re-admission",
-            dash.screen(idle(25.20, resumeAt + 1_000L)),
-        )
-        assertNotNull(dash.doorDash.pendingSessionPay)
-        assertFalse("the fresh sighting confirms the park", requireNotNull(dash.doorDash.pendingSessionPay).unconfirmed)
+        dash.step(timer(TimeoutType.MODE_RESUME_COMMIT, resumeAt))
+        assertEquals("the resume committed", Mode.Online, dash.doorDash.mode)
+        assertFalse("the re-read pill confirms the re-based park", dash.unconfirmed())
         assertFalse("and the next identical frame dedups as before", dash.screen(idle(25.20, resumeAt + 1_500L)))
 
         dash.step(timer(TimeoutType.SESSION_PAY_SETTLE, resumeAt + settle))
@@ -258,16 +293,37 @@ class ResumeReadmissionTest {
     }
 
     @Test
+    fun `a busy engine - the identical frame dropped before the forget is recovered by the re-read`() = runTest {
+        val (dash, resumeAt) = pausedOnThePill(Engine.DELAYED)
+        dash.step(timer(TimeoutType.MODE_RESUME_COMMIT, resumeAt))
+        assertTrue("re-based unconfirmed (#1055 H1)", dash.unconfirmed())
+
+        // Sensing runs on while the readmission waits in the queue: the next pill frame is dropped as before.
+        assertFalse("dropped before the forget runs", dash.screen(idle(25.20, resumeAt + 200L)))
+        assertTrue(dash.unconfirmed())
+
+        // The screen is static, so no further event comes. The queued readmission forgets and re-reads.
+        dash.sensing.window = idle(25.20, resumeAt + 400L)
+        dash.flushEngine()
+        assertFalse("the re-read is admitted and confirms", dash.unconfirmed())
+
+        dash.step(timer(TimeoutType.SESSION_PAY_SETTLE, resumeAt + settle))
+        assertEquals(25.20, dash.earnings(), 0.0001)
+    }
+
+    @Test
     fun `a flow-less notification first after the resume does not spend the re-admission`() = runTest {
-        val (dash, resumeAt) = pausedThenResumed(routeReadmit = true)
+        val (dash, resumeAt) = pausedOnThePill(Engine.DELAYED)
+        dash.step(timer(TimeoutType.MODE_RESUME_COMMIT, resumeAt))
 
         // The push steps the machine but never passes the accessibility gate.
         dash.step(flowlessNotification(resumeAt + 200L))
-        assertTrue("a push is not a sighting of the pill", requireNotNull(dash.doorDash.pendingSessionPay).unconfirmed)
+        assertTrue("a push is not a sighting of the pill", dash.unconfirmed())
         assertEquals(16.70, dash.earnings(), 0.0001)
 
-        assertTrue("the pill is still admitted after the push", dash.screen(idle(25.20, resumeAt + 1_000L)))
-        assertFalse(requireNotNull(dash.doorDash.pendingSessionPay).unconfirmed)
+        dash.sensing.window = idle(25.20, resumeAt + 400L)
+        dash.flushEngine()
+        assertFalse("the pill is still re-read and admitted after the push", dash.unconfirmed())
 
         dash.step(timer(TimeoutType.SESSION_PAY_SETTLE, resumeAt + settle))
         assertEquals(25.20, dash.earnings(), 0.0001)
@@ -275,7 +331,8 @@ class ResumeReadmissionTest {
 
     @Test
     fun `without the re-admission the gate drops the pill and the total stays stale - the control`() = runTest {
-        val (dash, resumeAt) = pausedThenResumed(routeReadmit = false)
+        val (dash, resumeAt) = pausedOnThePill(Engine.NONE)
+        dash.step(timer(TimeoutType.MODE_RESUME_COMMIT, resumeAt))
 
         assertFalse("the pre-#1056 shape: the identical pill is dropped", dash.screen(idle(25.20, resumeAt + 1_000L)))
 

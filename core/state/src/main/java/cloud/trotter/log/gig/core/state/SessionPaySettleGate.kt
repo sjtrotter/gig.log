@@ -420,7 +420,12 @@ internal object SessionPaySettleGate {
             // and identical idle frames are deduplicated, so the figure was stranded. Falling
             // through to the replace arm re-parks it HERE, on the surface actually on screen.
             pend != null && centsEqual(pay, pend.value) && pend.flow == flow ->
-                region.copy(pendingSessionPay = pend.copy(unconfirmed = false))
+                // #1056: only a sighting from the re-based window confirms. The resume's re-admission
+                // also lets through an identical frame read BEFORE the re-base that was still in
+                // flight; it leaves the park exactly as it stands. A frame stamped AT `since` is the
+                // one that committed the resume, so it is live and counts.
+                if (pend.unconfirmed && now < pend.since) region
+                else region.copy(pendingSessionPay = pend.copy(unconfirmed = false))
             else -> {
                 // #1054 round 5: a replacement park is a NEW window and takes a new identity. A
                 // deadline alone would not separate them — after a clock step-back the replacement
