@@ -97,14 +97,43 @@ FROM session_records s WHERE sessionId = :sid;
 -- one-time refold on first post-install launch: grep 'projector version' shareable.log
 
 -- #1598 per-receipt reconciliation (each saved receipt vs the pay it placed)
+-- Placement is read from the log by evidence id, not from delivery_records. A driver edit (USER_CORRECTED,
+-- RECEIPT_MATCHED) rewrites the row but not what the receipt placed, so an edited row neither drops out of the sum
+-- nor reads as a break. Per drop: the latest re-price naming the receipt, else its FIRST completion naming it that
+-- carries money; a later completion of the same drop (null totalPay, no receipt) is never a placement.
+WITH named AS (
+  SELECT e.sequenceId, e.eventType,
+         json_extract(e.eventPayload, '$.receiptEvidenceId') AS evidenceId,
+         json_extract(e.eventPayload, '$.jobId') AS jobId,
+         json_extract(e.eventPayload, '$.taskId') AS taskId,
+         COALESCE(json_extract(e.eventPayload, '$.dropRealizedPay'),
+                  json_extract(e.eventPayload, '$.totalPay')) AS pay
+  FROM app_events e
+  WHERE e.eventType IN ('DELIVERY_COMPLETED', 'DELIVERY_RECEIPT_REPRICE')
+),
+placed AS (
+  SELECT evidenceId, jobId, taskId, pay,
+         ROW_NUMBER() OVER (PARTITION BY evidenceId, taskId
+           ORDER BY eventType = 'DELIVERY_RECEIPT_REPRICE' DESC,
+                    CASE WHEN eventType = 'DELIVERY_RECEIPT_REPRICE' THEN -sequenceId ELSE sequenceId END) AS rn
+  FROM named WHERE evidenceId IS NOT NULL AND pay IS NOT NULL
+)
 SELECT r.evidenceId, r.jobId, r.scope, r.proofGap, r.totalCents,
-       ROUND(COALESCE(SUM(d.realizedPay), 0) * 100) AS placedCents
+       COUNT(p.taskId) AS drops,
+       ROUND(COALESCE(SUM(p.pay), 0) * 100) AS placedCents,
+       ROUND(SUM(CASE WHEN d.driverAdjustedAt IS NULL THEN d.realizedPay END) * 100) AS machineRowCents,
+       SUM(d.driverAdjustedAt IS NOT NULL) AS driverOwnedRows
 FROM receipt_records r
-LEFT JOIN delivery_records d ON d.jobId = r.jobId AND d.taskId = r.subjectTaskId
-     AND d.payBasis IN ('DROP_SHARE','RECEIPT_TOTAL')
+LEFT JOIN placed p ON p.evidenceId = r.evidenceId AND p.rn = 1
+LEFT JOIN delivery_records d ON d.jobId = p.jobId AND d.taskId = p.taskId
 WHERE r.sessionId = :sid GROUP BY r.evidenceId ORDER BY r.firstSeenAt;
--- expect: PROVEN_SINGLE → placedCents = totalCents; UNPROVEN → placedCents = 0 and no row of that job is
--- DROP_SHARE/RECEIPT_TOTAL (its drops show OFFER_PAY or NONE). Gap counts: GROUP BY proofGap.
+-- expect: PROVEN_SINGLE → drops = 1 and placedCents = totalCents; machineRowCents = placedCents unless the row is
+-- driver-owned (driverOwnedRows = 1: the row holds the dasher's own figure, not a break). UNPROVEN → drops = 0 and
+-- placedCents = 0; whatever its job's rows hold came from a match or a whole-job settlement (#1599/#1601), which the
+-- matched-receipts query below reconciles from receipt_match_rows, so a later driver edit cannot skew that either.
+-- Not a break: a drop the machine never saw arrive, whose shift ended inside the retire grace, keeps its first
+-- pricing (#1084); a proven receipt that expanded after its job closed, with an offer shown in between, keeps the
+-- collapsed total (#1598). Both read placedCents below the expanded total. Gap counts: GROUP BY proofGap.
 -- grep '#1598 receipt' app.log → evidence, placement and late-frame lines (DEBUG).
 
 -- #1599 matched receipts (each active match against its receipt)
