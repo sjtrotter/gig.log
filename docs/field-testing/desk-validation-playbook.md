@@ -112,25 +112,38 @@ WITH named AS (
   WHERE e.eventType IN ('DELIVERY_COMPLETED', 'DELIVERY_RECEIPT_REPRICE')
 ),
 placed AS (
-  SELECT evidenceId, jobId, taskId, pay,
+  SELECT evidenceId, jobId, taskId, pay, sequenceId,
          ROW_NUMBER() OVER (PARTITION BY evidenceId, taskId
            ORDER BY eventType = 'DELIVERY_RECEIPT_REPRICE' DESC,
                     CASE WHEN eventType = 'DELIVERY_RECEIPT_REPRICE' THEN -sequenceId ELSE sequenceId END) AS rn
   FROM named WHERE evidenceId IS NOT NULL AND pay IS NOT NULL
+),
+-- the receipt that pays each drop NOW: the one whose placement is latest in the log; any earlier one is superseded
+latest AS (
+  SELECT jobId, taskId, evidenceId,
+         ROW_NUMBER() OVER (PARTITION BY jobId, taskId ORDER BY sequenceId DESC) AS rk
+  FROM placed WHERE rn = 1
 )
 SELECT r.evidenceId, r.jobId, r.scope, r.proofGap, r.totalCents,
        COUNT(p.taskId) AS drops,
        ROUND(COALESCE(SUM(p.pay), 0) * 100) AS placedCents,
-       ROUND(SUM(CASE WHEN d.driverAdjustedAt IS NULL THEN d.realizedPay END) * 100) AS machineRowCents,
-       SUM(d.driverAdjustedAt IS NOT NULL) AS driverOwnedRows
+       SUM(l.evidenceId IS NOT NULL AND l.evidenceId <> r.evidenceId) AS supersededDrops,
+       ROUND(SUM(CASE WHEN l.evidenceId = r.evidenceId AND d.driverAdjustedAt IS NULL
+                      THEN d.realizedPay END) * 100) AS machineRowCents,
+       SUM(l.evidenceId = r.evidenceId AND d.driverAdjustedAt IS NOT NULL) AS driverOwnedRows
 FROM receipt_records r
 LEFT JOIN placed p ON p.evidenceId = r.evidenceId AND p.rn = 1
+LEFT JOIN latest l ON l.jobId = p.jobId AND l.taskId = p.taskId AND l.rk = 1
 LEFT JOIN delivery_records d ON d.jobId = p.jobId AND d.taskId = p.taskId
 WHERE r.sessionId = :sid GROUP BY r.evidenceId ORDER BY r.firstSeenAt;
--- expect: PROVEN_SINGLE → drops = 1 and placedCents = totalCents; machineRowCents = placedCents unless the row is
--- driver-owned (driverOwnedRows = 1: the row holds the dasher's own figure, not a break). UNPROVEN → drops = 0 and
--- placedCents = 0; whatever its job's rows hold came from a match or a whole-job settlement (#1599/#1601), which the
--- matched-receipts query below reconciles from receipt_match_rows, so a later driver edit cannot skew that either.
+-- expect: PROVEN_SINGLE → drops = 1 and placedCents = totalCents (placedCents is what this receipt placed when it
+-- was read, kept per receipt for the record). Only the drop's latest paying receipt is compared with the row today:
+-- there machineRowCents = placedCents unless the row is driver-owned (driverOwnedRows = 1: the dasher's own figure,
+-- not a break). supersededDrops = 1 means a later receipt of the same drop re-priced it (a collapsed read, then a new
+-- expanded episode); machineRowCents is then null for this one, and the later receipt carries the comparison.
+-- UNPROVEN → drops = 0 and placedCents = 0; whatever its job's rows hold came from a match or a whole-job settlement
+-- (#1599/#1601), which the matched-receipts query below reconciles from receipt_match_rows, so a later driver edit
+-- cannot skew that either.
 -- Not a break: a drop the machine never saw arrive, whose shift ended inside the retire grace, keeps its first
 -- pricing (#1084); a proven receipt that expanded after its job closed, with an offer shown in between, keeps the
 -- collapsed total (#1598). Both read placedCents below the expanded total. Gap counts: GROUP BY proofGap.
