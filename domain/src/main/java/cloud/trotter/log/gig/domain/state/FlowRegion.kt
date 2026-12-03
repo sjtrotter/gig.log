@@ -111,6 +111,14 @@ data class PendingOffer(
      * means the dasher came back from the sheet, so the sighting demotes nothing.
      */
     val lastCardFrameAt: Long? = null,
+    /**
+     * #1097: `obs.timestamp` of the first admitted frame over this presentation that carried the confirm-decline
+     * button binding; null = no automatic confirm tap armed for it yet. The sheet is admitted before and after the
+     * dasher's own tap, so without this latch each of those frames armed its own tap. Recognizing the sheet never
+     * sets it: a frame without the binding arms nothing. A new presentation starts null, an enrich keeps it, and
+     * crash recovery drops it (an armed tap does not survive the crash). Default null, so an older snapshot decodes.
+     */
+    val confirmDeclineArmedAt: Long? = null,
 ) {
     /** #1119 S2: the one identity every pool, timer, outcome and effect key reads. */
     val instanceKey: String get() = instanceId ?: "$offerHash@$presentedAt"

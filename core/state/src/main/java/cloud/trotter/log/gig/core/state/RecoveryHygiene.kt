@@ -144,10 +144,15 @@ fun AppState.recoveryHygiene(nowMs: Long): AppState {
                 // #1119 S2: the offer pool survives untouched — each entry's demotion was decided at
                 // its leave, and the entries are owed their one outcome at the shift end. A store-less
                 // hold (council round 6) is replayed from the journal; one past its cap is dropped.
+                // #1097: the confirm-decline latch goes too. A SETTLE_UI tap it armed and that had not fired
+                // died with the process (the journal stores no targets, so the replay never re-arms it), and a
+                // kept latch would stop the next live sheet frame from arming one.
                 val scrubbed = region.copy(
                     pendingSessionPay = null,
                     pendingModeResume = null,
-                    pendingOffers = region.pendingOffers.map { it.copy(declineSheetSeenAt = null) },
+                    pendingOffers = region.pendingOffers.map {
+                        it.copy(declineSheetSeenAt = null, confirmDeclineArmedAt = null)
+                    },
                     heldWorkFrame = region.heldWorkFrame?.takeIf { nowMs <= it.deadline },
                     // #823 Phase 2 (Astra review): an arrival request whose loopback never landed before the crash
                     // is in-flight evidence — drop the latch so the next coherent shopping frame re-asks; a LANDED

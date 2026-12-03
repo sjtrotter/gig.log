@@ -299,6 +299,7 @@ Accept and Decline registered on DoorDash — and moved to that session's entry 
 - [🆕 NEW — #428-B / PR #845 — multi-language TTS (system locale + settings override)](checklist/open/428-b-pr-multi-language-tts-system-locale-settings.md)
 - [🆕 NEW — #859 (H4 + placeholder filenames) — one offer screenshot per presentation, and no…](checklist/open/859-h4-placeholder-filenames-one-offer-screenshot-per.md)
 - [🆕 NEW — unassign an order AFTER pickup (dropoff phase) also produces NO paid artifact…](checklist/open/752-unassign-an-order-after-pickup-dropoff-phase-also.md)
+- [🆕 NEW — one automatic confirm-decline tap per decline (#1097)](checklist/open/1097-one-confirm-decline-tap-per-decline.md)
 
 ## §3 Review (aged ≥ 6 weeks at 0/2)
 

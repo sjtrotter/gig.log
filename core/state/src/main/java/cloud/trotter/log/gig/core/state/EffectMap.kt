@@ -105,7 +105,7 @@ class EffectMap @Inject constructor(
     fun diff(prev: AppState, next: AppState, obs: Observation, decisions: StepDecisions): List<AppEffect> = buildList {
         addAll(diffRuleEffects(obs))
         addAll(diffExpandAction(obs, next))
-        addAll(diffConfirmDeclineAction(obs, next))
+        addAll(diffConfirmDeclineAction(obs, prev, next))
         addAll(diffSettleUiTimeout(obs, next))
         // #438 B3: a HUD accept/decline resolves by the tap's OWN carried (platform, offerHash)
         // against that platform's owned offers — no global-flow precondition (vet M4).
@@ -301,6 +301,14 @@ class EffectMap @Inject constructor(
      *
      * #1672: once per receipt episode. After a frame of the episode read the receipt expanded, nothing is
      * scheduled, so the brief collapsed frame of a dismissal never re-opens the receipt.
+     *
+     * #1097: no arm latch here, unlike [diffConfirmDeclineAction], because a second arm cannot tap an expanded
+     * receipt. Two collapsed frames inside one settle wait share the engine's (SETTLE_UI, platform) timer slot, so the
+     * later arm replaces the earlier and one tap fires, aimed by the fresher frame. A collapsed frame after
+     * that fire arms again, and that is the retry `ReceiptExpandOnceTest` pins for a tap that did not land; if the
+     * tap did land, the expanded frame sets `receiptExpandSeenAt` and [diffSettleUiTimeout] drops the retry. A
+     * second tap fires only while every admitted frame still reads the receipt collapsed. The confirm sheet has no
+     * such "done" read, which is why that arm needs its latch.
      */
     private fun diffExpandAction(obs: Observation, next: AppState): List<AppEffect> {
         val flowObs = obs as? Observation.Screen ?: return emptyList()
@@ -336,15 +344,21 @@ class EffectMap @Inject constructor(
      * offer context match. The fire is label-verified ("decline") + package-scoped; a missing/garbage
      * target fails closed (the dasher confirms manually). The bind exists only on the
      * confirm-decline rule, so `targets[...]` is the screen gate; `pendingOffer` confirms a live offer.
+     *
+     * #1097: once per offer presentation. The frame qualifies by [confirmDeclineArmTarget], the predicate the
+     * stepper latches on, and arms only when `prev` held no latch for the same presentation
+     * (`PendingOffer.instanceKey`); in a real step that is the latch's null-to-set edge. A later frame of the same
+     * presentation arms nothing; a new presentation starts unlatched and arms again.
      */
-    private fun diffConfirmDeclineAction(obs: Observation, next: AppState): List<AppEffect> {
+    private fun diffConfirmDeclineAction(obs: Observation, prev: AppState, next: AppState): List<AppEffect> {
         val flowObs = obs as? Observation.Screen ?: return emptyList()
         val action = RuleAction.CONFIRM_DECLINE
-        val target = flowObs.targets[action.targetBindName] ?: return emptyList()
-        // #438 B3 (vet M3): a live offer is now the OBSERVING platform's own presented offer, not the
-        // shared global R0 slot — re-keyed off `pendingOffers`, or auto-confirm silently dies.
-        val hasLiveOffer = next.regions.platforms[flowObs.platform]?.presentedOffer() != null
-        if (!hasLiveOffer) return emptyList()
+        val region = next.regions.platforms[flowObs.platform]
+        val target = confirmDeclineArmTarget(flowObs, region) ?: return emptyList()
+        val presented = region?.presentedOffer() ?: return emptyList()
+        val armedBefore = prev.regions.platforms[flowObs.platform]?.pendingOffers
+            ?.firstOrNull { it.instanceKey == presented.instanceKey }?.confirmDeclineArmedAt
+        if (armedBefore != null) return emptyList()
         return listOf(
             settleUiArm(
                 flowObs,
