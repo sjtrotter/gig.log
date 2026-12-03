@@ -116,7 +116,8 @@ internal object RedactBlockCompiler {
                         "mask emits `[redacted]` with no distinctness hash for `normalize` to shape.",
                 )
             }
-            CompiledRedactEntry(find, keepPrefix, normalize, plainMask)
+            val keepExact = compileKeepExact(obj["keepExact"])
+            CompiledRedactEntry(find, keepPrefix, normalize, plainMask, keepExact)
         }
         return CompiledRedact(entries)
     }
@@ -241,6 +242,22 @@ internal object RedactBlockCompiler {
                 t.forEach { if (it !is JsonPrimitive) assertTransformShaPrecededByNormalize(it, id) }
             }
             is JsonObject -> t.values.forEach { assertTransformShaPrecededByNormalize(it, id) }
+        }
+    }
+
+    /**
+     * `keepExact` (#1730) names the fixed labels a matched node may keep: a field whose WHOLE value equals one of
+     * them (case-insensitive, as `hasText`/`hasDesc` compare) stays as written, and every other field of that node
+     * masks. A label is chrome, so keeping it leaks nothing; a value that merely starts with one still masks whole.
+     * Strict like `plainMask`: an array of JSON strings, or the load fails.
+     */
+    private fun compileKeepExact(element: JsonElement?): List<String> {
+        if (element == null) return emptyList()
+        val array = element as? JsonArray
+            ?: throw RuleCompileException("redact entry: 'keepExact' must be an array of strings; got '$element'")
+        return array.map { label ->
+            (label as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
+                ?: throw RuleCompileException("redact entry: 'keepExact' holds non-blank strings only; got '$label'")
         }
     }
 

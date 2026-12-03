@@ -212,7 +212,8 @@ were placed by hand (the PR #1038 precedent).
 `hasRoleDescription`, `hasClickActionLabel`/`hasClickActionLabelContaining`,
 `hasHintText`/`hasHintTextContaining` (exact forms case-insensitive, like `hasText`; NO regex forms,
 so the RE2J surface is unchanged) and the boolean flags `isVisibleToUser`, `isSelected`,
-`isCheckable`, `isHeading`, `hasClickAction` (both values honoured). They are enumerated in
+`isCheckable`, `isHeading`, `hasClickAction` (both values honoured), plus `isScreenReaderFocusable` (#1730, first used by
+`instacart.screen.order_chat_thread`'s redact on post-#1147 corpus). They are enumerated in
 `PredicateCompiler.compileNodePred` and `docs/rules.schema.json` `$defs/nodePredicate`; the fields
 are NOT in `allText`, so `hasAnyText*` never sees them — a rule opts in through these keys only. There
 is deliberately NO predicate for `uniqueId`, tooltip, error, live region or collection indices
@@ -474,6 +475,27 @@ size text, so a visit's first and settled frames are one offer and a pay rise re
 id-only `sensitive.known` branches block the payment card page (`payment_cards_page_topBar`) and the Transaction
 History payout ledger (`transaction_history_nav` / `transaction_history_recyclerView`); id-only branches are exempt
 from the marker-keyword rule. `InstacartBatchOfferRecognitionTest`, `InstacartBatchOfferReplayTest`.
+
+**Instacart order screens (#1730).** Three more `sensitive.known` branches block an order's checkout payment step and
+its receipt camera, OCR review and barcode scanner (the shopper's own card purchase; Instacart's receipt camera is
+blocked where DoorDash's receipt scan is recognize-and-redact, `01-sensor-pipelines.md`). Seven recognize-only rules,
+`instacart.screen.order_*` at priority 40-46 (after the batch sheet, ahead of the online/offline rules so a combined
+frame lands on a masking rule), recognize head to store, the Messages list, a chat thread, the chat camera, the
+delivery intro, the delivery page and gather bags on fixed chrome only (the gather title by its `Gather ` prefix,
+never the name's shape). Each declares no `state`, no parse and a two-entry
+blanket redact, both `plainMask`: first the rule's anchor nodes with `keepExact: [<anchor labels>]`, then every node
+(`{any: [{isLeaf: true}, {isLeaf: false}]}`). `keepExact` keeps a FIELD, not a node: a field whose whole value is one
+of the labels stays, every other field of that node masks, so a customer value riding a companion field (a `state`
+beside the anchor's `desc`) cannot pass with the anchor, and the masked envelope still re-classifies. The chat thread
+keeps its picker labels only on a TextView that is not screen-reader focusable (`isScreenReaderFocusable: false`, the
+label merged into its clickable row), so a message whose text equals a picker label still masks. Before `keepExact` an
+anchor exemption kept the whole node (Sol round 1 on PR #1765). The negative-corpus frame `…__c1778e.json` (the checkout's sparse first
+frame) is the documented unblocked residual. `InstacartOrderPrivacyTest`, `InstacartOrderScreensReplayTest`.
+
+**Rules contract 3 (#1730).** The `isScreenReaderFocusable` node predicate and the redact entry's `keepExact` list
+joined the vocabulary. A rule using the predicate fails to load on a contract-2 compiler, so
+`RuleEngineConstants.RULES_CONTRACT` is 3. An older compiler ignores `keepExact` and masks the labels too (fail
+closed).
 
 **An offer's platform time is optional (rules contract 2, #1712).** The `offer` shape required one of
 `deliveryTimeText` / `timeToCompleteMinutes` (`ParsedFieldsFactory.REQUIRED_ONE_OF_BY_SHAPE`, the authoring

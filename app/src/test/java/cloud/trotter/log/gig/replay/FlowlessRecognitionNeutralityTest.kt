@@ -162,6 +162,21 @@ class FlowlessRecognitionNeutralityTest {
         )
     }
 
+    /**
+     * #1730 — Instacart's seven order surfaces (debug build), recognized purely so their captures are masked. Whether
+     * they should mark the order lifecycle is #1731's question; this privacy fix must not answer it by accident.
+     * `InstacartOrderScreensReplayTest` pins the same inside a live shift.
+     */
+    @Test
+    fun `the Instacart order frames recognize, carry no flow, and leave PlatformRegion untouched (#1730)`() {
+        for (surface in listOf(
+            "order_delivery", "order_delivery_intro", "order_gather_bags", "order_head_to_store",
+            "order_chat_list", "order_chat_thread", "order_chat_camera",
+        )) {
+            assertFlowlessAndNeutral("snapshots/$surface", "instacart.screen.$surface")
+        }
+    }
+
     private fun assertFlowlessAndNeutral(corpus: String, expectedRuleId: String) {
         val frames = SessionReplay.loadSession(corpus)
         assertTrue("the $corpus corpus must not be empty", frames.isNotEmpty())

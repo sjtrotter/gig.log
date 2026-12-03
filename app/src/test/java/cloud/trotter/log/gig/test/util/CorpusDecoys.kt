@@ -143,6 +143,12 @@ object CorpusDecoys {
             "hand-written first-name-only pseudonym on the order picker's first instructions row",
         "For Jane D by 12:35" to
             "hand-written pseudonym on the order picker's second instructions row",
+        // #1730 order_chat_list/2026-11-30_15-37-22-139__…__bfb51b.json — Instacart's Messages list row title
+        //       (`list_communication_row_title_textview`); the fielded customer was replaced by hand.
+        "Alex B" to "hand-written pseudonym for the Instacart order's customer on the Messages list row",
+        // #1730 order_delivery_intro/2026-11-30_15-48-40-975__…__afd95e.json — the delivery intro's order card,
+        //       the same customer in the same pseudonym.
+        "Alex B." to "hand-written pseudonym for the same customer on the Instacart delivery intro card",
     )
 
     /** True when [value] is an enumerated decoy (byte-exact). */

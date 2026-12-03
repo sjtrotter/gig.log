@@ -4536,6 +4536,48 @@
         "shape": null,
         "fields": {}
     },
+    "order_chat_camera/2026-11-30_15-38-18-480__instacart__accessibility.window__UNKNOWN__06c468.json": {
+        "ruleId": "instacart.screen.order_chat_camera",
+        "intent": "order_chat_camera",
+        "shape": null,
+        "fields": {}
+    },
+    "order_chat_list/2026-11-30_15-37-22-139__instacart__accessibility.window__UNKNOWN__bfb51b.json": {
+        "ruleId": "instacart.screen.order_chat_list",
+        "intent": "order_chat_list",
+        "shape": null,
+        "fields": {}
+    },
+    "order_chat_thread/2026-11-30_15-37-22-983__instacart__accessibility.window__UNKNOWN__2a8993.json": {
+        "ruleId": "instacart.screen.order_chat_thread",
+        "intent": "order_chat_thread",
+        "shape": null,
+        "fields": {}
+    },
+    "order_chat_thread/2026-11-30_15-38-09-501__instacart__accessibility.window__UNKNOWN__d5101a.json": {
+        "ruleId": "instacart.screen.order_chat_thread",
+        "intent": "order_chat_thread",
+        "shape": null,
+        "fields": {}
+    },
+    "order_chat_thread/2026-11-30_15-38-47-649__instacart__accessibility.window__UNKNOWN__963475.json": {
+        "ruleId": "instacart.screen.order_chat_thread",
+        "intent": "order_chat_thread",
+        "shape": null,
+        "fields": {}
+    },
+    "order_delivery/2026-11-30_15-48-49-008__instacart__accessibility.window__UNKNOWN__2e64e9.json": {
+        "ruleId": "instacart.screen.order_delivery",
+        "intent": "order_delivery",
+        "shape": null,
+        "fields": {}
+    },
+    "order_delivery_intro/2026-11-30_15-48-40-975__instacart__accessibility.window__UNKNOWN__afd95e.json": {
+        "ruleId": "instacart.screen.order_delivery_intro",
+        "intent": "order_delivery_intro",
+        "shape": null,
+        "fields": {}
+    },
     "order_feedback_detail/2026-07-30_11-23-55-082__doordash__accessibility.window__UNKNOWN__da93d3.json": {
         "ruleId": "doordash.screen.order_feedback_detail",
         "intent": "order_feedback_detail",
@@ -4545,6 +4587,18 @@
     "order_feedback_detail/2026-07-30_11-24-05-089__doordash__accessibility.window__UNKNOWN__774152.json": {
         "ruleId": "doordash.screen.order_feedback_detail",
         "intent": "order_feedback_detail",
+        "shape": null,
+        "fields": {}
+    },
+    "order_gather_bags/2026-11-30_16-06-34-135__instacart__accessibility.window__UNKNOWN__50b94e.json": {
+        "ruleId": "instacart.screen.order_gather_bags",
+        "intent": "order_gather_bags",
+        "shape": null,
+        "fields": {}
+    },
+    "order_head_to_store/2026-11-30_15-22-54-452__instacart__accessibility.window__UNKNOWN__6e12df.json": {
+        "ruleId": "instacart.screen.order_head_to_store",
+        "intent": "order_head_to_store",
         "shape": null,
         "fields": {}
     },

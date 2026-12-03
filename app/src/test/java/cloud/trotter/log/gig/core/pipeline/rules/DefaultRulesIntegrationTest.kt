@@ -165,6 +165,14 @@ class DefaultRulesIntegrationTest {
             "instacart.screen.online",
             "instacart.screen.offline",
             "instacart.screen.batch_offer",
+            // #1730: the order surfaces, recognized so their captures are masked.
+            "instacart.screen.order_delivery",
+            "instacart.screen.order_delivery_intro",
+            "instacart.screen.order_gather_bags",
+            "instacart.screen.order_head_to_store",
+            "instacart.screen.order_chat_list",
+            "instacart.screen.order_chat_thread",
+            "instacart.screen.order_chat_camera",
         )) {
             assertNotNull("$id did not load", generation.screens.ruleById(id))
         }

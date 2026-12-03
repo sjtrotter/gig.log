@@ -277,6 +277,10 @@ internal object PredicateCompiler {
             "isSelected" -> { val want = boolFlag(value, key); { node -> node.isSelected == want } }
             "isCheckable" -> { val want = boolFlag(value, key); { node -> node.isCheckable == want } }
             "isHeading" -> { val want = boolFlag(value, key); { node -> node.isHeading == want } }
+            // #1730: a Compose control's label (merged into its clickable row) is not screen-reader
+            // focusable on its own; a chat message's text is. Lets a redact keep a control's label
+            // without keeping a message that happens to read the same.
+            "isScreenReaderFocusable" -> { val want = boolFlag(value, key); { node -> node.isScreenReaderFocusable == want } }
             "hasClickAction" -> { val want = boolFlag(value, key); { node -> node.hasClickAction == want } }
 
             "all" -> {

@@ -247,6 +247,12 @@ object CustomerTextMarkers {
         // node goes on an UNKNOWN frame; every pickup-section rule's `redact` masks it on a recognized one.
         IdMarker("instructions_line_2_expanded", IdentityKind.CONTENT),
         IdMarker("instructions_line_2_collapsed", IdentityKind.CONTENT),
+        // #1730 (fielded 2026-11-30): Instacart Shopper's Messages list, one row per customer — the row title is the
+        // customer's name (a bare first name and last initial, no lead-in) and the row preview their last message.
+        // `instacart.screen.order_chat_list` masks both on a recognized frame; these rows are the rules-independent
+        // half for an UNKNOWN render. The same kinds as DoorDash's chat-list pair `tvTitle` / `tvLastMessage`.
+        IdMarker("list_communication_row_title_textview", IdentityKind.EXACT, idProtect = true),
+        IdMarker("list_communication_row_message_textview", IdentityKind.EXACT),
         // #1160 review AL3: the INTAKE-ONLY ids (formerly `PiiShapes.PII_ID_SUFFIXES`, a second hand list with
         // exact-last-segment semantics) are rows here now — ONE list, ONE match semantics (`endsWith`,
         // ignoring case: a widening toward privacy on the commit path). `runtimeScrub = NEVER`: the runtime
@@ -281,7 +287,7 @@ object CustomerTextMarkers {
      * (census-only). There is no value-dependent mode (ZZ1): the runtime path fails closed on the id alone.
      * [idProtect] (#1160 review AB4): the census adds the row's WHOLE value as an id-only run — true only
      * where the value can plausibly be a name a test tag embeds (`customer_name`, `order_cx_name`,
-     * `user_name`, `tvTitle`, `gift_recipient_name`); a chat reply (`tvLastMessage` "Ok") must not null `ok_button`, and an
+     * `user_name`, `tvTitle`, `gift_recipient_name`, `list_communication_row_title_textview`); a chat reply (`tvLastMessage` "Ok") must not null `ok_button`, and an
      * address or content row never protects an id by its whole value.
      */
     data class IdMarker(

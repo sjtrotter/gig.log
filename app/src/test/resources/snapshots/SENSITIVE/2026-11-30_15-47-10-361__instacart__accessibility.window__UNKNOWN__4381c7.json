@@ -1,0 +1,354 @@
+{
+    "captureId": "00000000-0000-4000-8000-000000000000",
+    "pipelineId": "accessibility.window",
+    "schemaId": "uinode.v1",
+    "timestamp": 1796075230360,
+    "platform": "instacart",
+    "ruleId": null,
+    "classificationName": "UNKNOWN",
+    "metadata": {
+        "engineVersion": 1,
+        "rulesetFormatVersion": 2,
+        "rulesetReleaseTag": "dev",
+        "pipelineVersions": {
+            "accessibility": 1,
+            "accessibility.window": 1,
+            "accessibility.click": 1,
+            "accessibility.long_click": 1,
+            "accessibility.scroll": 1,
+            "accessibility.focus": 1,
+            "notification": 1
+        },
+        "stateMachineApiVersion": "1.0",
+        "appVersion": "0.233.1+edd6d201",
+        "deviceFingerprint": "vendor/device/device:16/BUILD.000000.000/1:user/release-keys",
+        "platformAppVersion": "4.507.5-p"
+    },
+    "payload": {
+        "class": "android.widget.FrameLayout",
+        "isEnabled": true,
+        "bounds": {
+            "left": 156,
+            "top": 0,
+            "right": 1236,
+            "bottom": 2400
+        },
+        "children": [
+            {
+                "class": "android.widget.LinearLayout",
+                "isEnabled": true,
+                "bounds": {
+                    "left": 156,
+                    "top": 0,
+                    "right": 1236,
+                    "bottom": 2400
+                },
+                "children": [
+                    {
+                        "class": "android.widget.FrameLayout",
+                        "isEnabled": true,
+                        "bounds": {
+                            "left": 156,
+                            "top": 0,
+                            "right": 1236,
+                            "bottom": 2400
+                        },
+                        "children": [
+                            {
+                                "id": "com.instacart.shopper:id/action_bar_root",
+                                "class": "android.widget.LinearLayout",
+                                "isEnabled": true,
+                                "bounds": {
+                                    "left": 156,
+                                    "top": 0,
+                                    "right": 1236,
+                                    "bottom": 2400
+                                },
+                                "children": [
+                                    {
+                                        "id": "android:id/content",
+                                        "class": "android.widget.FrameLayout",
+                                        "isEnabled": true,
+                                        "bounds": {
+                                            "left": 156,
+                                            "top": 0,
+                                            "right": 1236,
+                                            "bottom": 2400
+                                        },
+                                        "children": [
+                                            {
+                                                "id": "com.instacart.shopper:id/container",
+                                                "class": "android.view.ViewGroup",
+                                                "isEnabled": true,
+                                                "bounds": {
+                                                    "left": 156,
+                                                    "top": 136,
+                                                    "right": 1236,
+                                                    "bottom": 2347
+                                                },
+                                                "children": [
+                                                    {
+                                                        "id": "com.instacart.shopper:id/is_receiptScan_topNav",
+                                                        "class": "android.widget.ScrollView",
+                                                        "isEnabled": true,
+                                                        "bounds": {
+                                                            "left": 156,
+                                                            "top": 136,
+                                                            "right": 1236,
+                                                            "bottom": 261
+                                                        },
+                                                        "children": [
+                                                            {
+                                                                "id": "com.instacart.shopper:id/ds_appbar",
+                                                                "class": "android.widget.LinearLayout",
+                                                                "isEnabled": true,
+                                                                "bounds": {
+                                                                    "left": 156,
+                                                                    "top": 136,
+                                                                    "right": 1236,
+                                                                    "bottom": 261
+                                                                },
+                                                                "children": [
+                                                                    {
+                                                                        "id": "com.instacart.shopper:id/ds_collapsing_toolbar_layout",
+                                                                        "class": "android.widget.FrameLayout",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                            "left": 156,
+                                                                            "top": 136,
+                                                                            "right": 1236,
+                                                                            "bottom": 261
+                                                                        },
+                                                                        "children": [
+                                                                            {
+                                                                                "id": "com.instacart.shopper:id/ds_toolbar",
+                                                                                "class": "android.view.ViewGroup",
+                                                                                "isEnabled": true,
+                                                                                "bounds": {
+                                                                                    "left": 156,
+                                                                                    "top": 136,
+                                                                                    "right": 1236,
+                                                                                    "bottom": 261
+                                                                                },
+                                                                                "children": [
+                                                                                    {
+                                                                                        "class": "android.widget.ImageButton",
+                                                                                        "isClickable": true,
+                                                                                        "isEnabled": true,
+                                                                                        "clickAction": true,
+                                                                                        "focusable": true,
+                                                                                        "bounds": {
+                                                                                            "left": 156,
+                                                                                            "top": 136,
+                                                                                            "right": 281,
+                                                                                            "bottom": 261
+                                                                                        }
+                                                                                    },
+                                                                                    {
+                                                                                        "text": "Scan receipt",
+                                                                                        "class": "android.widget.TextView",
+                                                                                        "isEnabled": true,
+                                                                                        "bounds": {
+                                                                                            "left": 316,
+                                                                                            "top": 169,
+                                                                                            "right": 604,
+                                                                                            "bottom": 228
+                                                                                        }
+                                                                                    },
+                                                                                    {
+                                                                                        "class": "androidx.appcompat.widget.LinearLayoutCompat",
+                                                                                        "isEnabled": true,
+                                                                                        "bounds": {
+                                                                                            "left": 1042,
+                                                                                            "top": 136,
+                                                                                            "right": 1236,
+                                                                                            "bottom": 261
+                                                                                        },
+                                                                                        "children": [
+                                                                                            {
+                                                                                                "class": "android.view.ViewGroup",
+                                                                                                "isClickable": true,
+                                                                                                "isEnabled": true,
+                                                                                                "clickAction": true,
+                                                                                                "focusable": true,
+                                                                                                "bounds": {
+                                                                                                    "left": 1042,
+                                                                                                    "top": 136,
+                                                                                                    "right": 1139,
+                                                                                                    "bottom": 261
+                                                                                                },
+                                                                                                "children": [
+                                                                                                    {
+                                                                                                        "id": "com.instacart.shopper:id/view_notification_icon_icon_imageview",
+                                                                                                        "class": "android.widget.ImageView",
+                                                                                                        "isEnabled": true,
+                                                                                                        "bounds": {
+                                                                                                            "left": 1064,
+                                                                                                            "top": 172,
+                                                                                                            "right": 1117,
+                                                                                                            "bottom": 225
+                                                                                                        }
+                                                                                                    }
+                                                                                                ]
+                                                                                            },
+                                                                                            {
+                                                                                                "class": "android.view.ViewGroup",
+                                                                                                "isClickable": true,
+                                                                                                "isEnabled": true,
+                                                                                                "clickAction": true,
+                                                                                                "focusable": true,
+                                                                                                "bounds": {
+                                                                                                    "left": 1139,
+                                                                                                    "top": 136,
+                                                                                                    "right": 1236,
+                                                                                                    "bottom": 261
+                                                                                                },
+                                                                                                "children": [
+                                                                                                    {
+                                                                                                        "id": "com.instacart.shopper:id/view_notification_icon_icon_imageview",
+                                                                                                        "class": "android.widget.ImageView",
+                                                                                                        "isEnabled": true,
+                                                                                                        "bounds": {
+                                                                                                            "left": 1161,
+                                                                                                            "top": 172,
+                                                                                                            "right": 1214,
+                                                                                                            "bottom": 225
+                                                                                                        }
+                                                                                                    }
+                                                                                                ]
+                                                                                            }
+                                                                                        ]
+                                                                                    }
+                                                                                ]
+                                                                            },
+                                                                            {
+                                                                                "id": "com.instacart.shopper:id/ds_toolbar_divider",
+                                                                                "class": "android.view.View",
+                                                                                "isEnabled": true,
+                                                                                "bounds": {
+                                                                                    "left": 156,
+                                                                                    "top": 260,
+                                                                                    "right": 1236,
+                                                                                    "bottom": 261
+                                                                                }
+                                                                            }
+                                                                        ]
+                                                                    }
+                                                                ]
+                                                            }
+                                                        ]
+                                                    },
+                                                    {
+                                                        "text": "Point your camera at the barcode on your receipt",
+                                                        "id": "com.instacart.shopper:id/is_receiptScan_header",
+                                                        "class": "android.widget.TextView",
+                                                        "isEnabled": true,
+                                                        "bounds": {
+                                                            "left": 156,
+                                                            "top": 261,
+                                                            "right": 1236,
+                                                            "bottom": 353
+                                                        }
+                                                    },
+                                                    {
+                                                        "id": "com.instacart.shopper:id/is_receiptScan_barcodeLayout",
+                                                        "class": "android.view.ViewGroup",
+                                                        "isEnabled": true,
+                                                        "bounds": {
+                                                            "left": 156,
+                                                            "top": 353,
+                                                            "right": 1236,
+                                                            "bottom": 2218
+                                                        },
+                                                        "children": [
+                                                            {
+                                                                "class": "android.widget.RelativeLayout",
+                                                                "isEnabled": true,
+                                                                "bounds": {
+                                                                    "left": 156,
+                                                                    "top": 353,
+                                                                    "right": 1236,
+                                                                    "bottom": 2218
+                                                                },
+                                                                "children": [
+                                                                    {
+                                                                        "class": "android.view.TextureView",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                            "left": 156,
+                                                                            "top": 353,
+                                                                            "right": 1236,
+                                                                            "bottom": 2218
+                                                                        }
+                                                                    },
+                                                                    {
+                                                                        "id": "com.instacart.shopper:id/sc_overlay_container",
+                                                                        "class": "android.widget.FrameLayout",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                            "left": 156,
+                                                                            "top": 353,
+                                                                            "right": 1236,
+                                                                            "bottom": 2218
+                                                                        }
+                                                                    },
+                                                                    {
+                                                                        "class": "android.widget.FrameLayout",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                            "left": 156,
+                                                                            "top": 353,
+                                                                            "right": 1236,
+                                                                            "bottom": 2218
+                                                                        }
+                                                                    },
+                                                                    {
+                                                                        "class": "android.widget.RelativeLayout",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                            "left": 156,
+                                                                            "top": 353,
+                                                                            "right": 1236,
+                                                                            "bottom": 2218
+                                                                        }
+                                                                    }
+                                                                ]
+                                                            }
+                                                        ]
+                                                    },
+                                                    {
+                                                        "text": "UNABLE TO SCAN RECEIPT",
+                                                        "id": "com.instacart.shopper:id/is_receiptScan_footerButton",
+                                                        "class": "android.widget.Button",
+                                                        "isClickable": true,
+                                                        "isEnabled": true,
+                                                        "clickAction": true,
+                                                        "focusable": true,
+                                                        "bounds": {
+                                                            "left": 156,
+                                                            "top": 2218,
+                                                            "right": 1236,
+                                                            "bottom": 2347
+                                                        }
+                                                    }
+                                                ]
+                                            }
+                                        ]
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            }
+        ]
+    },
+    "windowContext": {
+        "windowId": 36359,
+        "windowType": 1,
+        "windowLayer": 0,
+        "isActive": true,
+        "isFocused": true,
+        "totalWindowCount": 4
+    }
+}

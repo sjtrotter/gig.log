@@ -1186,6 +1186,11 @@ class CaptureRedactionCorpusTest {
             "dropoff_customer_unavailable", "pickup_resolution_options", "pickup_order_picker",
             // #1079 adds the two recognize-only 8.95.6 sheets — the folders the next pull lands in.
             "pickup_going_to_store_sheet", "dropoff_alcohol_warning_sheet",
+            // #1730 adds Instacart's seven order surfaces (debug build). Their rules mask the whole frame; this
+            // guard catches only the name-shaped and id-borne values (the bare first name, a comma-less city line
+            // and the chat text are InstacartOrderPrivacyTest's job, on the envelope the real CaptureWriter writes).
+            "order_delivery", "order_delivery_intro", "order_gather_bags", "order_head_to_store",
+            "order_chat_list", "order_chat_thread", "order_chat_camera",
         )
         val leaks = mutableListOf<String>()
         val decoysSeen = mutableSetOf<String>()
