@@ -496,10 +496,10 @@ object RuleCompiler {
             ?: throw RuleCompileException("Branch has no rule id to derive target from")
 
         // Branch-level state overrides rule-level defaults
-        val branchState = parseStateBlock(
-            obj["state"] as? JsonObject, "$targetName-branch", inheritedFlow = ruleFlow,
-        )
+        val branchState = parseStateBlock(obj["state"] as? JsonObject, "$targetName-branch")
 
+        // The ONE idleSurface/flow check (#1335): every rule reaches it, branchless rules through the
+        // whole-rule branch, and it reads the RESOLVED pair, which a single state block cannot see.
         val idleSurface = branchState.idleSurface ?: ruleIdleSurface
         validateIdleSurface(idleSurface, branchState.flow ?: ruleFlow, "$targetName-branch")
 
@@ -794,7 +794,7 @@ object RuleCompiler {
         }
     }
 
-    fun parseStateBlock(stateObj: JsonObject?, ruleId: String, inheritedFlow: Flow? = null): ParsedStateBlock {
+    fun parseStateBlock(stateObj: JsonObject?, ruleId: String): ParsedStateBlock {
         if (stateObj == null) return ParsedStateBlock()
 
         val flowStr = stateObj["flow"]?.jsonPrimitive?.content
@@ -820,7 +820,6 @@ object RuleCompiler {
             IdleSurface.fromWire(it)
                 ?: throw RuleCompileException("Rule '$ruleId': unknown idleSurface value '$it'")
         }
-        validateIdleSurface(idleSurface, flow ?: inheritedFlow, ruleId)
         return ParsedStateBlock(flow, modeHint, offerSurface, idleSurface)
     }
 

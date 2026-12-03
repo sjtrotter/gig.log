@@ -10,6 +10,7 @@ import cloud.trotter.log.gig.domain.state.PlatformRegion
 import cloud.trotter.log.gig.domain.state.SessionIntent
 import cloud.trotter.log.gig.domain.state.Task
 import cloud.trotter.log.gig.domain.state.TaskPhase
+import cloud.trotter.log.gig.domain.state.WakeId
 import timber.log.Timber
 
 /*
@@ -83,6 +84,50 @@ internal fun Task.honoredRetireInstant(since: Long): Long =
     if (arrivedAt == null) maxOf(since, completionStepsAt ?: since) else since
 
 /**
+ * #1335 — **the whole-job abandon a `SESSION_END` may absorb**, or null: a standing `JOB_ABANDON` over a
+ * live job. Its own arm already required the unassign and the marked no-orders idle, so no further gate.
+ * `endSession` closes the job as abandoned at its `since` ([PendingDestructive.absorbedAbandonSince]);
+ * a task frame that cancels the end discards it, as that frame would have cancelled the abandon.
+ */
+internal fun PlatformRegion.absorbableAbandon(): PendingDestructive? =
+    pendingDestructive?.takeIf { it.kind == DestructiveKind.JOB_ABANDON && activeJob != null }
+
+/** Absorbing never pulls a commit forward: the end waits for every absorbed pending's own deadline. */
+internal fun absorbedFloor(candidate: Long, vararg absorbedDeadlines: Long?): Long =
+    maxOf(candidate, absorbedDeadlines.filterNotNull().maxOrNull() ?: candidate)
+
+/**
+ * #1335: the ONE builder of a fresh `SESSION_END` over whatever stands in the destructive slot, shared by
+ * [armSessionEndGrace] and the summary arm. It absorbs a standing retire ([absorbableRetire], #1078) or
+ * whole-job abandon ([absorbableAbandon]) instead of discarding it, and floors [candidate] at the absorbed
+ * pending's deadline ([absorbedFloor]).
+ */
+internal fun PlatformRegion.sessionEndOverSlot(
+    since: Long,
+    candidate: Long,
+    wakeId: WakeId,
+    authoritative: Boolean = false,
+    endFields: ParsedFields.SessionEndedFields? = null,
+    byTap: Boolean = false,
+): PendingDestructive {
+    val retire = absorbableRetire()
+    val abandon = absorbableAbandon()
+    return PendingDestructive(
+        kind = DestructiveKind.SESSION_END,
+        since = since,
+        deadline = absorbedFloor(candidate, retire?.deadline, abandon?.deadline),
+        authoritative = authoritative,
+        endFields = endFields,
+        absorbedRetireSince = retire?.since,
+        absorbedRetireDeadline = retire?.deadline,
+        absorbedAbandonSince = abandon?.since,
+        absorbedAbandonDeadline = abandon?.deadline,
+        wakeId = wakeId,
+        armedByTap = byTap,
+    )
+}
+
+/**
  * Arm the NON-authoritative `SESSION_END` grace at [at]: the session stays alive until the grace
  * commits (lazy expiry or its `GRACE_COMMIT` wake), and the commit ends it at [at] (#431).
  *
@@ -98,7 +143,8 @@ internal fun Task.honoredRetireInstant(since: Long): Long =
  * unqualified completion. Absorb the retire's `since` so `endSession` can honor it, through the SAME
  * predicate the summary arm reads ([absorbableRetire]). Round 5: absorbing a retire never PULLS its
  * commit forward. The end may be delayed to the retire's own deadline, so a contradicting
- * `task:unassigned` frame the retire would still have seen can still disown it.
+ * `task:unassigned` frame the retire would still have seen can still disown it. A standing whole-job
+ * abandon is absorbed the same way (#1335, [sessionEndOverSlot]).
  */
 internal fun PlatformRegion.armSessionEndGrace(
     at: Long,
@@ -107,18 +153,10 @@ internal fun PlatformRegion.armSessionEndGrace(
     authoritative: Boolean = false,
 ): PlatformRegion {
     if (session == null || pendingDestructive?.kind == DestructiveKind.SESSION_END) return this
-    val absorbed = absorbableRetire()
-    val candidate = at + policy.gracePeriodMs(platform)
     return withWakeIdIfDeadlineMoved(null, WindowStart.Live(at)) { wakeId ->
-        PendingDestructive(
-            kind = DestructiveKind.SESSION_END,
-            since = at,
-            deadline = maxOf(candidate, absorbed?.deadline ?: candidate),
-            absorbedRetireSince = absorbed?.since,
-            absorbedRetireDeadline = absorbed?.deadline,
-            wakeId = wakeId,
-            armedByTap = byTap,
-            authoritative = authoritative,
+        sessionEndOverSlot(
+            since = at, candidate = at + policy.gracePeriodMs(platform), wakeId = wakeId,
+            authoritative = authoritative, byTap = byTap,
         )
     }
 }

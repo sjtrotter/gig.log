@@ -475,7 +475,8 @@ class PlatformRegionStepper @Inject constructor() {
             // stood in it — so a `TASK_RETIRE` armed seconds earlier (the dropoff screen giving way
             // to the idle map) was silently discarded, and the eventual `endSession` force-stamped a
             // completion the amdt-#5 T3 guard then refused to mint. Absorb instead of discarding —
-            // through the ONE predicate both arm sites read ([absorbableRetire]).
+            // through the ONE predicate both arm sites read ([absorbableRetire]). #1335: a standing
+            // whole-job abandon is absorbed the same way ([sessionEndOverSlot]).
             val absorbed = r.absorbableRetire()
             // Only a tighten of this kind may reuse the standing timer identity.
             val tightened = existing?.takeIf { it.kind == DestructiveKind.SESSION_END }
@@ -494,26 +495,20 @@ class PlatformRegionStepper @Inject constructor() {
                     } else {
                         absorbed?.deadline
                     }
-                    // The tighten may shorten the window — but never below the absorbed retire's own.
+                    // The tighten may shorten the window — but never below an absorbed pending's own.
                     val tightened = minOf(existing.deadline, newDeadline)
                     existing.copy(
                         wakeId = wakeId,
-                        deadline = maxOf(tightened, keptAbsorbedDeadline ?: tightened),
+                        deadline = absorbedFloor(tightened, keptAbsorbedDeadline, existing.absorbedAbandonDeadline),
                         authoritative = true,
                         endFields = endFields ?: existing.endFields,
                         absorbedRetireSince = keptAbsorbedSince,
                         absorbedRetireDeadline = keptAbsorbedDeadline,
                     )
                 } else {
-                    PendingDestructive(
-                        kind = DestructiveKind.SESSION_END,
-                        since = obs.timestamp,
-                        wakeId = wakeId,
-                        deadline = maxOf(newDeadline, absorbed?.deadline ?: newDeadline),
-                        authoritative = true,
-                        endFields = endFields,
-                        absorbedRetireSince = absorbed?.since,
-                        absorbedRetireDeadline = absorbed?.deadline,
+                    r.sessionEndOverSlot(
+                        since = obs.timestamp, candidate = newDeadline, wakeId = wakeId,
+                        authoritative = true, endFields = endFields,
                     )
                 }
             }
@@ -653,9 +648,11 @@ class PlatformRegionStepper @Inject constructor() {
         if (nextFlowVal.isTaskFlow() && current.activeJob == null) return mintBareJob(current, obs)
 
         // #1312: the marked NEXT flow-bearing frame arms a cancellable whole-job abandon.
-        // Bare Idle can be navigation; recognize-only frames leave R0 unchanged.
+        // Bare Idle can be navigation; recognize-only frames leave R0 unchanged. #1335: the mode is the
+        // policy-resolved one, the seam every other edge reads, never the raw hint.
         if (prevFlowVal == Flow.TaskUnassigned && nextFlowVal == Flow.Idle &&
-            (obs as? Observation.Screen)?.idleSurface == IdleSurface.NO_ORDERS && obs.modeHint == Mode.Online &&
+            (obs as? Observation.Screen)?.idleSurface == IdleSurface.NO_ORDERS &&
+            policy.resolveMode(obs.flow, obs.modeHint) == Mode.Online &&
             current.activeTask == null && current.activeJob != null && current.pendingDestructive == null
         ) {
             return current.withWakeIdIfDeadlineMoved(null, WindowStart.Live(obs.timestamp)) { wakeId ->

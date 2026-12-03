@@ -329,7 +329,7 @@ class SerializationRoundTripTest {
         )
         assertWakeJson<PendingWake>("""{"deadline":9000,"wakeId":7}""")
         assertWakeJson<PendingDestructive>(
-            """{"kind":"SESSION_END","since":1000,"deadline":3500,"reason":null,"authoritative":true,"armedFromFlow":null,"endFields":null,"absorbedRetireSince":900,"absorbedRetireDeadline":3400,"armedByTap":false,"wakeId":7,"servedFrom":null,"servedLastSeen":null,"windowFrom":1000}""",
+            """{"kind":"SESSION_END","since":1000,"deadline":3500,"reason":null,"authoritative":true,"armedFromFlow":null,"endFields":null,"absorbedRetireSince":900,"absorbedRetireDeadline":3400,"absorbedAbandonSince":null,"absorbedAbandonDeadline":null,"armedByTap":false,"wakeId":7,"servedFrom":null,"servedLastSeen":null,"windowFrom":1000}""",
         )
     }
 

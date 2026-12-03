@@ -1002,7 +1002,9 @@ NEW jobId the resume lookup can't reach (documented residual).
 second unassign confirmation was recognized but swallowed by the retro-mark gate, Idle appeared
 5 seconds later, and the next accept was absorbed into the abandoned job. Confirmation wording
 is not scope evidence. The next flow-bearing frame must be the Finding-offers screen, rule-declared
-`state.idleSurface: no_orders` (`IdleSurface.NO_ORDERS`), with `flow: idle` and `modeHint: online`.
+`state.idleSurface: no_orders` (`IdleSurface.NO_ORDERS`), with `flow: idle` and a policy-resolved
+Online mode (`TransitionPolicy.resolveMode`, the seam every other edge reads; for Idle that is the rule's
+`modeHint: online`, #1335).
 Bare `Flow.Idle` is insufficient: `navigation_generic` is also idle, and a full-screen navigation
 frame between confirmation and a surviving order must keep the job. Offline idle screens cannot
 trigger this close either. A bare Looking-for-offers/progress render can flash while a sibling order
@@ -1016,8 +1018,21 @@ Any task-flow frame cancels (the simpler retire-grace rule, without checking tas
 absorption; `OfferPresented` neither cancels nor commits, even past the deadline. `PostTask` clears
 the abandon so #596 owns closure. Those frame guards precede lazy expiry. The matching
 `GRACE_COMMIT` wake commits, as does any other non-task frame strictly past the deadline; a frame at
-the deadline does not. Commit calls `abandonActiveJob(region, pend.since)`, marking every still-OPEN
-task with `unassignedAt = pend.since` — the original marked idle instant, never the timer instant.
+the deadline does not. Commit calls `abandonActiveJob(region, pend.since, observedAt)`, marking every
+still-OPEN task with `unassignedAt = pend.since` — the original marked idle instant, never the timer
+instant — while the close's receipt re-price and settlement decisions are stamped at `observedAt`, the
+committing frame, exactly as the `TASK_RETIRE` commit stamps them (#1335). The abandon logs at INFO
+(a milestone: job id, a fixed reason and counts, no raw text).
+**A shift end inside the window absorbs the abandon (#1335).** A dash summary or an Offline frame arms
+`SESSION_END` over the standing `JOB_ABANDON` the way it absorbs a `TASK_RETIRE` (#1078): one builder,
+`sessionEndOverSlot`, records `absorbedAbandonSince`/`absorbedAbandonDeadline`, and the end's deadline is
+floored at the abandon's (at arm and at the summary's tighten; `recoveryHygiene` shifts the floor with the
+deadline). `endSession` then closes the job through `abandonActiveJob` at the abandon's `since` before the
+teardown, so the shift's open tasks end unassigned rather than force-stamped. There is no maturity gate,
+unlike the absorbed retire: the only contradiction an abandon has is a task frame, and that cancels the
+end and the absorbed abandon together, restoring absorption. Residual: an online resume that cancels a
+non-authoritative end drops the absorbed abandon with it (the job stays open), as it drops an absorbed
+retire.
 Recovery uses the generic `recoveryHygiene` remaining-window rebase and `pendingDeadlineTimers`
 re-arm; the kind and original `since` survive, while the wake ID is fresh.
 Open per phase: a dropoff until `isDeliveredEvidenced()` (`completedAt != null`, `unassignedAt == null`,

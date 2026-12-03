@@ -6,6 +6,8 @@ import cloud.trotter.log.gig.domain.capture.ReplayMetadata
 import cloud.trotter.log.gig.domain.model.event.AppEventType
 import cloud.trotter.log.gig.domain.model.event.payload.DeliveryPayload
 import cloud.trotter.log.gig.domain.model.event.payload.TaskUnassignedPayload
+import cloud.trotter.log.gig.domain.model.pay.ParsedPay
+import cloud.trotter.log.gig.domain.model.pay.ParsedPayItem
 import cloud.trotter.log.gig.domain.pipeline.Observation
 import cloud.trotter.log.gig.domain.pipeline.ObservationPayload
 import cloud.trotter.log.gig.domain.pipeline.TimeoutType
@@ -18,10 +20,12 @@ import cloud.trotter.log.gig.domain.state.Flow
 import cloud.trotter.log.gig.domain.state.FlowRegion
 import cloud.trotter.log.gig.domain.state.IdleSurface
 import cloud.trotter.log.gig.domain.state.Job
+import cloud.trotter.log.gig.domain.state.JobReceiptAnchors
 import cloud.trotter.log.gig.domain.state.Mode
 import cloud.trotter.log.gig.domain.state.ParsedFields
 import cloud.trotter.log.gig.domain.state.Platform
 import cloud.trotter.log.gig.domain.state.PlatformRegion
+import cloud.trotter.log.gig.domain.state.ReceiptCoverage
 import cloud.trotter.log.gig.domain.state.Regions
 import cloud.trotter.log.gig.domain.state.Session
 import cloud.trotter.log.gig.domain.state.Task
@@ -180,11 +184,91 @@ class UnassignIdleClosesJobTest {
     }
 
     @Test
-    fun `unassign then a marked offline idle frame keeps the job`() {
+    fun `unassign then a marked idle frame that does not resolve online keeps the job`() {
+        // #1335: the arming edge reads the policy-resolved mode; Idle resolves to its hint, and no hint to none.
+        for (hint in listOf(Mode.Offline, null)) {
+            val first = unassign()
+            val idle = machine.step(first.newState, frame(5_300L, Flow.Idle).copy(modeHint = hint))
+            assertEquals("job", region(idle.newState).activeJob?.jobId)
+            assertTrue(unassignedEffects(idle.effects).isEmpty())
+            if (hint == null) assertNull(region(idle.newState).pendingDestructive)
+        }
+    }
+
+    @Test
+    fun `a shift end inside the window absorbs the abandon and closes the job as abandoned`() {
+        // #1335: the dash summary and an offline frame both arm SESSION_END over the standing abandon.
         val first = unassign()
-        val offline = machine.step(first.newState, frame(5_300L, Flow.Idle).copy(modeHint = Mode.Offline))
-        assertEquals("job", region(offline.newState).activeJob?.jobId)
-        assertTrue(unassignedEffects(offline.effects).isEmpty())
+        val armed = machine.step(first.newState, frame(5_300L, Flow.Idle))
+        val abandon = region(armed.newState).pendingDestructive!!
+        for (end in listOf(
+            frame(6_000L, Flow.SessionEnded).copy(modeHint = Mode.Offline),
+            frame(6_000L, Flow.Idle).copy(modeHint = Mode.Offline),
+        )) {
+            val ended = machine.step(armed.newState, end)
+            val pending = region(ended.newState).pendingDestructive!!
+            assertEquals(DestructiveKind.SESSION_END, pending.kind)
+            assertEquals(abandon.since, pending.absorbedAbandonSince)
+            assertEquals(abandon.deadline, pending.absorbedAbandonDeadline)
+            assertTrue("absorbing never pulls the commit forward", pending.deadline >= abandon.deadline)
+            assertEquals("job", region(ended.newState).activeJob?.jobId)
+            assertTrue(unassignedEffects(ended.effects).isEmpty())
+
+            val committed = machine.step(ended.newState, wake(ended.newState))
+            val after = region(committed.newState)
+            assertNull(after.session)
+            assertNull(after.activeJob)
+            assertNull(after.pendingDestructive)
+            val abandoned = after.recentTasks.filter { it.jobId == "job" }
+            assertEquals(tasks.map { it.taskId }.toSet(), abandoned.map { it.taskId }.toSet())
+            abandoned.forEach { task ->
+                assertEquals(if (task.taskId == pickup.taskId) 200L else abandon.since, task.unassignedAt)
+                assertNull(task.completedAt)
+            }
+            assertOneUnassignPerTask(first.effects + armed.effects + ended.effects + committed.effects)
+        }
+    }
+
+    @Test
+    fun `a task frame that cancels the absorbing shift end keeps the job`() {
+        val armed = machine.step(unassign().newState, frame(5_300L, Flow.Idle))
+        val ended = machine.step(armed.newState, frame(6_000L, Flow.SessionEnded).copy(modeHint = Mode.Offline))
+        val resumed = machine.step(ended.newState, frame(7_000L, Flow.TaskPickupNavigation,
+            ParsedFields.TaskFields(phase = TaskPhase.PICKUP, subFlow = TaskSubFlow.NAVIGATION,
+                storeName = "Store B", customerNameHash = "sibling-customer")))
+        assertNull(region(resumed.newState).pendingDestructive)
+        assertEquals("job", region(resumed.newState).activeJob?.jobId)
+        assertTrue(unassignedEffects(resumed.effects).isEmpty())
+    }
+
+    @Test
+    fun `the abandon close stamps its receipt re-price with the committing frame`() {
+        // #1335: tasks carry the arming instant; the close's re-price decision carries the frame that commits it,
+        // as the TASK_RETIRE commit does.
+        val armed = machine.step(unassign().newState, frame(5_300L, Flow.Idle))
+        val before = region(armed.newState)
+        val job = requireNotNull(before.activeJob)
+        val delivered = Task("delivered", "job", TaskPhase.DROPOFF, customerNameHash = "delivered-customer",
+            startedAt = 100L, arrivedAt = 120L, completedAt = 140L)
+        val receipt = ParsedPay(appPayComponents = listOf(ParsedPayItem("Base Pay", 12.0)), customerTips = emptyList())
+        val seeded = armed.newState.copy(regions = armed.newState.regions.copy(platforms = mapOf(
+            platform to before.copy(
+                activeJob = job.copy(tasks = job.tasks + delivered),
+                recentTasks = before.recentTasks + delivered,
+                lastPostTaskFields = ParsedFields.PostTaskFields(
+                    totalPay = receipt.total, parsedPay = receipt, isExpanded = true),
+                lastPostTaskCoverage = ReceiptCoverage(taskIds = setOf(delivered.taskId)),
+                lastAnnouncedPostTaskTaskId = delivered.taskId,
+                jobReceiptAnchors = JobReceiptAnchors(jobId = "job", firstEnteredAt = 130L),
+            ),
+        )))
+        val pending = region(seeded).pendingDestructive!!
+        val closed = machine.step(seeded, wake(seeded))
+        assertNull(region(closed.newState).activeJob)
+        assertEquals(pending.since, region(closed.newState).recentTasks.single { it.taskId == "drop-a" }.unassignedAt)
+        val decision = requireNotNull(closed.decisions.of(platform).receiptReprice)
+        assertEquals(pending.deadline, decision.decidedAt)
+        assertEquals(setOf(delivered.taskId), decision.shares.keys)
     }
 
     @Test
