@@ -1,6 +1,7 @@
 package cloud.trotter.log.gig.core.state
 
 import cloud.trotter.log.gig.domain.format.Formats
+import cloud.trotter.log.gig.domain.model.chat.ChatLineKind
 import cloud.trotter.log.gig.domain.model.chat.ChatPersona
 import cloud.trotter.log.gig.domain.model.event.AppEventType
 import cloud.trotter.log.gig.domain.model.event.payload.SessionEndSource
@@ -90,7 +91,12 @@ internal fun EffectMap.diffMode(
                         ),
                     ),
                 )
-                add(AppEffect.UpdateBubble("Shift ended by hand.", ChatPersona.Dispatcher, sessionId = endedSessionId))
+                add(
+                    AppEffect.UpdateBubble(
+                        "Shift ended by hand.", ChatPersona.Dispatcher, sessionId = endedSessionId,
+                        kind = ChatLineKind.SESSION_SUMMARY,
+                    )
+                )
                 add(AppEffect.EndSession(prev.platform.name, sessionId = endedSessionId))
             } else if (offlineOverride != null) {
                 addAll(offlineOverride)
@@ -138,6 +144,7 @@ internal fun EffectMap.diffMode(
                             earnings?.let { "Shift ended. Earned $it" } ?: "Shift ended.",
                             ChatPersona.Dispatcher,
                             sessionId = endedSessionId,
+                            kind = ChatLineKind.SESSION_SUMMARY,
                         )
                     )
                     // #606: no CaptureScreenshot here — the dash_summary

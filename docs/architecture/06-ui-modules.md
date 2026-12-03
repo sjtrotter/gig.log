@@ -89,7 +89,7 @@ and `:feature:bubble` (#96/#867, the HUD redesign #1333 — the HUD's presentati
 - **Log.** `LogMapper` over the pure `JobGrouper` (one card per job; an accepted offer joins its job by
   `jobOfferHashes` first), `CashTipFold` (amount from the delivery PROJECTION, time from the latest cash adjustment;
   a later tip moves the card to the tip time) and `LogChatFilter` (Dispatcher/System chat lines only,
-  outcome/acknowledgement literals dropped, and a fail-closed guard over `PiiShapes`: a kept line never carries a
+  dropped by the producer-set `ChatLineKind` when it is not NOTE, never by matching text, and a fail-closed guard over `PiiShapes`: a kept line never carries a
   name shape, a customer lead-in, a mask or a hash). Expenses and fuel read the ledger projection, never a
   per-session event fold, so voids apply. `LogView` is a bottom-anchored reverse `LazyColumn` with a top fade and the
   compact hero + goal pill above it. `BubbleViewModel.logData` follows `presentation.cardSources` and only the log

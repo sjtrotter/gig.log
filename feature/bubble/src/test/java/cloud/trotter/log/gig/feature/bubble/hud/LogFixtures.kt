@@ -43,8 +43,10 @@ internal fun logUnassigned(job: String = "job", at: Long = 10_000) =
     AppEvent(AppEventType.TASK_UNASSIGNED, at, "dash",
         TaskUnassignedPayload(job, "pickup", TaskPhase.PICKUP, "Panera Bread", startedAt = 2_000,
             unassignedAt = at, jobOfferHashes = listOf("offer")))
-internal fun logChat(text: String, persona: ChatPersona = ChatPersona.Dispatcher, id: String = "line", at: Long = 500) =
-    ChatMessage(id, "dash", text, at, persona)
+internal fun logChat(
+    text: String, persona: ChatPersona = ChatPersona.Dispatcher, id: String = "line", at: Long = 500,
+    kind: ChatLineKind = ChatLineKind.NOTE,
+) = ChatMessage(id, "dash", text, at, persona, kind)
 
 internal fun logAccepted(hash: String = "offer", at: Long = 1_000, session: String? = "dash") =
     AppEvent(AppEventType.OFFER_ACCEPTED, at, session,

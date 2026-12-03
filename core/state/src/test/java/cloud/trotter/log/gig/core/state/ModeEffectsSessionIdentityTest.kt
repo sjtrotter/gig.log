@@ -1,5 +1,6 @@
 package cloud.trotter.log.gig.core.state
 
+import cloud.trotter.log.gig.domain.model.chat.ChatLineKind
 import cloud.trotter.log.gig.domain.capture.ReplayMetadata
 import cloud.trotter.log.gig.domain.model.event.AppEventType
 import cloud.trotter.log.gig.domain.model.event.payload.SessionStartPayload
@@ -77,6 +78,7 @@ class ModeEffectsSessionIdentityTest {
         val endBubble = effects.filterIsInstance<AppEffect.UpdateBubble>()
             .single { it.text.startsWith("Shift ended") }
         assertEquals(sessionA.sessionId, endBubble.sessionId)
+        assertEquals(ChatLineKind.SESSION_SUMMARY, endBubble.kind)
         assertTrue(effects.indexOf(endBubble) < effects.indexOf(logs[1]))
     }
 

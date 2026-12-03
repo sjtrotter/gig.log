@@ -1,6 +1,7 @@
 package cloud.trotter.log.gig.core.database.chat.mappers
 
 import cloud.trotter.log.gig.core.database.chat.ChatMessageEntity
+import cloud.trotter.log.gig.domain.model.chat.ChatLineKind
 import cloud.trotter.log.gig.domain.model.chat.ChatMessage
 import cloud.trotter.log.gig.domain.model.chat.ChatPersona
 
@@ -14,7 +15,9 @@ fun ChatMessageEntity.toDomain(): ChatMessage {
         dashId = this.dashId, // Mapped!
         text = this.text,
         timestamp = this.timestamp,
-        persona = persona
+        persona = persona,
+        // An unrecognized stored kind reads as NOTE: the log shows the line rather than lose it.
+        kind = ChatLineKind.entries.firstOrNull { it.name == this.kind } ?: ChatLineKind.NOTE,
     )
 }
 
@@ -38,6 +41,7 @@ fun ChatMessage.toEntity(): ChatMessageEntity {
         text = this.text,
         timestamp = this.timestamp,
         personaType = type,
-        personaName = this.persona.displayName
+        personaName = this.persona.displayName,
+        kind = this.kind.name,
     )
 }

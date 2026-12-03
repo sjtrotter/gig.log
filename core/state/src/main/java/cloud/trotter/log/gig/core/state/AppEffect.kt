@@ -9,6 +9,7 @@ import cloud.trotter.log.gig.domain.state.AcceptedOfferEconomics
 import cloud.trotter.log.gig.domain.state.Job
 import cloud.trotter.log.gig.domain.state.PendingOffer
 import cloud.trotter.log.gig.domain.state.Platform
+import cloud.trotter.log.gig.domain.model.chat.ChatLineKind
 import cloud.trotter.log.gig.domain.model.chat.ChatPersona
 import cloud.trotter.log.gig.domain.model.event.AppEvent
 import cloud.trotter.log.gig.domain.model.offer.ParsedOffer
@@ -81,6 +82,8 @@ sealed class AppEffect {
          * travels WITH the effect instead of being re-derived at the edge.
          */
         val sessionId: String? = null,
+        /** What the line says, so a reader drops by kind and never matches [text] (#1351). */
+        val kind: ChatLineKind = ChatLineKind.NOTE,
     ) : AppEffect() {
         override val effectKey: String? get() =
             dedupeScope?.let { "bubble:$it:${persona.id}:${text.hashCode()}" }

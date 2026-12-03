@@ -1,16 +1,11 @@
 package cloud.trotter.log.gig.feature.bubble.hud
 
+import cloud.trotter.log.gig.domain.model.chat.ChatLineKind
 import cloud.trotter.log.gig.domain.model.chat.ChatMessage
 import cloud.trotter.log.gig.domain.model.chat.ChatPersona
 import cloud.trotter.log.gig.domain.privacy.PiiShapes
 
 object LogChatFilter {
-    // EffectMap.outcomeCardText
-    private val outcomes = setOf("Offer accepted", "Offer declined", "Offer expired", "Offer not taken")
-    // OfferEffects: exact-match acknowledgements, already represented by the offer outcome.
-    private val acknowledgements = setOf("Accepting…", "Declining…")
-    // Prefix-match copy from OfferEffects and ModeEffects, represented by outcomes and shift figures.
-    private val acknowledgementPrefixes = listOf("Already declined", "Shift ended")
     private val tags = Regex("<[^>]*>")
     private val breaks = Regex("<br\\b[^>]*>|</(?:p|div|li|h[1-6]|blockquote|ul|ol)\\s*>", RegexOption.IGNORE_CASE)
     private val unresolvedEntity = Regex("&(?:#[xX]?[0-9a-fA-F]+|[a-zA-Z]+);")
@@ -36,12 +31,10 @@ object LogChatFilter {
     /** The sole text owner: privacy checks and the row consume this same normalized value. */
     fun kept(msg: ChatMessage): String? {
         if (msg.persona != ChatPersona.Dispatcher && msg.persona != ChatPersona.System) return null
+        // The producer's kind marks a line the log already shows as an event (#1351); the text is never matched.
+        if (msg.kind != ChatLineKind.NOTE) return null
         val text = plainText(msg.text)
         if (!safeText(text)) return null
-        if (msg.persona == ChatPersona.Dispatcher) {
-            if (text.removeSuffix(", replaced by a new offer") in outcomes || text in acknowledgements ||
-                acknowledgementPrefixes.any { text.startsWith(it) }) return null
-        }
         return text // Unknown dispatcher/system copy fails open after the privacy guard.
     }
 

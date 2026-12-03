@@ -81,7 +81,7 @@ class BubbleManagerTest {
             .notify(eq(BubbleManager.BUBBLE_NOTIFICATION_ID), notifications.capture())
         val texts = argumentCaptor<String>()
         verifyBlocking(fixture.chat, after(100).times(1)) {
-            saveMessage(eq(sessionId), texts.capture(), eq(ChatPersona.Dispatcher))
+            saveMessage(eq(sessionId), texts.capture(), eq(ChatPersona.Dispatcher), any())
         }
         verifyNoMoreInteractions(fixture.chat)
         assertEquals(expectedLine, texts.firstValue)
@@ -95,13 +95,13 @@ class BubbleManagerTest {
 
     private fun assertNoCue(fixture: Fixture) {
         fixture.manager.startSession(sessionId, Platform.DoorDash.name)
-        verifyBlocking(fixture.chat, timeout(5_000)) { saveMessage(eq(sessionId), any(), eq(ChatPersona.Dispatcher)) }
+        verifyBlocking(fixture.chat, timeout(5_000)) { saveMessage(eq(sessionId), any(), eq(ChatPersona.Dispatcher), any()) }
         verifyBlocking(fixture.chat, after(500).times(1)) {
-            saveMessage(eq(sessionId), any(), eq(ChatPersona.Dispatcher))
+            saveMessage(eq(sessionId), any(), eq(ChatPersona.Dispatcher), any())
         }
         val texts = argumentCaptor<String>()
         verifyBlocking(fixture.chat) {
-            saveMessage(eq(sessionId), texts.capture(), eq(ChatPersona.Dispatcher))
+            saveMessage(eq(sessionId), texts.capture(), eq(ChatPersona.Dispatcher), any())
         }
         assertTrue(texts.firstValue.startsWith("DoorDash shift started"))
         val notification = argumentCaptor<Notification>()

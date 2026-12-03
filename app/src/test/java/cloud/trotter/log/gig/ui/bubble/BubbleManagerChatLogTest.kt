@@ -67,7 +67,7 @@ class BubbleManagerChatLogTest {
         } finally {
             Timber.uproot(tree)
         }
-        verifyBlocking(chatRepository, timeout(5_000).times(1)) { saveMessage(eq("sess-1"), any(), any()) }
+        verifyBlocking(chatRepository, timeout(5_000).times(1)) { saveMessage(eq("sess-1"), any(), any(), any()) }
         check(tree.records.any { it.priority == Log.INFO && it.tag == "Chat" && it.message.contains("offer posted [Offer]") }) {
             "the chat row must log its 'offer posted' milestone: ${tree.records}"
         }
