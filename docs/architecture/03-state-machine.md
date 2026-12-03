@@ -65,6 +65,14 @@ the re-based window is the fire itself, committing a figure nothing was on scree
 agreeing read clears the flag without extending the deadline; a different value replaces the park.
 **An equal-value read on a DIFFERENT surface RE-PARKS there** (the keep arm requires
 `flow == pend.flow`), since inheriting the old surface leaves the park owned by a screen that had left.
+**The resume re-admits the screen (#1056).** `FrameGate` drops the unchanged pill behind a timer-confirmed
+resume, so the fresh read that confirms a re-based park never came, and a figure first seen while Paused stayed stale
+until the pill changed. `ModeEffects.diffMode` now emits `AppEffect.ReadmitScreen(platform)` on every non-Online →
+Online edge that keeps the SAME session (a Paused resume, an Offline-to-Online heal), outside any `MODE_TO_ONLINE`
+override; a fresh session needs none because its start clears every park. `SideEffectEngine` routes it to the
+accessibility pipeline's gate (see 01-sensor-pipelines). It is unkeyed and external, so a recovery replay skips it,
+which is safe because a restarted process starts with an empty gate. The re-admitted frame is the sighting #1055 H1 asks
+for; nothing commits without it (`ResumeReadmissionTest`).
 **(b) BOTH feeds go through the gate** — the on-dash pill (`IdleFields.sessionPay`) and the receipt's
 "This dash so far" (`PostTaskFields.sessionEarnings`), read off the SAME wheel via
 `parseGlyphCurrency`; for the settled re-render to be admittable at all, `PostTaskFields.dedupeHash`

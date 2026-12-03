@@ -17,7 +17,11 @@ a fail-closed **rulesets-not-loaded** gate (#432), then **sensitive**/**noise** 
 gate, #399), then **disabled-platform** (defense-in-depth), then **UNKNOWN** (captured to disk for
 triage, never forwarded to the state machine). Snapshots are attributed to the window's *real*
 package (not the event's), so our own overlay is dropped (#4 / PR #334). Frame admission is
-`FrameGate` (identity dedup + content-hash rolling suppression of UNKNOWN frames, #360). Its UNKNOWN suppressor
+`FrameGate` (identity dedup + content-hash rolling suppression of UNKNOWN frames, #360). `FrameGate.forget(platform)`
+(#1056) is the one outside write to `lastIdentity`: `AccessibilityPipeline` implements `:domain`'s `ScreenReadmission`
+with it, and the effect engine calls it on a same-session resume so the unchanged screen is admitted once more. It
+clears only when that platform's frame set `lastIdentity` (the gate records the admitting frame's platform, since an
+identity names none), leaves UNKNOWN suppression alone, and never touches the notification pipeline's own gate. Its UNKNOWN suppressor
 (`UnknownSuppressor`: a 32-hash LRU, 200 frames per burst across every platform, re-armed after 30 quiet minutes,
 #597) gates the diagnostic stream: recognition health, the shadow worker, the parse-shortfall count, the census
 publisher and its boundary read, and the census envelope hold. What a debug build SAVES to disk has its own limit

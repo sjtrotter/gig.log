@@ -17,6 +17,7 @@ import cloud.trotter.log.gig.domain.model.state.TimeoutEvent
 import cloud.trotter.log.gig.domain.pipeline.EffectVerb
 import cloud.trotter.log.gig.domain.pipeline.PermissionTier
 import cloud.trotter.log.gig.domain.pipeline.RequestedEffect
+import cloud.trotter.log.gig.domain.pipeline.ScreenReadmission
 import cloud.trotter.log.gig.domain.pipeline.TimeoutType
 import cloud.trotter.log.gig.core.state.AppEffect
 import cloud.trotter.log.gig.core.state.EffectExecutor
@@ -65,6 +66,8 @@ class SideEffectEngine @Inject constructor(
     private val permissionTierChecker: PermissionTierChecker,
     private val capabilityGrants: RuleCapabilityGrants,
     private val metadataProvider: MetadataProvider,
+    /** #1056: the accessibility pipeline's frame gate, reached only through this one call. */
+    private val screenReadmission: ScreenReadmission,
     @param:DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
     /**
      * Every instant this engine reads (#1271 seam): throttle stamps, loopback/timeout timestamps,
@@ -426,6 +429,7 @@ class SideEffectEngine @Inject constructor(
                 odometerEffectHandler.onSessionStarted(effect.sessionId)
             }
             is AppEffect.EndSession -> bubbleManager.endSession(effect.platformName, effect.sessionId)
+            is AppEffect.ReadmitScreen -> screenReadmission.readmit(effect.platform)
             is AppEffect.StartOdometer -> odometerEffectHandler.startUp()
             is AppEffect.StopOdometer -> odometerEffectHandler.shutDown()
             is AppEffect.PauseOdometer -> odometerEffectHandler.pause()
@@ -871,6 +875,8 @@ class SideEffectEngine @Inject constructor(
         is AppEffect.SpeakOffer,
         is AppEffect.PostOfferChat,
         is AppEffect.PostOfferNotification,
+        // #1056: a restarted process has an empty frame gate, so a replayed resume has nothing to re-admit.
+        is AppEffect.ReadmitScreen,
         -> true
         else -> false
     }

@@ -31,6 +31,7 @@ import cloud.trotter.log.gig.domain.model.state.TimeoutEvent
 import cloud.trotter.log.gig.domain.pipeline.EffectVerb
 import cloud.trotter.log.gig.domain.pipeline.NodeRef
 import cloud.trotter.log.gig.domain.pipeline.RequestedEffect
+import cloud.trotter.log.gig.domain.pipeline.ScreenReadmission
 import cloud.trotter.log.gig.domain.pipeline.TimeoutType
 import cloud.trotter.log.gig.domain.model.accessibility.BoundingBox
 import cloud.trotter.log.gig.domain.state.Platform
@@ -114,6 +115,10 @@ class SideEffectEngineTest {
         on { hasBeenFired(any()) } doReturn false
     }
     private val ttsEffectHandler: TtsEffectHandler = mock()
+
+    /** #1056: every platform the engine asked the frame gate to re-admit, in order. */
+    private val readmitted = mutableListOf<Platform>()
+    private val screenReadmission = ScreenReadmission { readmitted += it }
     private val addOnSpeech = MutableStateFlow(AddOnSpeech.JOB_TOTALS)
 
     /** Default: every tier granted — individual tests stub denial. */
@@ -143,6 +148,7 @@ class SideEffectEngineTest {
         permissionTierChecker = permissionTierChecker,
         capabilityGrants = capabilityGrants,
         metadataProvider = MetadataProvider { "{}" },
+        screenReadmission = screenReadmission,
         defaultDispatcher = defaultDispatcher,
     )
 
@@ -1421,4 +1427,28 @@ class SideEffectEngineTest {
         assertEquals(Observation.Loopback.EFFECT_ARRIVAL_ESTIMATED, (collected.single() as Observation.Loopback).effect)
     }
 
+
+    // =========================================================================
+    // #1056 — a confirmed resume re-admits the platform's screen
+    // =========================================================================
+
+    @Test
+    fun `ReadmitScreen reaches the frame gate for its platform`() = runTest {
+        val engine = buildEngine(StandardTestDispatcher(testScheduler))
+
+        engine.process(AppEffect.ReadmitScreen(Platform.DoorDash))
+        runCurrent()
+
+        assertEquals(listOf(Platform.DoorDash), readmitted)
+    }
+
+    @Test
+    fun `ReadmitScreen is skipped on a recovery replay - the restarted gate is empty`() = runTest {
+        val engine = buildEngine(StandardTestDispatcher(testScheduler))
+
+        engine.process(AppEffect.ReadmitScreen(Platform.DoorDash), recovering = true)
+        runCurrent()
+
+        assertTrue(readmitted.isEmpty())
+    }
 }

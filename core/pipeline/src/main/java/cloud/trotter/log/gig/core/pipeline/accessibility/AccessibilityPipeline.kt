@@ -1,6 +1,7 @@
 package cloud.trotter.log.gig.core.pipeline.accessibility
 
 import cloud.trotter.log.gig.domain.pipeline.PipelineRegistry
+import cloud.trotter.log.gig.domain.pipeline.ScreenReadmission
 import android.view.accessibility.AccessibilityEvent
 import cloud.trotter.log.gig.domain.settings.PlatformPreferences
 import cloud.trotter.log.gig.domain.pipeline.Observation
@@ -64,7 +65,7 @@ class AccessibilityPipeline @Inject constructor(
     private val clock: Clock = Clock.systemUTC(),
     /** #1634: whether a tap's window is read for click evidence; [ClickEvidenceArming.OFF] reads none. */
     private val clickArming: ClickEvidenceArming = ClickEvidenceArming.OFF,
-) {
+) : ScreenReadmission {
     companion object {
         const val SCREEN_PIPELINE_ID = PipelineRegistry.SCREEN_PIPELINE_ID
         const val CLICK_PIPELINE_ID = "accessibility.click"
@@ -72,6 +73,13 @@ class AccessibilityPipeline @Inject constructor(
 
     /** Identity dedup + content-bearing UNKNOWN suppression (#360). */
     private val frameGate = FrameGate()
+
+    /**
+     * #1056: a confirmed resume re-admits [platform]'s unchanged screen once, so a running total parked
+     * before the pause gets the fresh sighting it waits for. Only this pipeline's gate; the notification
+     * pipeline keeps its own.
+     */
+    override fun readmit(platform: Platform) = frameGate.forget(platform)
 
     // ── Source flows ────────────────────────────────────────────────────
 

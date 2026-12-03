@@ -4,6 +4,7 @@ import cloud.trotter.log.gig.domain.capture.ReplayMetadata
 import cloud.trotter.log.gig.domain.state.Flow
 import cloud.trotter.log.gig.domain.state.Mode
 import cloud.trotter.log.gig.domain.state.ParsedFields
+import cloud.trotter.log.gig.domain.state.Platform
 import cloud.trotter.log.gig.domain.pipeline.Observation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -231,5 +232,41 @@ class FrameGateTest {
         val later = 2_000L + gapMs + 60_000L
         assertFalse(suppressor.shouldCapture(1, nowMs = later)) // seen — still deduped
         assertTrue(suppressor.shouldCapture(3, nowMs = later + 1_000L)) // new hash captures
+    }
+
+    // #1056: after a confirmed resume the state layer asks the gate to look at a platform's screen again.
+
+    @Test
+    fun `after forget an identical frame is admitted once, then dedups again`() {
+        val gate = FrameGate()
+        assertTrue(gate.admit(screen("main_map_idle"), contentHash = null))
+        assertFalse(gate.admit(screen("main_map_idle"), contentHash = null))
+
+        gate.forget(Platform.DoorDash)
+
+        assertTrue("re-admitted once", gate.admit(screen("main_map_idle"), contentHash = null))
+        assertFalse("then the ordinary dedup again", gate.admit(screen("main_map_idle"), contentHash = null))
+    }
+
+    @Test
+    fun `forget for another platform keeps the last identity`() {
+        val gate = FrameGate()
+        assertTrue(gate.admit(screen("main_map_idle"), contentHash = null))
+
+        gate.forget(Platform.Uber)
+
+        assertFalse("not Uber's frame, so nothing is forgotten", gate.admit(screen("main_map_idle"), contentHash = null))
+    }
+
+    @Test
+    fun `forget does not reset UNKNOWN suppression`() {
+        val gate = FrameGate()
+        assertTrue(gate.admit(unknown(), contentHash = 5))
+        assertTrue(gate.admit(screen("main_map_idle"), contentHash = null))
+
+        gate.forget(Platform.DoorDash)
+
+        assertFalse("the seen UNKNOWN layout stays suppressed", gate.admit(unknown(), contentHash = 5))
+        assertTrue(gate.admit(screen("main_map_idle"), contentHash = null))
     }
 }

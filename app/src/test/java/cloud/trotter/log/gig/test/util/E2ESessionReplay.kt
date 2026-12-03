@@ -52,6 +52,7 @@ import cloud.trotter.log.gig.domain.model.accessibility.UiNode
 import cloud.trotter.log.gig.domain.model.event.EventMetadata
 import cloud.trotter.log.gig.domain.model.state.StateEvent
 import cloud.trotter.log.gig.domain.pipeline.Observation
+import cloud.trotter.log.gig.domain.pipeline.ScreenReadmission
 import cloud.trotter.log.gig.domain.pipeline.UNKNOWN_TARGET
 import cloud.trotter.log.gig.domain.state.AppState
 import cloud.trotter.log.gig.domain.state.ParsedFields
@@ -243,6 +244,8 @@ class E2ESessionReplay(
             permissionTierChecker = PermissionTierChecker(app, accessibility.source),
             capabilityGrants = grants,
             metadataProvider = metadata,
+            // Frame-identity dedup is not modelled here (see the class KDoc), so there is no gate to re-admit.
+            screenReadmission = ScreenReadmission { },
             defaultDispatcher = dispatcher,
             clock = clock,
         )

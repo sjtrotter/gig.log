@@ -3,6 +3,7 @@ package cloud.trotter.log.gig.core.pipeline
 import cloud.trotter.log.gig.domain.pipeline.Observation
 import cloud.trotter.log.gig.domain.pipeline.ObservationIdentity
 import cloud.trotter.log.gig.domain.pipeline.identity
+import cloud.trotter.log.gig.domain.state.Platform
 import timber.log.Timber
 import cloud.trotter.log.gig.domain.pipeline.UNKNOWN_TARGET
 
@@ -24,6 +25,10 @@ import cloud.trotter.log.gig.domain.pipeline.UNKNOWN_TARGET
  *    re-captured — ~66% of May's capture volume. UNKNOWN frames are now keyed
  *    by a content hash (tree `stableHash` / notification `contentHash`) in a
  *    rolling seen-set, separate from `lastIdentity`.
+ *
+ * [forget] (#1056) is the one way state outside the gate clears `lastIdentity`: after a confirmed resume
+ * the unchanged screen has to reach the state machine once more. `admit` runs on the sensing upstream
+ * and `forget` on the effect engine's worker, so both hold the gate's lock.
  */
 internal class FrameGate(
     private val unknownSuppressor: UnknownSuppressor = UnknownSuppressor(),
@@ -36,6 +41,9 @@ internal class FrameGate(
      * never touch it, so their dedup stays pure-identity.
      */
     private var lastNotificationContentHash: Int? = null
+
+    /** The platform of the frame that set [lastIdentity] (#1056); identities do not name their platform. */
+    private var lastPlatform: Platform? = null
 
     /**
      * @param contentHash content-bearing hash for UNKNOWN frames (null = no
@@ -62,6 +70,7 @@ internal class FrameGate(
      * @return true if the frame should be captured (and, for known targets,
      *   forwarded onward).
      */
+    @Synchronized
     fun admit(obs: Observation, contentHash: Int?, mixNotificationContent: Boolean = true): Boolean {
         // Null identity = never dedup (#366: clicks). It still CLEARS
         // lastIdentity below, preserving the old behavior where a click's
@@ -79,10 +88,28 @@ internal class FrameGate(
         if (target != UNKNOWN_TARGET) {
             lastIdentity = identity
             lastNotificationContentHash = if (isMixableNotification) contentHash else null
+            lastPlatform = obs.platform
             return true
         }
         if (contentHash == null) return true
         return unknownSuppressor.shouldCapture(contentHash, obs.timestamp)
+    }
+
+    /**
+     * #1056: forget the last admitted identity when [platform]'s frame set it, so the next identical frame
+     * is admitted once and then dedups as before. Another platform's last identity is kept: that platform's
+     * next frame already differs from it. UNKNOWN suppression is not touched.
+     */
+    @Synchronized
+    fun forget(platform: Platform) {
+        if (lastIdentity == null || lastPlatform != platform) {
+            Timber.tag("Pipeline").d("Readmit %s: last admitted frame is not its own, nothing to forget", platform.wire)
+            return
+        }
+        lastIdentity = null
+        lastNotificationContentHash = null
+        lastPlatform = null
+        Timber.tag("Pipeline").d("Readmit %s: last identity forgotten, the next frame is admitted", platform.wire)
     }
 }
 
