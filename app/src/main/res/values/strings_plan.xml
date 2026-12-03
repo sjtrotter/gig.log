@@ -36,4 +36,11 @@
     <string name="stores_see_all">See all stores</string>
     <string name="stores_title">Stores</string>
     <string name="stores_could_not_load_what">Stores</string>
+    <!-- The store list (#1484): stores rank by profit per delivery once they have the minimum deliveries. -->
+    <string name="stores_title_profit_per_delivery">YOUR STORES, BY PROFIT PER DELIVERY</string>
+    <string name="stores_sort_profit_per_delivery">Profit/delivery</string>
+    <!-- %1$d is the deliveries a store needs before it takes a rank: "Ranked at 5+ deliveries". -->
+    <string name="stores_ranked_minimum_format">Ranked at %1$d+ deliveries</string>
+    <!-- %1$d is the same minimum. -->
+    <string name="stores_none_ranked_format">No store has %1$d deliveries yet.</string>
 </resources>

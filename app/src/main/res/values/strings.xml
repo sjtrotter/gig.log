@@ -236,7 +236,6 @@
     <string name="patterns_tab_store_detail_avg">Average wait</string>
     <!-- #979: store cards → leaderboard (brief §6) -->
     <string name="patterns_tab_leaderboard_rank_format">#%1$d</string>
-    <string name="patterns_tab_leaderboard_sort_net">By profit</string>
     <string name="patterns_tab_leaderboard_sort_wait">By wait</string>
     <string name="patterns_tab_leaderboard_sort_recent">Recent</string>
     <string name="patterns_tab_leaderboard_wait_suffix">usual wait</string>
@@ -722,7 +721,6 @@
         <item quantity="one">Learned from %d delivery</item>
         <item quantity="other">Learned from %d deliveries</item>
     </plurals>
-    <string name="patterns_tab_stores_title_by_net">YOUR STORES, BY PROFIT</string>
     <string name="common_loading">Loading</string>
     <!-- ui/components/RecordsStatusViews.kt: the records states the hub and the Playbook share. -->
     <string name="records_updating">Updating records</string>

@@ -150,13 +150,17 @@ internal object ScreenshotData {
         minCoverageHours = EarningsHeatmapCalculator.DEFAULT_MIN_COVERAGE_HOURS,
     )
 
-    /** Five stores, made up; "Sample Tacos" waits long enough to be flagged. */
+    /**
+     * Six stores, made up; "Sample Tacos" waits long enough to be flagged, and "Sample Bakery" pays the most per
+     * delivery on too few deliveries to take a rank (#1484).
+     */
     val storeCards = listOf(
         store("Sample Grocery", "#12", 42, 44, 512.30, 401.10, 480_000L, 1_020_000L),
         store("Sample Pizza", "#3", 31, 31, 287.40, 231.60, 270_000L, 600_000L),
         store("Sample Noodles", "#7", 18, 18, 176.20, 139.80, 390_000L, 840_000L),
         store("Sample Tacos", "#21", 12, 12, 101.50, 80.10, 600_000L, 1_320_000L),
         store("Sample Pharmacy", "#5", 9, 9, 78.30, 61.90, 240_000L, 420_000L),
+        store("Sample Bakery", "#9", 3, 3, 44.10, 36.90, 210_000L, 360_000L),
     )
 
     private fun store(

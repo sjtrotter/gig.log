@@ -44,8 +44,9 @@ import cloud.trotter.log.gig.ui.components.UpdatingRecordsLine
 
 /**
  * Stores (#1513), opened from the Plan tab's "See all stores": every store on record, lifetime, with the sort chips
- * (By profit / By wait / Recent). The same rows and detail sheet as the tab's top three ([StoreLeaderboard]). Title
- * bar with Back; the shared states.
+ * (Profit/delivery / By wait / Recent). The same rows and detail sheet as the tab's top three ([StoreLeaderboard]).
+ * Under the profit sort the ranked stores come first and the stores below the minimum follow without a rank, the
+ * minimum said once above the rows (#1484). Title bar with Back; the shared states.
  */
 @Composable
 fun StoresScreen(onBack: () -> Unit, viewModel: StoresViewModel = hiltViewModel()) {
@@ -94,7 +95,7 @@ internal fun StoresContent(uiState: StoresUiState, onBack: () -> Unit, onRetry: 
 @Composable
 private fun StoresList(uiState: StoresUiState) {
     val c = AppTheme.colors
-    var sort by rememberSaveable { mutableStateOf(LeaderboardSort.NET) }
+    var sort by rememberSaveable { mutableStateOf(LeaderboardSort.PROFIT_PER_DELIVERY) }
     AllTimeBadge()
     AppCard(Modifier.fillMaxWidth()) {
         if (uiState.cards.isEmpty()) {
@@ -113,7 +114,11 @@ private fun StoresList(uiState: StoresUiState) {
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(12.dp))
-            StoreLeaderboard(uiState.cards, PatternsModel.sortedStores(uiState.cards, sort))
+            if (sort == LeaderboardSort.PROFIT_PER_DELIVERY) {
+                RankedMinimumLabel()
+                Spacer(Modifier.height(10.dp))
+            }
+            StoreLeaderboard(uiState.cards, PatternsModel.leaderboard(uiState.cards, sort))
         }
     }
 }

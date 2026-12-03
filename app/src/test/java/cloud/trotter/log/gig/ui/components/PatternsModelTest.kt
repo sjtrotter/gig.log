@@ -7,8 +7,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * #979 — the Patterns tab leaderboard sort orders, the wait-outlier predicate, and the heatmap
- * Rate/Hours toggle's cell-value selection. Compose-free, per the [WindowLabel] precedent: the
+ * #979 — the store leaderboard's sort orders and rank numbers (the profit ranking itself is
+ * `StoreRankingTest`, #1484) and the wait-outlier predicate. Compose-free, per the [WindowLabel] precedent: the
  * interesting part is sort/threshold reasoning, and it should be provable without rendering.
  */
 class PatternsModelTest {
@@ -39,18 +39,49 @@ class PatternsModelTest {
         lastSeenAt = lastSeenAt,
     )
 
-    // ── sortedStores ────────────────────────────────────────────────────
+    // ── leaderboard / topStores ─────────────────────────────────────────
 
-    @Test fun `NET sorts highest net first`() {
-        val cards = listOf(card("a", net = 10.0), card("b", net = 30.0), card("c", net = 20.0))
-        val sorted = PatternsModel.sortedStores(cards, PatternsModel.LeaderboardSort.NET)
-        assertEquals(listOf("b", "c", "a"), sorted.map { it.storeKey })
+    private fun List<PatternsModel.LeaderboardLine>.keys() = map { it.card.storeKey }
+    private fun List<PatternsModel.LeaderboardLine>.ranks() = map { it.rank }
+
+    @Test fun `PROFIT_PER_DELIVERY ranks by profit per delivery, not total profit`() {
+        val cards = listOf(
+            card("busy", net = 200.0, deliveries = 40), // $5 each
+            card("good", net = 60.0, deliveries = 5), // $12 each
+            card("mid", net = 90.0, deliveries = 10), // $9 each
+        )
+        val lines = PatternsModel.leaderboard(cards, PatternsModel.LeaderboardSort.PROFIT_PER_DELIVERY)
+        assertEquals(listOf("good", "mid", "busy"), lines.keys())
+        assertEquals(listOf(1, 2, 3), lines.ranks())
     }
 
-    @Test fun `NET breaks ties by name for determinism`() {
-        val cards = listOf(card("z", chainDisplay = "Zebra", net = 10.0), card("a", chainDisplay = "Apple", net = 10.0))
-        val sorted = PatternsModel.sortedStores(cards, PatternsModel.LeaderboardSort.NET)
-        assertEquals(listOf("Apple", "Zebra"), sorted.map { it.chainDisplay })
+    @Test fun `PROFIT_PER_DELIVERY lists stores below the minimum after the ranked ones, without a rank`() {
+        val cards = listOf(
+            card("lucky", net = 40.0, deliveries = 1), // $40 on one trip
+            card("ranked", net = 50.0, deliveries = 5),
+            card("four", net = 32.0, deliveries = 4),
+        )
+        val lines = PatternsModel.leaderboard(cards, PatternsModel.LeaderboardSort.PROFIT_PER_DELIVERY)
+        assertEquals(listOf("ranked", "lucky", "four"), lines.keys())
+        assertEquals(listOf(1, null, null), lines.ranks())
+    }
+
+    @Test fun `the top stores take only ranked stores`() {
+        val cards = listOf(
+            card("lucky", net = 40.0, deliveries = 1),
+            card("a", net = 60.0, deliveries = 5),
+            card("b", net = 50.0, deliveries = 5),
+            card("c", net = 40.0, deliveries = 5),
+            card("d", net = 30.0, deliveries = 5),
+        )
+        val top = PatternsModel.topStores(cards, 3)
+        assertEquals(listOf("a", "b", "c"), top.keys())
+        assertEquals(listOf(1, 2, 3), top.ranks())
+    }
+
+    @Test fun `with no store at the minimum the top stores are empty`() {
+        val cards = listOf(card("a", net = 40.0, deliveries = 4), card("b", net = 10.0, deliveries = 1))
+        assertTrue(PatternsModel.topStores(cards, 3).isEmpty())
     }
 
     @Test fun `WAIT sorts shortest usual wait first`() {
@@ -59,8 +90,9 @@ class PatternsModelTest {
             card("fast", p50DwellMillis = 60_000L),
             card("mid", p50DwellMillis = 300_000L),
         )
-        val sorted = PatternsModel.sortedStores(cards, PatternsModel.LeaderboardSort.WAIT)
-        assertEquals(listOf("fast", "mid", "slow"), sorted.map { it.storeKey })
+        val lines = PatternsModel.leaderboard(cards, PatternsModel.LeaderboardSort.WAIT)
+        assertEquals(listOf("fast", "mid", "slow"), lines.keys())
+        assertEquals(listOf(1, 2, 3), lines.ranks())
     }
 
     @Test fun `WAIT sorts a store with no wait sample to the bottom`() {
@@ -68,41 +100,19 @@ class PatternsModelTest {
             card("unsampled", p50DwellMillis = null),
             card("sampled", p50DwellMillis = 60_000L),
         )
-        val sorted = PatternsModel.sortedStores(cards, PatternsModel.LeaderboardSort.WAIT)
-        assertEquals(listOf("sampled", "unsampled"), sorted.map { it.storeKey })
+        val lines = PatternsModel.leaderboard(cards, PatternsModel.LeaderboardSort.WAIT)
+        assertEquals(listOf("sampled", "unsampled"), lines.keys())
     }
 
-    @Test fun `RECENT sorts most recently seen first`() {
-        val cards = listOf(card("old", lastSeenAt = 100L), card("new", lastSeenAt = 300L), card("mid", lastSeenAt = 200L))
-        val sorted = PatternsModel.sortedStores(cards, PatternsModel.LeaderboardSort.RECENT)
-        assertEquals(listOf("new", "mid", "old"), sorted.map { it.storeKey })
-    }
-
-    // ── maxNet / netBarFraction ─────────────────────────────────────────
-
-    @Test fun `maxNet is the highest net across the list`() {
-        val cards = listOf(card("a", net = 10.0), card("b", net = 55.0), card("c", net = -20.0))
-        assertEquals(55.0, PatternsModel.maxNet(cards), 0.0)
-    }
-
-    @Test fun `maxNet of an empty list is zero`() {
-        assertEquals(0.0, PatternsModel.maxNet(emptyList()), 0.0)
-    }
-
-    @Test fun `the number-1 store's own bar fraction is 1`() {
-        assertEquals(1f, PatternsModel.netBarFraction(net = 55.0, maxNet = 55.0), 0.0001f)
-    }
-
-    @Test fun `a store at half the leader's net renders a half bar`() {
-        assertEquals(0.5f, PatternsModel.netBarFraction(net = 25.0, maxNet = 50.0), 0.0001f)
-    }
-
-    @Test fun `negative net renders an empty bar, never a negative fraction`() {
-        assertEquals(0f, PatternsModel.netBarFraction(net = -10.0, maxNet = 50.0), 0.0001f)
-    }
-
-    @Test fun `a non-positive maxNet renders an empty bar for every store`() {
-        assertEquals(0f, PatternsModel.netBarFraction(net = 5.0, maxNet = 0.0), 0.0001f)
+    @Test fun `RECENT sorts most recently seen first and numbers every store`() {
+        val cards = listOf(
+            card("old", lastSeenAt = 100L),
+            card("new", lastSeenAt = 300L, deliveries = 1),
+            card("mid", lastSeenAt = 200L),
+        )
+        val lines = PatternsModel.leaderboard(cards, PatternsModel.LeaderboardSort.RECENT)
+        assertEquals(listOf("new", "mid", "old"), lines.keys())
+        assertEquals(listOf(1, 2, 3), lines.ranks())
     }
 
     // ── isWaitOutlier ───────────────────────────────────────────────────
