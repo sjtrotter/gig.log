@@ -98,6 +98,7 @@ Five items the dev confirmed on 2026-10-07. Each full item appears once, with it
 - [Uber's offline status sheet and "Your session" sheet are recognized (#1699)](checklist/open/1699-uber-offline-sheet-and-session-summary.md)
 - [Instacart Shopper's online and offline screens start and end its shift (debug build, #1712)](checklist/open/1712-instacart-online-offline.md)
 - [An opened Instacart batch shows as an offer with gig.log's own time (debug build, #1712)](checklist/open/1712-instacart-batch-offer.md)
+- [An Uber offer with an ID-check chip names its store, and a whole-dollar offer is recognized (#1700, #1701)](checklist/open/1700-uber-chip-and-whole-dollar-offers.md)
 - [UNKNOWN captures: one platform's flood never stops another platform's new screens from saving (debug build, #1722)](checklist/open/1722-unknown-captures-per-platform-limit.md)
 - [An offer whose pay wasn't read gets no verdict and no fake loss (#1733)](checklist/open/1733-unread-pay-no-verdict.md)
 - [Cash tip amount buttons always add; the log's gas row shows what the fill-up cost (#1482)](checklist/open/1482-cash-tip-buttons-add-gas-row-total.md)

@@ -174,10 +174,13 @@
       // never matches; an "Accept" elsewhere on the page never matches either.
       //
       // What it reads, all from inside the sheet (the bound `batchSheet`):
-      //  - payAmount: the total, the first id-less TextView in the one currency shape
-      //    (CurrencyShape.RULE_PATTERN), e.g. "$22.37". Not the "$15.37 batch earnings + $7 tip"
-      //    split below it, and never the "Extra Earnings: +$N" badge: the paid breakdown shows
-      //    that amount is already inside the total, so adding it would count it twice.
+      //  - payAmount: the total, the first id-less TextView in the currency shape
+      //    (CurrencyShape.RULE_PATTERN's figure) with the cents made optional (#1732): the sheet
+      //    draws a round total without them ("$15"), and parseCurrency reads it as 15.00. The
+      //    pattern stays anchored to the whole node, so it reads "$22.37" or "$15" and never the
+      //    "$15.37 batch earnings + $7 tip" split below it, nor the "Extra Earnings: +$N" badge:
+      //    the paid breakdown shows that amount is already inside the total, so adding it would
+      //    count it twice.
       //  - distance: "13.7 mi".
       //  - one order per type row: "1 Shop & deliver" is SHOP_FOR_ITEMS with the items count from
       //    "7 items (13 units)" (items, not units, read as the row's leading number); "1 Deliver
@@ -187,7 +190,8 @@
       //
       // Identity: no `presentationIdentity` and no assignment id (the card carries no batch id,
       // and its pay can rise while it is listed), so a hash change replaces and re-evaluates. The
-      // rule declares its own `offerHash` from the total, miles, type and size text, so two
+      // rule declares its own `offerHash` from the total (parsed, so "$15" and "$15.00" join as
+      // the same 15.0), miles, type and size text, so two
       // batches with the same pay and miles but a different size are two offers. The badge, the
       // map marker's store address and anything time-like stay out of it, so a visit's first
       // frame and its settled frame (+250-400 ms: the marker desc, the item quantity badges) hash
@@ -259,7 +263,7 @@
                   "hasNoId": true
                 },
                 {
-                  "hasTextMatchesRegex": "^\\$(?:0|[1-9]\\d{0,3}|[1-9],\\d{3})\\.\\d{2}$"
+                  "hasTextMatchesRegex": "^\\$(?:0|[1-9]\\d{0,3}|[1-9],\\d{3})(?:\\.\\d{2})?$"
                 }
               ]
             },
@@ -340,7 +344,7 @@
                       "hasNoId": true
                     },
                     {
-                      "hasTextMatchesRegex": "^\\$(?:0|[1-9]\\d{0,3}|[1-9],\\d{3})\\.\\d{2}$"
+                      "hasTextMatchesRegex": "^\\$(?:0|[1-9]\\d{0,3}|[1-9],\\d{3})(?:\\.\\d{2})?$"
                     }
                   ]
                 },

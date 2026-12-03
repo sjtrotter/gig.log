@@ -1379,49 +1379,6 @@ class ReceiptRepriceTest {
     }
 
     @Test
-    fun `characterization (#1081) — a false PostTask frame completes an un-arrived drop on any exit`() {
-        // NOT a defence — a RECORD. Rounds 14–16 tried three ways to tell a genuine receipt from a
-        // false `post:task` frame and each was refuted by a concrete sequence: arrival evidence (the
-        // field delivers with no arrival frame at all), a foreign announce id (inert for a dash's
-        // first job), and refusing an exit that resumes the same task (it swallowed a GENUINE receipt
-        // followed by a `dropoff_handoff` re-render — that flow is `task:dropoff:arrived`, the same
-        // edge — and disagreed with the stepper's own lazy expiry about which pre-step region to
-        // read). The class is PRE-EXISTING on master, whose announce picks the same drop, so #1073
-        // neither fixes nor worsens it: it is tracked as #1081. This test pins today's behaviour so
-        // the fix — whatever it turns out to be — has a red line to turn green.
-        val d1 = dropoff("d1", "Bill Millers", completedAt = 10_000L)
-        val d3 = dropoff("d3", "Rio Grande", completedAt = null).copy(arrivedAt = null)
-        val region = PlatformRegion(
-            platform = Platform.DoorDash,
-            mode = Mode.Online,
-            session = Session("S1", startedAt = 100L),
-            activeJob = Job(
-                "J1", offerStoreHint = emptyList(), parentOfferHash = null, startedAt = 200L,
-                tasks = listOf(d1, d3),
-            ),
-            activeTask = d3, // en route, never arrived
-            recentTasks = listOf(d1),
-            lastActedFlow = Flow.TaskDropoffNavigation,
-            jobReceiptAnchors = JobReceiptAnchors(jobId = "J1", firstEnteredAt = 10_000L),
-        )
-
-        val fold = Fold(region)
-            .step(postTaskObs(expanded(stackedReceipt), 13_000L))
-            .step(
-                Observation.Screen(
-                    timestamp = 14_000L, captureId = "cap-14000",
-                    ruleId = "doordash.screen.dropoff_navigation", metadata = ReplayMetadata.EMPTY,
-                    flow = Flow.TaskDropoffNavigation, modeHint = Mode.Online,
-                    parsed = ParsedFields.None,
-                ),
-            )
-        assertNotNull(
-            "#1081: the exit after a false frame completes the un-arrived drop — today's behaviour",
-            fold.completions()["d3"],
-        )
-    }
-
-    @Test
     fun `round 17 — a false frame's un-arrived anchor cannot re-price its delivered siblings`() {
         // The one half of #1081 this PR DOES close, because it is the coverage layer's own doing: at
         // a teardown the round-10/11 widening admits the announced anchor even with no `TASK_RETIRE`

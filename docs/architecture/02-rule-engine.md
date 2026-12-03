@@ -145,6 +145,14 @@ own pay and never the badge (`DoorDashBoostBadgeOfferTest`).
 A total card can show its pay as one node with a trailing plus, `$27.35+` above `incl. tips` (#1604, 8.106.9): branch
 1's pay anchor and both pay reads, and the drawer's total-pay give-up twin, take `^\$\d+(?:,\d{3})*\.\d{2}\+?$`, and
 `parseCurrency` already drops the plus. The leading-plus `+$N.NN` stays the add-on delta (`DoorDashTrailingPlusPayTest`).
+Uber's offer card (`uber.screen.offer`) can draw round pay without cents, `$10` (#1701, Uber 4.606): the require's pay
+arm is `\$\d+\.\d{2}|^\$[1-9]\d{0,3}$`, the second branch anchored to the whole node so a figure inside a line never
+satisfies it, and `parseCurrency` reads `$10` as 10.0. The arm is rule-local; `CurrencyShape` keeps its two decimals. A
+sparse frame of that card (pay and chips, no Accept, no trip line, no store) stays UNKNOWN by the Accept/Match arm and
+sits in the negative corpus. The card's chips above the store line ("Must verify ID", the Trip Radar board audit's
+other chip texts, the `N-N bags` count) are skipped by both lockstep `storeName` lists, anchored `^…$` (#1700): the
+chip had been the display store and, through `orders[].storeName`, the `presentationKey`
+(`UberOfferChipAndWholeDollarTest`).
 Branch 2 also parses `stopCount` from the delta route (optional, not a hash input, #1304).
 `quoteBasis: incremental` is a load-validated declaration, mirrored in census authoring.
 It requires `offerScope: add_on` in the same resolved parse block; a violation isolates the rule at compile time.
@@ -455,8 +463,9 @@ inside the go-offline sequence). The sensitive rules are conservative text ancho
 **The Instacart batch offer (#1712).** `instacart.screen.batch_offer` (`offer:presented`, `modeHint: online`,
 `offerSurface: card`) is a batch's detail sheet: `batch_acceptance_sheet` with "Accept" inside it, because the empty
 sheet container outlives the visit on later list and offline frames. Every parse field reads from the bound sheet:
-pay is the first id-less TextView in `CurrencyShape.RULE_PATTERN` (the total; the "Extra Earnings: +$N" badge is
-inside it and is never parsed), distance is `N mi`, and each type row is one order (`Shop & deliver` →
+pay is the first id-less TextView in `CurrencyShape.RULE_PATTERN`'s figure with the cents optional (the total; a
+round total renders `$15`, #1732, and the hash joins the parsed value so `$15` and `$15.00` hash alike; the "Extra
+Earnings: +$N" badge is inside it and is never parsed), distance is `N mi`, and each type row is one order (`Shop & deliver` →
 `SHOP_FOR_ITEMS` with the leading items number of `7 items (13 units)`, `Deliver only` → `PICKUP` with no count).
 It parses no time, no store and no customer field, binds no target and enables nothing (Accept emits no click), so
 an accepted batch still ends the shift `OFFER_NOT_TAKEN` until a work-edge rule exists. Identity is the economics
