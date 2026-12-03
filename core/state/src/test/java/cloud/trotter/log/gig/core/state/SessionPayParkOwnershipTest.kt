@@ -681,4 +681,70 @@ class SessionPayParkOwnershipTest {
         assertEarnings(25.20, committed, "and the figure the dasher actually earned lands")
         assertNull(committed.doorDash?.pendingSessionPay)
     }
+
+    // =========================================================================
+    // #1056 — only a sighting from the re-based window confirms
+    // =========================================================================
+
+    /** The issue's sequence up to the timer-confirmed resume; returns the state and the resume instant. */
+    private fun resumedOnThePill(): Pair<AppState, Long> {
+        var state = committedState().withOpenJob().step(
+            pausedIdle(t0 + 500L),
+            receipt(t0 + 1_000L, sessionEarnings = 25.20),
+            idle("doordash.screen.waiting_for_offer", 25.20, t0 + 2_000L),
+        )
+        val resumeAt = state.doorDash!!.pendingModeResume!!.deadline + 1L
+        state = state.step(resumeCommitTimer(resumeAt))
+        assertEquals(Mode.Online, state.doorDash?.mode)
+        assertTrue("the premise: re-based unconfirmed", state.doorDash!!.pendingSessionPay!!.unconfirmed)
+        assertEquals("re-based at the resume", resumeAt, state.doorDash!!.pendingSessionPay!!.since)
+        return state to resumeAt
+    }
+
+    @Test
+    fun `an identical frame read before the re-base does not confirm it`() {
+        // A pill frame read before the resume can still reach the machine after it (a different identity, or
+        // one hand-built without a read time). It is pre-pause evidence like the park.
+        val (resumed, resumeAt) = resumedOnThePill()
+
+        val stale = resumed.step(idle("doordash.screen.waiting_for_offer", 25.20, resumeAt - 500L))
+        assertTrue("still unconfirmed", stale.doorDash!!.pendingSessionPay!!.unconfirmed)
+        assertEquals("and untouched", resumed.doorDash?.pendingSessionPay, stale.doorDash?.pendingSessionPay)
+
+        val expired = stale.step(settleTimer(resumeAt + settle))
+        assertEarnings(16.70, expired, "nothing from the re-based window agreed, so nothing commits")
+        assertNull(expired.doorDash?.pendingSessionPay)
+    }
+
+    @Test
+    fun `a later identical frame still confirms after the stale one`() {
+        val (resumed, resumeAt) = resumedOnThePill()
+
+        val confirmed = resumed.step(
+            idle("doordash.screen.waiting_for_offer", 25.20, resumeAt - 500L),
+            idle("doordash.screen.waiting_for_offer", 25.20, resumeAt + 500L),
+        )
+        assertFalse("the post-resume sighting confirms", confirmed.doorDash!!.pendingSessionPay!!.unconfirmed)
+
+        val committed = confirmed.step(settleTimer(resumeAt + settle))
+        assertEarnings(25.20, committed, "the figure lands one window after the resume")
+    }
+
+    @Test
+    fun `a tree read before the resume but classified after it does not confirm - nor one read AT it`() {
+        // Freshness is when the tree was READ, not when it was classified: a pill read before the resume and
+        // buffered behind it carries a later timestamp than the re-base but an earlier read time.
+        val (resumed, resumeAt) = resumedOnThePill()
+        val pill = idle("doordash.screen.waiting_for_offer", 25.20, resumeAt + 300L)
+
+        val buffered = resumed.step(pill.copy(acquiredAt = resumeAt - 200L))
+        assertTrue("read before the resume: still unconfirmed", buffered.doorDash!!.pendingSessionPay!!.unconfirmed)
+
+        val sameInstant = buffered.step(pill.copy(timestamp = resumeAt + 400L, acquiredAt = resumeAt))
+        assertTrue("read AT the resume instant: still unconfirmed", sameInstant.doorDash!!.pendingSessionPay!!.unconfirmed)
+
+        val fresh = sameInstant.step(pill.copy(timestamp = resumeAt + 600L, acquiredAt = resumeAt + 500L))
+        assertFalse("read after the resume: confirms", fresh.doorDash!!.pendingSessionPay!!.unconfirmed)
+        assertEarnings(25.20, fresh.step(settleTimer(resumeAt + settle)))
+    }
 }

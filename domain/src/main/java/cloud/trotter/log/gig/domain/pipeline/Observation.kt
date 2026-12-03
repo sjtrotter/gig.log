@@ -88,6 +88,13 @@ sealed interface Observation : cloud.trotter.log.gig.domain.model.state.StateEve
          * never serialized into a capture envelope.
          */
         val matchedShape: String? = null,
+        /**
+         * When the screen's tree was READ (#1056), on the same clock as [timestamp]; null when unknown (a hand-built
+         * or replay-harness frame), and then [timestamp] stands in. [timestamp] is when the frame was classified, which
+         * can be later: a tree read before a resume and still buffered is classified after it. The settle gate's
+         * freshness test reads this so such a frame cannot confirm a park re-based by the resume.
+         */
+        val acquiredAt: Long? = null,
     ) : FlowObservation
 
     /** A click/tap event classified by the click pipeline. */

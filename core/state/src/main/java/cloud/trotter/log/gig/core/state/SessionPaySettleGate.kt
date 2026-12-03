@@ -13,6 +13,9 @@ import cloud.trotter.log.gig.domain.state.PlatformRegion
 import cloud.trotter.log.gig.domain.state.Session
 import timber.log.Timber
 
+/** #1056: when an observation's content was read: a screen's [Observation.Screen.acquiredAt], else its timestamp. */
+internal fun Observation.seenAt(): Long = (this as? Observation.Screen)?.acquiredAt ?: timestamp
+
 /** Owns session-pay reads, direct writes, and parked-read lifecycle (CLAUDE.md §3). */
 internal object SessionPaySettleGate {
     /**
@@ -25,10 +28,11 @@ internal object SessionPaySettleGate {
         flow: Flow,
         now: Long,
         policy: TransitionPolicy,
+        seenAt: Long = now,
     ): PlatformRegion {
         var r = region
         r.session?.let { session ->
-            if (pay != null) r = settleSessionPay(r, session, pay, now, flow, policy)
+            if (pay != null) r = settleSessionPay(r, session, pay, now, flow, policy, seenAt)
         }
         return r
     }
@@ -57,7 +61,7 @@ internal object SessionPaySettleGate {
             // what counts as this session's running total.
             val earnings = obs.sessionPayRead(r)
             if (earnings != null) {
-                r = settleSessionPay(r, session, earnings, obs.timestamp, flow, policy)
+                r = settleSessionPay(r, session, earnings, obs.timestamp, flow, policy, obs.seenAt())
             } else if (parsed.sessionEarnings != null) {
                 // The refusal is otherwise INVISIBLE — #1103 cost a dash's reported
                 // earnings and left no trace anywhere in the log. Ids and the platform
@@ -405,6 +409,7 @@ internal object SessionPaySettleGate {
         now: Long,
         flow: Flow,
         policy: TransitionPolicy,
+        seenAt: Long,
     ): PlatformRegion {
         val pend = region.pendingSessionPay
         val running = session.runningEarnings
@@ -420,7 +425,12 @@ internal object SessionPaySettleGate {
             // and identical idle frames are deduplicated, so the figure was stranded. Falling
             // through to the replace arm re-parks it HERE, on the surface actually on screen.
             pend != null && centsEqual(pay, pend.value) && pend.flow == flow ->
-                region.copy(pendingSessionPay = pend.copy(unconfirmed = false))
+                // #1056: only a sighting READ after the re-base confirms ([seenAt] is the tree's read
+                // time). A frame read at or before the resume, even one classified after it, leaves the
+                // park exactly as it stands; that includes the frame that commits a resume itself. The
+                // re-read the resume's `ReadmitScreen` requests is the sighting that counts.
+                if (pend.unconfirmed && seenAt <= pend.since) region
+                else region.copy(pendingSessionPay = pend.copy(unconfirmed = false))
             else -> {
                 // #1054 round 5: a replacement park is a NEW window and takes a new identity. A
                 // deadline alone would not separate them — after a clock step-back the replacement

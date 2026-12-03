@@ -27,7 +27,7 @@ internal fun PlatformRegionStepper.updateSessionFields(
         is ParsedFields.IdleFields -> {
             if (parsed.zoneName != null) r = r.copy(zoneName = parsed.zoneName)
             if (parsed.sessionType != null) r = r.copy(sessionType = parsed.sessionType)
-            r = SessionPaySettleGate.pillRead(r, parsed.sessionPay, flow, obs.timestamp, policy)
+            r = SessionPaySettleGate.pillRead(r, parsed.sessionPay, flow, obs.timestamp, policy, obs.seenAt())
         }
         is ParsedFields.PostTaskFields -> {
             // Stamp the per-task announcement gate so EffectMap.diffPostTask

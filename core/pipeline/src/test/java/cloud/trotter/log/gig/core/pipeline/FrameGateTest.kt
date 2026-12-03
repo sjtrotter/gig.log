@@ -4,6 +4,7 @@ import cloud.trotter.log.gig.domain.capture.ReplayMetadata
 import cloud.trotter.log.gig.domain.state.Flow
 import cloud.trotter.log.gig.domain.state.Mode
 import cloud.trotter.log.gig.domain.state.ParsedFields
+import cloud.trotter.log.gig.domain.state.Platform
 import cloud.trotter.log.gig.domain.pipeline.Observation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -231,5 +232,81 @@ class FrameGateTest {
         val later = 2_000L + gapMs + 60_000L
         assertFalse(suppressor.shouldCapture(1, nowMs = later)) // seen — still deduped
         assertTrue(suppressor.shouldCapture(3, nowMs = later + 1_000L)) // new hash captures
+    }
+
+    // #1056: after a confirmed resume the gate admits the platform's next frame READ strictly after the mark once.
+
+    @Test
+    fun `a frame read after the mark is admitted once even if identical, then dedups again`() {
+        val gate = FrameGate()
+        assertTrue(gate.admit(screen("main_map_idle"), contentHash = null, acquiredAt = 1_000L))
+        assertFalse(gate.admit(screen("main_map_idle"), contentHash = null, acquiredAt = 1_100L))
+
+        gate.readmitAfter(Platform.DoorDash, at = 2_000L)
+
+        assertTrue("re-admitted once", gate.admit(screen("main_map_idle"), contentHash = null, acquiredAt = 2_100L))
+        assertFalse(
+            "then the ordinary dedup again",
+            gate.admit(screen("main_map_idle"), contentHash = null, acquiredAt = 2_200L),
+        )
+    }
+
+    @Test
+    fun `a frame read before the mark is deduped and does not spend it`() {
+        val gate = FrameGate()
+        assertTrue(gate.admit(screen("main_map_idle"), contentHash = null, acquiredAt = 1_000L))
+
+        gate.readmitAfter(Platform.DoorDash, at = 2_000L)
+
+        assertFalse(
+            "read before the mark, still in flight: deduped as before",
+            gate.admit(screen("main_map_idle"), contentHash = null, acquiredAt = 1_900L),
+        )
+        assertTrue(
+            "the fresh re-read still gets the admission",
+            gate.admit(screen("main_map_idle"), contentHash = null, acquiredAt = 2_050L),
+        )
+    }
+
+    @Test
+    fun `a frame read AT the mark is deduped and does not spend it - the boundary is strict`() {
+        val gate = FrameGate()
+        assertTrue(gate.admit(screen("main_map_idle"), contentHash = null, acquiredAt = 1_000L))
+        gate.readmitAfter(Platform.DoorDash, at = 2_000L)
+
+        assertFalse(gate.admit(screen("main_map_idle"), contentHash = null, acquiredAt = 2_000L))
+        assertTrue(gate.admit(screen("main_map_idle"), contentHash = null, acquiredAt = 2_001L))
+    }
+
+    @Test
+    fun `a mark for another platform does not admit this one`() {
+        val gate = FrameGate()
+        assertTrue(gate.admit(screen("main_map_idle"), contentHash = null, acquiredAt = 1_000L))
+
+        gate.readmitAfter(Platform.Uber, at = 2_000L)
+
+        assertFalse(gate.admit(screen("main_map_idle"), contentHash = null, acquiredAt = 2_100L))
+    }
+
+    @Test
+    fun `a changed frame read after the mark spends it too`() {
+        val gate = FrameGate()
+        assertTrue(gate.admit(screen("main_map_idle"), contentHash = null, acquiredAt = 1_000L))
+        gate.readmitAfter(Platform.DoorDash, at = 2_000L)
+
+        assertTrue(gate.admit(screen("offer_popup"), contentHash = null, acquiredAt = 2_100L))
+        assertFalse(
+            "the mark is spent, so an unchanged repeat dedups",
+            gate.admit(screen("offer_popup"), contentHash = null, acquiredAt = 2_200L),
+        )
+    }
+
+    @Test
+    fun `a mark does not reset UNKNOWN suppression`() {
+        val gate = FrameGate()
+        assertTrue(gate.admit(unknown(), contentHash = 5))
+        gate.readmitAfter(Platform.DoorDash, at = 0L)
+
+        assertFalse("the seen UNKNOWN layout stays suppressed", gate.admit(unknown(), contentHash = 5))
     }
 }

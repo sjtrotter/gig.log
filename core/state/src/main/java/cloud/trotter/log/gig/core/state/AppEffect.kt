@@ -156,6 +156,21 @@ sealed class AppEffect {
         val platform: Platform? = null,
     ) : AppEffect()
 
+    /**
+     * #1056: look at [platform]'s screen again. Emitted when a session comes back Online on the SAME
+     * session (a confirmed resume out of Paused, or an Offline-to-Online heal of a graced offline). The
+     * frame gate drops a screen identical to the last admitted one, so without this an unchanged idle pill
+     * never reaches the machine after a timer-confirmed resume, and a running total parked before the
+     * pause, re-based UNCONFIRMED, can never get the fresh sighting that confirms it (#1055 H1).
+     *
+     * [after] is the resume edge's `obs.timestamp`, the instant the park was re-based to (`since`): only a frame
+     * read strictly after it may spend the re-admission, the same strict test the park's confirmation uses.
+     *
+     * Unkeyed: repeating it costs one extra admitted frame. External, so a recovery replay skips it: the
+     * restarted process's gate is empty anyway.
+     */
+    data class ReadmitScreen(val platform: Platform, val after: Long) : AppEffect()
+
     data object StartOdometer : AppEffect()
     data object StopOdometer : AppEffect()
     data object PauseOdometer : AppEffect()   // pause GPS while stationary; session total preserved

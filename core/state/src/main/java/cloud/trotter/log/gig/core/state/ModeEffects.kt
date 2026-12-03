@@ -202,13 +202,20 @@ internal fun EffectMap.diffMode(
         when {
             // Mode-only resume: offline/paused → online
             prev.mode != Mode.Online && next.mode == Mode.Online -> {
+                val sameSession = nextSession != null && prevSession?.sessionId == nextSession.sessionId
                 if (onlineOverride != null) {
                     addAll(onlineOverride)
-                } else if (nextSession != null && prevSession?.sessionId == nextSession.sessionId) {
+                } else if (nextSession != null && sameSession) {
                     // Grace resume — same session, no start effects needed
                     Timber.d("Session grace resume: ${nextSession.sessionId}")
                     add(AppEffect.UpdateBubble("Shift resumed", sessionId = nextSession.sessionId))
                 }
+                // #1056: a surviving session's park is re-based unconfirmed on this edge, and the
+                // unchanged screen behind a timer-confirmed resume is never admitted again on its own.
+                // Outside the override: a rule may replace the chat line, not the settle gate's evidence.
+                // A fresh session needs none, since its start clears every park.
+                // `after` is the instant `SessionPaySettleGate.modeChanged` re-bases the park to.
+                if (sameSession) add(AppEffect.ReadmitScreen(next.platform, after = obs.timestamp))
 
                 // #1054 round 4: the SESSION_PAUSED_SAFETY cancel is no longer hand-built here —
                 // `PlatformRegion.pauseSafety` clears on the way out of Paused and

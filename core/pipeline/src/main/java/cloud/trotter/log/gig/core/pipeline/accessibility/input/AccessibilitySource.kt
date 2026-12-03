@@ -58,6 +58,26 @@ class AccessibilitySource @Inject constructor(
     }
 
     /**
+     * #1056: read the current window again now, as a window-state change would. The envelope takes the
+     * `StateChangedPipeline` path (no coalescing), whose resolver picks the window itself: an event's window and
+     * package are log fields only. It names no package, so `PlatformForegrounds` does not count it as a return.
+     * [after] is the requesting resume's instant; it rides the envelope to the snapshot's acquisition stamp.
+     */
+    fun requestResample(after: Long) {
+        _events.tryEmit(
+            AccEvent(
+                type = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
+                windowId = RESAMPLE_WINDOW_ID,
+                packageName = null,
+                className = null,
+                contentChangeTypes = 0,
+                eventTimeMs = 0L,
+                resampleAfter = after,
+            ),
+        )
+    }
+
+    /**
      * Exposes the raw, live native root for surgical strikes (clicks).
      * The caller is responsible for calling recycle() on the returned node!
      */
@@ -329,6 +349,9 @@ class AccessibilitySource @Inject constructor(
     }
 
     companion object {
+        /** #1056: the resample envelope's window (`AccessibilityWindowInfo`'s undefined id); a log field only. */
+        const val RESAMPLE_WINDOW_ID = -1
+
         /** #1164: one WARN per process, including across source/service recreation. */
         private val mapperLinkageWarned = AtomicBoolean()
 

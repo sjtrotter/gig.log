@@ -17,7 +17,19 @@ a fail-closed **rulesets-not-loaded** gate (#432), then **sensitive**/**noise** 
 gate, #399), then **disabled-platform** (defense-in-depth), then **UNKNOWN** (captured to disk for
 triage, never forwarded to the state machine). Snapshots are attributed to the window's *real*
 package (not the event's), so our own overlay is dropped (#4 / PR #334). Frame admission is
-`FrameGate` (identity dedup + content-hash rolling suppression of UNKNOWN frames, #360). Its UNKNOWN suppressor
+`FrameGate` (identity dedup + content-hash rolling suppression of UNKNOWN frames, #360). **Readmission (#1056):** `AccessibilityPipeline` implements `:domain`'s
+`ScreenReadmission`; the effect engine calls it on a same-session resume with the resume instant (the park's re-based
+`since`). It marks the gate (`FrameGate.readmitAfter(platform, after)`) and asks `AccessibilitySource.requestResample()`
+for a re-read: one package-less `TYPE_WINDOW_STATE_CHANGED` envelope carrying `resampleAfter` (the requesting resume's
+instant), which `StateChangedPipeline` resolves like any event (an event's window and package are log fields only;
+`PlatformForegrounds` ignores it) and tags `Trigger.Reason.RESAMPLE` with the same instant. The first recognized frame of that platform READ strictly after the mark is admitted even if
+identical, and spends the mark; a frame read at or before it (in flight from before the resume) is deduped as usual and
+never spends it. Strict on both sides, so the gate never spends the mark on a frame the settle gate would refuse
+(`seenAt > since`), and the re-read's stamp is floored at its OWN request's `after + 1` so it always clears both. The
+floor rides the snapshot, never a shared field: an older re-read that finishes after a newer resume keeps its lower floor
+and cannot spend the newer mark. Read time is `PipelineEvent.Screen.timestamp`, stamped on each
+sub-pipeline's coroutine right after its tree read and before the merge buffer, and carried onto the observation as
+`Observation.Screen.acquiredAt`. UNKNOWN suppression and the notification pipeline's gate are untouched. Its UNKNOWN suppressor
 (`UnknownSuppressor`: a 32-hash LRU, 200 frames per burst across every platform, re-armed after 30 quiet minutes,
 #597) gates the diagnostic stream: recognition health, the shadow worker, the parse-shortfall count, the census
 publisher and its boundary read, and the census envelope hold. What a debug build SAVES to disk has its own limit
