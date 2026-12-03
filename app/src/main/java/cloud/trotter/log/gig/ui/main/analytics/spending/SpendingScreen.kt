@@ -52,7 +52,6 @@ import cloud.trotter.log.gig.feature.bubble.hud.undo.UndoStrip
 import cloud.trotter.log.gig.feature.bubble.hud.undo.UndoStripModel
 import cloud.trotter.log.gig.feature.bubble.hud.undo.undoStripVisible
 import cloud.trotter.log.gig.ui.bubble.ExpenseEntryContent
-import cloud.trotter.log.gig.ui.bubble.rememberExpenseEntryState
 import cloud.trotter.log.gig.ui.components.HairlineDivider
 import cloud.trotter.log.gig.ui.components.RebuildingRecords
 import cloud.trotter.log.gig.ui.components.UpdatingRecordsLine
@@ -74,8 +73,10 @@ fun SpendingScreen(
     viewModel: SpendingViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val entry = rememberExpenseEntryState()
+    val entry = viewModel.entry
     val actions = viewModel.expenseActions
+    // Back from Add vehicle: the entry left open reopens on its draft, as the bubble's stays open behind the Garage.
+    LaunchedEffect(viewModel) { viewModel.resumeEntry() }
     // A logged entry closes its sheet, as the bubble's host does; the Undo strip stays on the screen.
     LaunchedEffect(actions, entry) {
         actions.committed.collect { done ->
@@ -94,10 +95,7 @@ fun SpendingScreen(
         uiState = uiState,
         onBack = onBack,
         onRetry = viewModel::retry,
-        onLog = {
-            actions.reopen()
-            entry.show()
-        },
+        onLog = viewModel::openEntry,
         undo = commit?.takeIf { undoVisible }?.strip,
         onUndo = { commit?.let { actions.undo(it) } },
     )
@@ -114,7 +112,7 @@ fun SpendingScreen(
                 entry, actions, viewModel::recentLabels, viewModel.vehicleChip, viewModel.gpsTotalMiles,
                 viewModel::expenseOwner,
                 onAddVehicle = {
-                    entry.open = false
+                    viewModel.leaveEntryForVehicleAdd()
                     onAddVehicle()
                 },
             )
@@ -150,31 +148,29 @@ internal fun SpendingContent(
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             UpdatingRecordsLine(updating = uiState.records == RecordsStatus.UPDATING && !uiState.failed)
-            if (uiState.failed) {
-                CouldNotLoad(
-                    what = stringResource(R.string.spending_could_not_load_what),
-                    onRetry = onRetry,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-            } else {
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState())
-                        .padding(16.dp)
-                        .fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    SpendingBody(uiState, onLog)
+            Column(
+                Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp)
+                    .fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                if (uiState.failed) {
+                    CouldNotLoad(what = stringResource(R.string.spending_could_not_load_what), onRetry = onRetry)
+                } else {
+                    SpendingBody(uiState)
                 }
+                // Logging needs no read: the button shows in every state, couldn't load and rebuilding included.
+                Button(onClick = onLog, modifier = Modifier.testTag(SPENDING_LOG_TAG)) { Text(stringResource(R.string.spending_log)) }
             }
         }
     }
 }
 
-/** The week's name, then its figures or the state that holds them back; Log spending in every one. */
+/** The week's name, then its figures or the state that holds them back. */
 @Composable
-private fun SpendingBody(uiState: SpendingUiState, onLog: () -> Unit) {
+private fun SpendingBody(uiState: SpendingUiState) {
     val c = AppTheme.colors
     if (uiState.loaded) {
         Text(weekTitle(uiState.week, uiState.today), style = MaterialTheme.typography.titleMedium, color = c.text)
@@ -201,7 +197,6 @@ private fun SpendingBody(uiState: SpendingUiState, onLog: () -> Unit) {
             }
         }
     }
-    Button(onClick = onLog, modifier = Modifier.testTag(SPENDING_LOG_TAG)) { Text(stringResource(R.string.spending_log)) }
 }
 
 @Composable

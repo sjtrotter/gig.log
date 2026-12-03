@@ -20,6 +20,7 @@ import cloud.trotter.log.gig.domain.state.PlatformRegion
 import cloud.trotter.log.gig.domain.state.focusedPlatform
 import cloud.trotter.log.gig.feature.bubble.hud.vehicle.VehicleChipModel
 import cloud.trotter.log.gig.ui.bubble.ExpenseActions
+import cloud.trotter.log.gig.ui.bubble.ExpenseEntryState
 import cloud.trotter.log.gig.ui.bubble.entryOwner
 import cloud.trotter.log.gig.ui.bubble.expenseVehicleChip
 import cloud.trotter.log.gig.ui.main.navigation.Screen
@@ -126,6 +127,36 @@ class SpendingViewModel @Inject constructor(
 
     /** The bubble's save path and undo: each write appends one ledger event and arms Undo. */
     internal val expenseActions = ExpenseActions(viewModelScope, ledgerRepository, clock)
+
+    /**
+     * The entry's draft and page, held here rather than in the screen's composition so the Garage's Add vehicle round
+     * trip keeps it: [leaveEntryForVehicleAdd] closes the sheet on the way out and [resumeEntry] reopens it on return.
+     */
+    internal val entry = ExpenseEntryState()
+
+    /** True while Add vehicle is open over an entry that was open. */
+    private var entryAwaitsReturn = false
+
+    /** UDF intent: Log spending, a fresh entry on its tiles. */
+    internal fun openEntry() {
+        expenseActions.reopen()
+        entry.show()
+    }
+
+    /** UDF intent: the vehicle chip's Add vehicle. The draft stays; only the sheet closes while the Garage shows. */
+    internal fun leaveEntryForVehicleAdd() {
+        if (!entry.open) return
+        entryAwaitsReturn = true
+        entry.open = false
+        entry.keyboardOpen = false
+    }
+
+    /** UDF intent: the screen is shown again. An entry left for Add vehicle reopens on its draft. */
+    internal fun resumeEntry() {
+        if (!entryAwaitsReturn) return
+        entryAwaitsReturn = false
+        entry.open = true
+    }
 
     /** The focused app's region, as the state machine reports it. */
     private val region: StateFlow<PlatformRegion?> = stateManager.state

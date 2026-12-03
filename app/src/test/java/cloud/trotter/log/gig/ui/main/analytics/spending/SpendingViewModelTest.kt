@@ -22,6 +22,9 @@ import cloud.trotter.log.gig.domain.model.event.payload.ExpenseLoggedPayload
 import cloud.trotter.log.gig.domain.model.event.payload.FuelFillupPayload
 import cloud.trotter.log.gig.domain.model.event.payload.LedgerEntryVoidedPayload
 import cloud.trotter.log.gig.domain.state.AppState
+import cloud.trotter.log.gig.feature.bubble.hud.expense.ExpenseField
+import cloud.trotter.log.gig.feature.bubble.hud.expense.ExpensePage
+import cloud.trotter.log.gig.feature.bubble.hud.expense.ExpensePick
 import cloud.trotter.log.gig.ui.main.navigation.Screen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -36,6 +39,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -172,5 +176,42 @@ class SpendingViewModelTest {
         assertEquals(ExpenseLoggedPayload(null, ExpenseCategory.PARKING, 6.0, null), captor.allValues[0].payload)
         assertEquals(FuelFillupPayload(null, 42.10, 11.125, null), captor.allValues[1].payload)
         assertEquals(LedgerEntryVoidedPayload(42L), captor.allValues[2].payload)
+    }
+
+    @Test
+    fun `an entry left for Add vehicle reopens on its draft`() = runTest {
+        whenever(ledgerDao.expensesBetween(any(), any())).thenReturn(flowOf(emptyList()))
+        whenever(ledgerDao.fuelBetween(any(), any())).thenReturn(flowOf(emptyList()))
+        runWithViewModel { viewModel ->
+            val entry = viewModel.entry
+            // The first showing has nothing to resume.
+            viewModel.resumeEntry()
+            assertFalse(entry.open)
+
+            viewModel.openEntry()
+            entry.select(ExpensePick.Fuel)
+            listOf(4, 2, 1).forEach(entry::digit)
+            entry.activeField = ExpenseField.GALLONS
+            listOf(1, 1).forEach(entry::digit)
+            entry.vehicleId = "car-2"
+            val entryId = entry.entryId
+
+            viewModel.leaveEntryForVehicleAdd()
+            assertFalse(entry.open)
+            viewModel.resumeEntry()
+
+            assertTrue(entry.open)
+            assertEquals(ExpensePage.SHEET, entry.page)
+            assertEquals(ExpensePick.Fuel, entry.pick)
+            assertEquals("421", entry.totalDigits)
+            assertEquals("11", entry.gallonsDigits)
+            assertEquals("car-2", entry.vehicleId)
+            assertEquals(entryId, entry.entryId)
+
+            // Resumed once: a later showing leaves a closed sheet closed.
+            entry.open = false
+            viewModel.resumeEntry()
+            assertFalse(entry.open)
+        }
     }
 }
