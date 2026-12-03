@@ -10,7 +10,6 @@ import cloud.trotter.log.gig.domain.state.PlatformRegion
 import cloud.trotter.log.gig.domain.state.SessionIntent
 import cloud.trotter.log.gig.domain.state.Task
 import cloud.trotter.log.gig.domain.state.TaskPhase
-import cloud.trotter.log.gig.domain.state.WakeId
 import timber.log.Timber
 
 /*
@@ -97,34 +96,35 @@ internal fun absorbedFloor(candidate: Long, vararg absorbedDeadlines: Long?): Lo
     maxOf(candidate, absorbedDeadlines.filterNotNull().maxOrNull() ?: candidate)
 
 /**
- * #1335: the ONE builder of a fresh `SESSION_END` over whatever stands in the destructive slot, shared by
+ * #1335: the ONE installer of a fresh `SESSION_END` over whatever stands in the destructive slot, shared by
  * [armSessionEndGrace] and the summary arm. It absorbs a standing retire ([absorbableRetire], #1078) or
- * whole-job abandon ([absorbableAbandon]) instead of discarding it, and floors [candidate] at the absorbed
- * pending's deadline ([absorbedFloor]).
+ * whole-job abandon ([absorbableAbandon]) instead of discarding it, floors [candidate] at the absorbed
+ * pending's deadline ([absorbedFloor]), and mints the end's wake id through the installer (#1427).
  */
-internal fun PlatformRegion.sessionEndOverSlot(
+internal fun PlatformRegion.installSessionEnd(
     since: Long,
     candidate: Long,
-    wakeId: WakeId,
     authoritative: Boolean = false,
     endFields: ParsedFields.SessionEndedFields? = null,
     byTap: Boolean = false,
-): PendingDestructive {
+): PlatformRegion {
     val retire = absorbableRetire()
     val abandon = absorbableAbandon()
-    return PendingDestructive(
-        kind = DestructiveKind.SESSION_END,
-        since = since,
-        deadline = absorbedFloor(candidate, retire?.deadline, abandon?.deadline),
-        authoritative = authoritative,
-        endFields = endFields,
-        absorbedRetireSince = retire?.since,
-        absorbedRetireDeadline = retire?.deadline,
-        absorbedAbandonSince = abandon?.since,
-        absorbedAbandonDeadline = abandon?.deadline,
-        wakeId = wakeId,
-        armedByTap = byTap,
-    )
+    return withWakeIdIfDeadlineMoved(null, WindowStart.Live(since)) { wakeId ->
+        PendingDestructive(
+            kind = DestructiveKind.SESSION_END,
+            since = since,
+            deadline = absorbedFloor(candidate, retire?.deadline, abandon?.deadline),
+            authoritative = authoritative,
+            endFields = endFields,
+            absorbedRetireSince = retire?.since,
+            absorbedRetireDeadline = retire?.deadline,
+            absorbedAbandonSince = abandon?.since,
+            absorbedAbandonDeadline = abandon?.deadline,
+            wakeId = wakeId,
+            armedByTap = byTap,
+        )
+    }
 }
 
 /**
@@ -144,7 +144,7 @@ internal fun PlatformRegion.sessionEndOverSlot(
  * predicate the summary arm reads ([absorbableRetire]). Round 5: absorbing a retire never PULLS its
  * commit forward. The end may be delayed to the retire's own deadline, so a contradicting
  * `task:unassigned` frame the retire would still have seen can still disown it. A standing whole-job
- * abandon is absorbed the same way (#1335, [sessionEndOverSlot]).
+ * abandon is absorbed the same way (#1335, [installSessionEnd]).
  */
 internal fun PlatformRegion.armSessionEndGrace(
     at: Long,
@@ -153,12 +153,9 @@ internal fun PlatformRegion.armSessionEndGrace(
     authoritative: Boolean = false,
 ): PlatformRegion {
     if (session == null || pendingDestructive?.kind == DestructiveKind.SESSION_END) return this
-    return withWakeIdIfDeadlineMoved(null, WindowStart.Live(at)) { wakeId ->
-        sessionEndOverSlot(
-            since = at, candidate = at + policy.gracePeriodMs(platform), wakeId = wakeId,
-            authoritative = authoritative, byTap = byTap,
-        )
-    }
+    return installSessionEnd(
+        since = at, candidate = at + policy.gracePeriodMs(platform), authoritative = authoritative, byTap = byTap,
+    )
 }
 
 /**

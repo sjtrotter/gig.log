@@ -230,6 +230,52 @@ class UnassignIdleClosesJobTest {
     }
 
     @Test
+    fun `an absorbed abandon survives a snapshot round trip and recovery then commits once at its instant`() {
+        val first = unassign()
+        val armed = machine.step(first.newState, frame(5_300L, Flow.Idle))
+        val abandon = region(armed.newState).pendingDestructive!!
+        val offline = machine.step(armed.newState, frame(6_000L, Flow.Idle).copy(modeHint = Mode.Offline))
+        val original = region(offline.newState).pendingDestructive!!
+        assertEquals(abandon.deadline, original.absorbedAbandonDeadline)
+
+        val decoded = StateJson.decodeFromString<PlatformRegion>(
+            StateJson.encodeToString(PlatformRegion.serializer(), region(offline.newState)),
+        )
+        assertEquals(region(offline.newState), decoded)
+        val snapshot = offline.newState.copy(regions = offline.newState.regions.copy(
+            platforms = mapOf(platform to decoded),
+        ))
+        val restored = snapshot.recoveryHygiene(nowMs = 100_000L)
+        val rebased = region(restored).pendingDestructive!!
+        val shift = rebased.deadline - original.deadline
+        assertTrue("the restore moved the window", shift > 0L)
+        assertEquals(original.since, rebased.since)
+        assertEquals(abandon.since, rebased.absorbedAbandonSince)
+        assertEquals("the floor moves with the deadline", abandon.deadline + shift, rebased.absorbedAbandonDeadline)
+
+        val summary = machine.step(restored, frame(101_000L, Flow.SessionEnded).copy(modeHint = Mode.Offline))
+        val tightened = region(summary.newState).pendingDestructive!!
+        assertEquals(DestructiveKind.SESSION_END, tightened.kind)
+        assertEquals(original.since, tightened.since)
+        assertEquals("the tighten stops at the shifted floor", rebased.absorbedAbandonDeadline, tightened.deadline)
+
+        val stale = machine.step(summary.newState, wake(restored, tightened.deadline))
+        assertEquals(tightened, region(stale.newState).pendingDestructive)
+        assertEquals("job", region(stale.newState).activeJob?.jobId)
+        assertTrue(unassignedEffects(stale.effects).isEmpty())
+
+        val committed = machine.step(stale.newState, wake(stale.newState))
+        val after = region(committed.newState)
+        assertNull(after.session)
+        assertNull(after.activeJob)
+        after.recentTasks.filter { it.jobId == "job" }.forEach { task ->
+            assertEquals(if (task.taskId == pickup.taskId) 200L else abandon.since, task.unassignedAt)
+        }
+        assertOneUnassignPerTask(first.effects + armed.effects + offline.effects + summary.effects +
+            stale.effects + committed.effects)
+    }
+
+    @Test
     fun `a task frame that cancels the absorbing shift end keeps the job`() {
         val armed = machine.step(unassign().newState, frame(5_300L, Flow.Idle))
         val ended = machine.step(armed.newState, frame(6_000L, Flow.SessionEnded).copy(modeHint = Mode.Offline))

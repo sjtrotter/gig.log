@@ -1025,7 +1025,7 @@ committing frame, exactly as the `TASK_RETIRE` commit stamps them (#1335). The a
 (a milestone: job id, a fixed reason and counts, no raw text).
 **A shift end inside the window absorbs the abandon (#1335).** A dash summary or an Offline frame arms
 `SESSION_END` over the standing `JOB_ABANDON` the way it absorbs a `TASK_RETIRE` (#1078): one builder,
-`sessionEndOverSlot`, records `absorbedAbandonSince`/`absorbedAbandonDeadline`, and the end's deadline is
+`installSessionEnd` (which also mints the wake id), records `absorbedAbandonSince`/`absorbedAbandonDeadline`, and the end's deadline is
 floored at the abandon's (at arm and at the summary's tighten; `recoveryHygiene` shifts the floor with the
 deadline). `endSession` then closes the job through `abandonActiveJob` at the abandon's `since` before the
 teardown, so the shift's open tasks end unassigned rather than force-stamped. There is no maturity gate,

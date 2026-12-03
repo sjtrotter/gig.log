@@ -476,41 +476,37 @@ class PlatformRegionStepper @Inject constructor() {
             // to the idle map) was silently discarded, and the eventual `endSession` force-stamped a
             // completion the amdt-#5 T3 guard then refused to mint. Absorb instead of discarding —
             // through the ONE predicate both arm sites read ([absorbableRetire]). #1335: a standing
-            // whole-job abandon is absorbed the same way ([sessionEndOverSlot]).
+            // whole-job abandon is absorbed the same way ([installSessionEnd]).
             val absorbed = r.absorbableRetire()
-            // Only a tighten of this kind may reuse the standing timer identity.
-            val tightened = existing?.takeIf { it.kind == DestructiveKind.SESSION_END }
-            return r.withWakeIdIfDeadlineMoved(tightened, WindowStart.Live(obs.timestamp)) { wakeId ->
-                if (existing?.kind == DestructiveKind.SESSION_END) {
-                    // Offline-grace already armed (idle/offline before summary) —
-                    // tighten to the short window, keep the original `since` (the
-                    // earliest destructive signal is the honest end time).
-                    //
-                    // An already-absorbed retire wins, and its two halves move TOGETHER (round 5) — a
-                    // `since` from one retire beside a `deadline` from another would be a floor that
-                    // belongs to neither.
-                    val keptAbsorbedSince = existing.absorbedRetireSince ?: absorbed?.since
-                    val keptAbsorbedDeadline = if (existing.absorbedRetireSince != null) {
-                        existing.absorbedRetireDeadline
-                    } else {
-                        absorbed?.deadline
-                    }
-                    // The tighten may shorten the window — but never below an absorbed pending's own.
-                    val tightened = minOf(existing.deadline, newDeadline)
-                    existing.copy(
-                        wakeId = wakeId,
-                        deadline = absorbedFloor(tightened, keptAbsorbedDeadline, existing.absorbedAbandonDeadline),
-                        authoritative = true,
-                        endFields = endFields ?: existing.endFields,
-                        absorbedRetireSince = keptAbsorbedSince,
-                        absorbedRetireDeadline = keptAbsorbedDeadline,
-                    )
+            // A fresh end mints its own timer identity; only a tighten of this kind reuses the standing one.
+            val standing = existing?.takeIf { it.kind == DestructiveKind.SESSION_END }
+                ?: return r.installSessionEnd(
+                    since = obs.timestamp, candidate = newDeadline, authoritative = true, endFields = endFields,
+                )
+            return r.withWakeIdIfDeadlineMoved(standing, WindowStart.Live(obs.timestamp)) { wakeId ->
+                // Offline-grace already armed (idle/offline before summary) —
+                // tighten to the short window, keep the original `since` (the
+                // earliest destructive signal is the honest end time).
+                //
+                // An already-absorbed retire wins, and its two halves move TOGETHER (round 5) — a
+                // `since` from one retire beside a `deadline` from another would be a floor that
+                // belongs to neither.
+                val keptAbsorbedSince = standing.absorbedRetireSince ?: absorbed?.since
+                val keptAbsorbedDeadline = if (standing.absorbedRetireSince != null) {
+                    standing.absorbedRetireDeadline
                 } else {
-                    r.sessionEndOverSlot(
-                        since = obs.timestamp, candidate = newDeadline, wakeId = wakeId,
-                        authoritative = true, endFields = endFields,
-                    )
+                    absorbed?.deadline
                 }
+                // The tighten may shorten the window — but never below an absorbed pending's own.
+                val tightened = minOf(standing.deadline, newDeadline)
+                standing.copy(
+                    wakeId = wakeId,
+                    deadline = absorbedFloor(tightened, keptAbsorbedDeadline, standing.absorbedAbandonDeadline),
+                    authoritative = true,
+                    endFields = endFields ?: standing.endFields,
+                    absorbedRetireSince = keptAbsorbedSince,
+                    absorbedRetireDeadline = keptAbsorbedDeadline,
+                )
             }
         }
         // #1078 round 3: an unassign INSIDE the window disowns too. The lazy-expiry branch only sees
