@@ -23,8 +23,8 @@ private const val TAG = "Projector"
  * the sheet showed, never a gate: a difference is a WARN. A second write of one Confirm finds the offer accepted and
  * is a counted skip.
  *
- * **Undo.** The offer row still answers the job ([OfferTie.answers]), its source event is a not-taken or declined
- * offer, and no receipt match row names a delivery of the job ([OfferTie.undoBlocked]). Writes: the outcome back to the
+ * **Undo.** The offer row still answers the job ([OfferTie.answers], which reads its source event: a not-taken or
+ * declined offer), and no receipt match row names a delivery of the job ([OfferTie.undoBlocked]). Writes: the outcome back to the
  * source event's type, `linkedJobId` and `storeKey` back to null (a not-taken or declined row carries neither; a key
  * only it held is swept), and each estimate the answer left ([OfferTie.estimates]) back to no pay.
  *
@@ -47,7 +47,7 @@ internal class OfferTieApply(
         if (row.sessionId != fold.sessionId) return refuse("offer of another shift")
         val offer = row.toTimeline()
         if (!OfferTie.isCandidate(fold.jobId, offer)) return refuse("offer is not open to this job")
-        val shiftOffers = analyticsDao.offerRecordsInSession(fold.sessionId).map { it.toTimeline() }
+        val shiftOffers = analyticsDao.offerRecordsWithSourceInSession(fold.sessionId).map { it.toTimeline() }
         if (shiftOffers.any { OfferTie.answers(fold.jobId, it) }) return refuse("job already answered")
 
         val entities = analyticsDao.deliveryRecordsInSessionBefore(fold.sessionId, fold.sequenceId).associateBy { it.eventSequenceId }
@@ -72,9 +72,9 @@ internal class OfferTieApply(
         }
         val row = analyticsDao.offerRecord(fold.offerEventSequenceId) ?: return refuse("offer not found")
         if (row.sessionId != fold.sessionId) return refuse("offer of another shift")
-        if (!OfferTie.answers(fold.jobId, row.toTimeline())) return refuse("offer does not answer this job")
         val source = appEventDao.eventAt(fold.offerEventSequenceId)?.eventType ?: return refuse("source event not found")
-        if (source != AppEventType.OFFER_NOT_TAKEN && source != AppEventType.OFFER_DECLINED) return refuse("source event is not a passed offer")
+        // The source event's type is the answer's provenance: a pool-accepted offer linked to a job it tied on is no answer.
+        if (!OfferTie.answers(fold.jobId, row.toTimeline(source.name))) return refuse("offer does not answer this job")
 
         val entities = analyticsDao.deliveryRecordsInSessionBefore(fold.sessionId, fold.sequenceId)
         val deliveries = entities.map { it.toDomain() }

@@ -27,9 +27,16 @@ interface StoreSearchDao {
     )
     fun deliveryNames(): Flow<List<StoreNameRow>>
 
-    /** The offers of [sessionIds], every outcome, as [AnalyticsDao.offersForSession] orders one shift's. */
-    @Query("SELECT * FROM offer_records WHERE sessionId IN (:sessionIds) ORDER BY decidedAt ASC, eventSequenceId ASC")
-    fun offersForSessions(sessionIds: List<String>): Flow<List<OfferRecordEntity>>
+    /**
+     * The offers of [sessionIds], every outcome, as [AnalyticsDao.offersWithSourceForSession] reads one shift's: with
+     * each row's source event type (#1606).
+     */
+    @Query(
+        """SELECT o.*, e.eventType AS sourceType FROM offer_records o
+           LEFT JOIN app_events e ON e.sequenceId = o.eventSequenceId
+           WHERE o.sessionId IN (:sessionIds) ORDER BY o.decidedAt ASC, o.eventSequenceId ASC"""
+    )
+    fun offersForSessions(sessionIds: List<String>): Flow<List<OfferRecordWithSource>>
 
     @Query("SELECT * FROM pickup_records WHERE sessionId IN (:sessionIds) ORDER BY eventSequenceId ASC")
     fun pickupsForSessions(sessionIds: List<String>): Flow<List<PickupRecordEntity>>

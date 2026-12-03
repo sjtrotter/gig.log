@@ -258,7 +258,7 @@ internal object ShiftPageFixtures {
      */
     fun tieShift(answered: Boolean = false, receipt: Boolean = false): SessionDetailUiState {
         val a = offer(TIE_A, 30, if (answered) OfferOutcome.ACCEPTED else OfferOutcome.NOT_TAKEN, "Store A", 8.00, 3.0)
-            .copy(ambiguousJobIds = listOf(TIE_JOB), linkedJobId = if (answered) TIE_JOB else null)
+            .copy(ambiguousJobIds = listOf(TIE_JOB), linkedJobId = if (answered) TIE_JOB else null, sourceOutcome = OfferOutcome.NOT_TAKEN)
         val b = offer(TIE_B, 35, OfferOutcome.DECLINED, "Store A", 9.50, 4.2).copy(ambiguousJobIds = listOf(TIE_JOB))
         val offers = listOf(offer(10, 7, OfferOutcome.DECLINED, "Sample Pizza", 5.00, 7.3), a, b)
         val records = listOf(

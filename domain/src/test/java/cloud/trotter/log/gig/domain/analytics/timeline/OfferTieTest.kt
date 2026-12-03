@@ -54,11 +54,17 @@ class OfferTieTest {
         assertEquals(listOf(4L, 5L, 3L), OfferTie.candidates("J1", offers).map { it.eventSequenceId })
     }
 
-    @Test fun `an accepted offer linked to the job it tied on answers it, no other`() {
-        assertTrue(OfferTie.answers("J1", offer(3, OfferOutcome.ACCEPTED, linked = "J1")))
-        assertFalse(OfferTie.answers("J1", offer(3, OfferOutcome.ACCEPTED, linked = "J5")))
-        assertFalse(OfferTie.answers("J1", offer(3, OfferOutcome.NOT_TAKEN)))
-        assertFalse(OfferTie.answers("J1", offer(3, OfferOutcome.ACCEPTED, linked = "J1", tied = listOf("J2"))))
+    @Test fun `an offer an answer accepted and linked to the job it tied on answers it, no other`() {
+        fun answered(linked: String, tied: List<String> = listOf("J1"), source: OfferOutcome? = OfferOutcome.NOT_TAKEN) =
+            offer(3, OfferOutcome.ACCEPTED, linked = linked, tied = tied).copy(sourceOutcome = source)
+        assertTrue(OfferTie.answers("J1", answered("J1")))
+        assertTrue("a demoted decline", OfferTie.answers("J1", answered("J1", source = OfferOutcome.DECLINED)))
+        assertFalse(OfferTie.answers("J1", answered("J5")))
+        assertFalse(OfferTie.answers("J1", offer(3, OfferOutcome.NOT_TAKEN).copy(sourceOutcome = OfferOutcome.NOT_TAKEN)))
+        assertFalse(OfferTie.answers("J1", answered("J1", tied = listOf("J2"))))
+        // An offer the pool accepted keeps its tie list; a link to the job it tied on is no answer (#1606 review).
+        assertFalse(OfferTie.answers("J1", answered("J1", source = OfferOutcome.ACCEPTED)))
+        assertFalse("provenance not read", OfferTie.answers("J1", answered("J1", source = null)))
     }
 
     @Test fun `a two-drop job with no pay takes the offer's pay split evenly, first row the odd cent`() { // non-vacuous

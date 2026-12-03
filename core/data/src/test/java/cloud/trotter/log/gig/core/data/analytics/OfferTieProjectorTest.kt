@@ -8,6 +8,8 @@ import cloud.trotter.log.gig.core.database.analytics.AnalyticsProjectionStateEnt
 import cloud.trotter.log.gig.core.database.analytics.DeliveryRecordEntity
 import cloud.trotter.log.gig.core.database.analytics.OfferRecordEntity
 import cloud.trotter.log.gig.core.database.event.AppEventEntity
+import cloud.trotter.log.gig.domain.analytics.AnalyticsEventFixtures.acceptedOffer
+import cloud.trotter.log.gig.domain.analytics.AnalyticsEventFixtures.evaluation
 import cloud.trotter.log.gig.domain.analytics.PayBasis
 import cloud.trotter.log.gig.domain.analytics.checks.ShiftCheck
 import cloud.trotter.log.gig.domain.analytics.timeline.JobCard
@@ -24,6 +26,7 @@ import cloud.trotter.log.gig.domain.model.event.payload.OfferPayload
 import cloud.trotter.log.gig.domain.model.event.payload.OfferTieAnswerUndonePayload
 import cloud.trotter.log.gig.domain.model.event.payload.OfferTieAnsweredPayload
 import cloud.trotter.log.gig.domain.model.event.payload.OfferTieLine
+import cloud.trotter.log.gig.domain.model.event.payload.PickupPayload
 import cloud.trotter.log.gig.domain.model.event.payload.SessionEndSource
 import cloud.trotter.log.gig.domain.model.event.payload.SessionStartPayload
 import cloud.trotter.log.gig.domain.model.event.payload.SessionStartSource
@@ -306,8 +309,8 @@ class OfferTieProjectorTest {
         assertEquals(single.allRows(), incremental.allRows())
         assertEquals(single.allOffers(), incremental.allOffers())
         assertEquals(listOf(PayBasis.OFFER_PAY, PayBasis.OFFER_PAY), single.allRows().map { it.payBasis })
-        val b = single.allOffers().single { it.offerHash == "hB" }
-        assertEquals(AppEventType.OFFER_ACCEPTED.name, b.outcome)
+        val b = single.db.analyticsDao().offerRecordsWithSourceInSession(SID).single { it.offer.offerHash == "hB" }
+        assertEquals(AppEventType.OFFER_ACCEPTED.name, b.offer.outcome)
         assertTrue(OfferTie.answers(JOB, b.toTimeline()))
 
         incremental.db.analyticsDao().setWatermark(AnalyticsProjectionStateEntity(watermarkSequenceId = 99, projectorVersion = 1))
@@ -316,7 +319,61 @@ class OfferTieProjectorTest {
         assertEquals(single.allOffers(), incremental.allOffers())
     }
 
+    /**
+     * #1606 review round 2, the sequence Sol named: offer P and a demoted rival D tie on J1; once the guard lapses P links
+     * to later same-store work J5, keeping its tie list and its earlier leave time. In a one-batch fold every offer row
+     * exists before store resolution runs, so J1's time-based resolution claims P (linkedJobId = J1); folded one event
+     * at a time, J5's hash link claims it first. Either way P is no answer: no tie event was ever written.
+     */
+    private suspend fun Harness.claimedLog() {
+        start(1_000)
+        insert(AppEventType.PICKUP_CONFIRMED, 10_000, PickupPayload(jobId = JOB, taskId = "T1", storeName = "Store A",
+            phaseStartedAt = 9_900, confirmedAt = 10_000, activity = "PICKUP"))
+        drop(20_000, "T1")
+        val p = acceptedOffer(5_000, evaluation(net = 6.0, dist = 3.0, opCpm = 0.25).copy(merchantName = "Store A"), hash = "hP")
+            .copy(linkedJobId = J5, ambiguousJobIds = listOf(JOB))
+        insert(AppEventType.OFFER_ACCEPTED, 30_000, p)
+        insert(AppEventType.PICKUP_CONFIRMED, 32_000, PickupPayload(jobId = J5, taskId = "T5", storeName = "Store A",
+            phaseStartedAt = 31_900, confirmedAt = 32_000, activity = "PICKUP", jobOfferHashes = listOf("hP")))
+        insert(
+            AppEventType.DELIVERY_COMPLETED, 40_000,
+            DeliveryPayload(
+                jobId = J5, taskId = "T5", storeName = "Store A", customerHash = "c-T5", phaseStartedAt = 39_500,
+                arrivedAt = 39_900, completedAt = 40_000, jobOfferHashes = listOf("hP"), receiptScope = ReceiptScope.UNPROVEN,
+            ),
+        )
+        tied(90_000, "hD", 9.0, demoted = true)
+        stop(90_000)
+    }
+
+    @Test
+    fun `a pool-accepted offer the rebuild links to the job it tied on is no answer - same cards, check open, no Undo`() = runBlocking { // non-vacuous
+        val incremental = harness().apply { claimedLog() }
+        incremental.foldOneByOne()
+        val rebuild = harness().apply { claimedLog() }
+        rebuild.projector.catchUp()
+        suspend fun timeline(h: Harness) = ShiftTimelineRepository(h.db.analyticsDao()).timeline(SID, running = false).first()
+
+        // Non-vacuity: the two fold orders really do leave P linked to different jobs.
+        assertEquals(J5, incremental.allOffers().single { it.offerHash == "hP" }.linkedJobId)
+        assertEquals(JOB, rebuild.allOffers().single { it.offerHash == "hP" }.linkedJobId)
+
+        assertEquals(timeline(incremental), timeline(rebuild))
+        for (h in listOf(incremental, rebuild)) {
+            val p = h.allOffers().single { it.offerHash == "hP" }.eventSequenceId
+            val d = h.allOffers().single { it.offerHash == "hD" }.eventSequenceId
+            assertEquals(listOf(ShiftCheck.OfferNotMatched(JOB, listOf(p, d))), h.checks().filterIsInstance<ShiftCheck.OfferNotMatched>())
+            val cards = timeline(h).filterIsInstance<JobCard>()
+            assertTrue("no card offers Undo offer choice", cards.all { it.tieAnswerOfferSeq == null })
+            assertEquals(listOf(p), cards.single { it.jobId == J5 }.offerEventSequenceIds)
+            // An undo of an answer that never happened is a counted skip.
+            h.undo(200_000, p)
+            assertEquals(1, h.projector.catchUp().adjustmentSkips)
+        }
+    }
+
     private companion object {
+        const val J5 = "J5"
         const val SID = "S1"
         const val JOB = "J1"
     }

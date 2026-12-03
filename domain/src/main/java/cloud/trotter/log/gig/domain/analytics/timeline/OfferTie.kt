@@ -52,9 +52,14 @@ object OfferTie {
     fun candidates(jobId: String, offers: List<TimelineOffer>): List<TimelineOffer> =
         offers.filter { isCandidate(jobId, it) }.sortedWith(DISPLAY_ORDER)
 
-    /** [offer] answers [jobId]'s tie: it tied on the job, and it is accepted and linked to that job. */
+    /**
+     * [offer] answers [jobId]'s tie: it tied on the job, and it is accepted and linked to that job, and its source event
+     * was a not-taken or declined offer, so only a dasher's answer made it accepted. The provenance is load-bearing: an
+     * offer the pool accepted keeps its tie list, and store resolution may link it to the job it tied on.
+     */
     fun answers(jobId: String, offer: TimelineOffer): Boolean =
-        offer.outcome == OfferOutcome.ACCEPTED && offer.linkedJobId == jobId && jobId in offer.ambiguousJobIds
+        offer.outcome == OfferOutcome.ACCEPTED && offer.sourceOutcome in OPEN && offer.linkedJobId == jobId &&
+            jobId in offer.ambiguousJobIds
 
     /** The preview for choosing [offer] for [jobId]; [deliveries] are the shift's rows, [active] its match rows. */
     fun plan(jobId: String, offer: TimelineOffer, deliveries: List<DeliveryRecord>, active: List<ActiveMatchRow>): OfferTiePlan {

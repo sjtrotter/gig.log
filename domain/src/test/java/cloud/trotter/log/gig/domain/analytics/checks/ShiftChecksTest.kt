@@ -171,7 +171,7 @@ class ShiftChecksTest {
 
     // #1606: the dasher's answer (the chosen offer accepted and linked to the job) clears that job's check only.
     @Test fun `an answered tie raises no check and its card names the chosen offer`() { // non-vacuous
-        val chosen = passed(3, OfferOutcome.ACCEPTED, "J1", "J2").copy(linkedJobId = "J1")
+        val chosen = passed(3, OfferOutcome.ACCEPTED, "J1", "J2").copy(linkedJobId = "J1", sourceOutcome = OfferOutcome.NOT_TAKEN)
         val offers = listOf(chosen, passed(4, OfferOutcome.NOT_TAKEN, "J1"), passed(5, OfferOutcome.NOT_TAKEN, "J2"))
         val drops = listOf(drop(10, "J1", emptyList(), basis = PayBasis.OFFER_PAY))
         assertEquals(listOf(ShiftCheck.OfferNotMatched("J2", listOf(3L, 5L))), checks(offers, drops))
@@ -183,7 +183,7 @@ class ShiftChecksTest {
 
     // #1606 review: two offer instances can share one content hash; the answer joins the job the dasher chose.
     @Test fun `an answered offer joins its chosen job even when another job's offer shares its hash`() { // non-vacuous
-        val chosen = passed(3, OfferOutcome.ACCEPTED, "J1").copy(offerHash = "hS", linkedJobId = "J1")
+        val chosen = passed(3, OfferOutcome.ACCEPTED, "J1").copy(offerHash = "hS", linkedJobId = "J1", sourceOutcome = OfferOutcome.NOT_TAKEN)
         val twin = offer(8, hash = "hS")
         val drops = listOf(drop(10, "J1", emptyList(), basis = PayBasis.OFFER_PAY), drop(20, "J5", listOf("hS")))
         val offers = listOf(chosen, passed(4, OfferOutcome.NOT_TAKEN, "J1"), twin)
@@ -192,6 +192,18 @@ class ShiftChecksTest {
         assertEquals(listOf(3L), byJob.getValue("J1").offerEventSequenceIds)
         assertEquals(3L, byJob.getValue("J1").tieAnswerOfferSeq)
         assertEquals(listOf(8L), byJob.getValue("J5").offerEventSequenceIds)
+    }
+
+    // #1606 review round 2: the pool accepted the offer (its source event) and store resolution linked it to the job it
+    // tied on. That is no answer: it joins the job its hash names, the tie stays open, and no card offers an Undo.
+    @Test fun `a pool-accepted offer linked to the job it tied on answers nothing`() { // non-vacuous
+        val claimed = passed(3, OfferOutcome.ACCEPTED, "J1").copy(linkedJobId = "J1", sourceOutcome = OfferOutcome.ACCEPTED)
+        val offers = listOf(claimed, passed(4, OfferOutcome.DECLINED, "J1"))
+        val drops = listOf(drop(10, "J1", emptyList()), drop(20, "J5", listOf("h3")))
+        assertEquals(listOf(ShiftCheck.OfferNotMatched("J1", listOf(3L, 4L))), checks(offers, drops).filterIsInstance<ShiftCheck.OfferNotMatched>())
+        val byJob = cards(offers, drops).associateBy { it.jobId }
+        assertEquals(listOf(3L), byJob.getValue("J5").offerEventSequenceIds)
+        assertTrue(byJob.values.all { it.tieAnswerOfferSeq == null })
     }
 
     @Test fun `a running shift raises no tie check`() {

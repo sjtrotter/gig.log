@@ -1022,9 +1022,15 @@ its offer only from the dasher's answer. With no answer in the log every row fol
   context; a blank job, a sequence id below 1, a delivery twice or negative cents is a counted skip.
 - **One owner.** `domain.analytics.timeline.OfferTie`: `isCandidate` (the offer tied on the job, is still
   `OFFER_NOT_TAKEN` or a demoted `OFFER_DECLINED`, and no job claims it), `candidates` (most recent first, a display
-  choice; none pre-selected), `answers` (accepted, `linkedJobId` the job, and the job in its `ambiguousJobIds`),
-  `plan`, `estimates` and `undoBlocked`. `JobCard.tieAnswerOfferSeq` names the answering offer;
-  `ShiftChecks` raises no `OfferNotMatched` for a job whose card has one.
+  choice; none pre-selected), `answers` (accepted, `linkedJobId` the job, the job in its `ambiguousJobIds`, and its
+  source event a not-taken or declined offer), `plan`, `estimates` and `undoBlocked`. The provenance is the row's own
+  source event type (`TimelineOffer.sourceOutcome`, read by joining `app_events` on the row's sequence id:
+  `AnalyticsDao.offersWithSourceForSession`, `StoreSearchDao.offersForSessions`), because the row shape alone is not
+  an answer: an offer the pool accepted keeps its tie list, and in a one-batch rebuild store resolution's time-based
+  nominee can link it to the job it tied on, which an incremental fold does not. An answer joins its linked job before
+  the hash join (`ShiftTimeline.joinedJob`), since a content hash can name another job's offer instance; no other join
+  changes. `JobCard.tieAnswerOfferSeq` names the answering offer; `ShiftChecks` raises no `OfferNotMatched` for a job
+  whose card has one. The shift page's offer read now also observes `app_events`.
 - **Pay.** The chosen offer's quoted pay becomes an `OFFER_PAY` estimate split evenly in cents
   (`DropPayApportioner.evenSplitCents`, display order) only when every delivery of the job is open: no pay, basis
   `NONE`, no `driverAdjustedAt`, not moved into the shift, named by no match row, and the job carries no offer hash of
@@ -1041,7 +1047,7 @@ its offer only from the dasher's answer. With no answer in the log every row fol
   (the one place an offer row's outcome changes: the original outcome is the type of the row's own source event, which
   stays in the log), and writes the plan `OfferTie.plan` derives over the shift's delivery rows sequenced before the
   answer (`DeliveryCorrections.applyOfferEstimate`); a difference from the payload's lines is a WARN. Undo: the row
-  still answers the job, its source event (`AppEventDao.eventAt`) is a not-taken or declined offer, and no match row
+  still answers the job (its source event read with `AppEventDao.eventAt`), and no match row
   names a delivery of the job (`undoBlocked`: that match's own undo would restore an estimate the answer no longer
   owns). It writes the outcome back to the source event's type, `linkedJobId` and `storeKey` back to null (sweeping a
   key only that row held), and `clearEstimate` on each `OfferTie.estimates` row: a job with no offer of its own gets
