@@ -8,9 +8,6 @@
     <color name="black">#FF000000</color>
     <!-- Authoritative copy; duplicated byte-identical into :feature:bubble for moved chat drawables (#96). -->
     <color name="white">#FFFFFFFF</color>
-    <color name="dasher_red">#EA3323</color>
-    <color name="dasher_log_text_white">#FFFFFF</color>
-    <color name="bubble_nav_background_semi_transparent">#80000000</color>
     <!-- Log Level Colors -->
     <color name="log_level_verbose">#FFBB86FC</color> <!-- A light purple -->
     <color name="log_level_debug">#FF03DAC5</color> <!-- A teal/cyan -->

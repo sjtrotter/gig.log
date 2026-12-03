@@ -42,16 +42,16 @@ spoken offer follow the bubble's rules, because they are read or heard in the sa
 - **The glance budget.** A glance reads one state and one or two numbers. Each state shows one big figure (the
   earnings hero) and at most one other element that stands out. A label is four words or fewer. The driving digest
   puts the useful limit at about 30 characters per glance.
-- **The frame stays put, with three modes.** In the live and off-shift modes the phase strip, head, top row, hero,
+- **The frame stays put, in four modes.** In the live and off-shift modes the phase strip, head, top row, hero,
   goal pill and dock keep their places and only the body changes; entry sheets rise into the body
-  (`HudSheetHost`). An offer replaces the top row, hero and goal pill with the offer card, and Accept and Decline
-  take the dock's place. The log shows a compact hero above the log.
+  (`HudSheetHost`). An offer replaces the top row, hero, goal pill and body with the offer card, whose Accept and
+  Decline take the dock's place. The log keeps the top row and dock and shows a compact hero above the log.
 - **Primary content fits about 510 dp.** The body may scroll, but what a glance needs sits above the fold.
 - **Thumb reach.** Actions sit in the dock at the bottom, in reach of a thumb. The top of the panel is the
   furthest reach and sits nearest the bubble head, so it holds reads, not frequent actions.
 - **Targets of at least 48 dp, and 64 dp for the dock blocks.**
-- **Sheets, not screens.** An entry (cash tip, expense, fuel, odometer, goal) opens as an inline sheet with no
-  scrim, so the instruments stay visible and live. One sheet is open at a time.
+- **Sheets, not screens.** An entry (cash tip, expense with gas as one of its tiles, odometer, goal) opens as an
+  inline sheet with no scrim, so the instruments stay visible and live. One sheet is open at a time.
 - **Write without asking.** An entry saves on its commit tap; the bubble never asks "Are you sure?". A cash tip,
   expense or fuel entry is followed by the undo strip for 10 seconds. An odometer reading shows a 10-second saved
   notice. A goal change saves at once and is changed back the same way.
@@ -249,7 +249,7 @@ adds the gap below, and never leaves it worse.
   the bubble's gas prices (`GasQuickEdit`, which also reads Material colour roles instead of `AppTheme.colors`).
 - **Bubble text the driving multiplier misses:** the offer card's literal `20.sp` text and `14.sp` countdown label
   (`OfferCard.kt`) skip `glanceSp`.
-- **Fixed-height rows holding text:** `CompactHeroRow` (48 dp) and `GasRow` (56 dp), besides the offer pop-up.
+- **Fixed-height rows holding text:** `GasRow` (56 dp), besides the offer pop-up.
 - **Missing semantics:** `AppSegmented` exposes no role or selected state.
 - **Goal amounts are chips** (`GoalSheet`) that commit the goal when tapped.
 - **Main-app screens reading brand text tokens directly,** such as `TodayCard`.

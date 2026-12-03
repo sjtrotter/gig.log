@@ -207,7 +207,7 @@ class BubbleViewModel @Inject constructor(
 
     // Which platform the bubble is currently showing — the switcher's pick when one is in effect,
     // otherwise the last-active platform (the pre-#867 behavior). Everything platform-scoped
-    // (status badge, mode cards, session earnings, chat, cards) hangs off this ONE value.
+    // (the HUD head, session earnings, chat, cards) hangs off this ONE value.
     val focusedPlatform = presentation
         .map { it.displayedPlatform }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
@@ -216,16 +216,6 @@ class BubbleViewModel @Inject constructor(
     val switchablePlatforms = presentation
         .map { it.switchablePlatforms }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    /**
-     * The displayed platform's badge for the chat header — non-null only while ≥2 dashes are live,
-     * which is when the identity is ambiguous. Same gate as the per-card chips.
-     */
-    val displayedPlatformLabel = presentation
-        .map { pres ->
-            pres.displayedPlatform?.shortName?.takeIf { pres.labelsVisible && it.isNotBlank() }
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     /**
      * The switcher intent (UDF: the UI dispatches, the ViewModel owns the state). Re-picking the

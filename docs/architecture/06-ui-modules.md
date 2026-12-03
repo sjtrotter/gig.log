@@ -62,34 +62,90 @@ over the shared `DashboardRow` vocabulary, pure data-in/lambdas-out over `:domai
 `RecognitionIncidentCard`) lives in `:app` beside `RecognitionHealthNotifier` because
 `RecognitionNoticeCopy` is the one owner of the copy both render);
 
-and `:feature:bubble` (#96/#867 — the HUD's
-presentational content: the #1333 `hud/*` package (S2a: `HudScreen` with its live / offer / log / resting modes and
-three composable slots, the fixed chrome — phase strip, head, top row (Online, Miles), the earnings hero (#1443), the static goal pill, dock,
-dash ribbon — and the resting + first-run cards, each a pure data-in/lambdas-out composable over a pure mapper:
-`HudStateMapper`, `HudModeResolver`, `TopRowMapper`, `GoalPillMapper`, `DockMapper`, `RibbonMapper`/`RibbonLayout`;
+and `:feature:bubble` (#96/#867, the HUD redesign #1333 — the HUD's presentational content; no Hilt/`:core:data`/
+`:core:state`). Every part below is a pure data-in/lambdas-out composable over a pure mapper:
 
-S2b: the state card family (`StateCardMapper` picks waiting / pickup navigating, arrived, shopping / dropoff navigating, at the door / receipt from the active card first, the flow second; `TrackMapper` per design §11 with the late rule; `StateHeadline`, `WaitingAnchor`, `ShopPace`); `PostTask.totalPay` is nullable (an unparsed receipt total is the em dash, never `$0.00`);
+- **Frame (`hud/HudScreen`).** Four modes from `HudModeResolver`: LIVE, OFFER (only with the offer's own card to
+  show), LOG and RESTING (no session, or the region offline, with no active card). The fixed chrome is the phase
+  strip (`PhaseStrip`, the flow's colour, dimmed at rest or paused), the head (`HudHead`: the platform name or the
+  `PlatformSwitcherRow`, a Paused label, the vehicle chip), the top row (`TopRowMapper`: Online, ticking live and
+  fixed at rest, and Miles), the earnings hero (`HeroRow`, #1443: the displayed shift's `ShiftEarnings`, unlabelled,
+  cash tips apart as `+$X cash`; expenses never enter it) with the goal pill (`GoalPillMapper`, app earnings across
+  every app today; a tap opens the goal sheet), the body, and the dock (`DockMapper`: Cash tip, Expense, Odometer,
+  Log, plus Settings at rest; first run drops Cash tip; Log shows as Now while the log is open; an offer hides the
+  dock). The body takes composable slots from the host: `stateCard`, `offer`, `log`, `restingFooter`, `sheet` and
+  `undo`. Live, the dash ribbon (`RibbonMapper`/`RibbonLayout`) sits under the state card while a session runs.
+  `HudStateMapper` assembles `HudUiState`.
+- **State cards.** `StateCardMapper` picks waiting / pickup navigating, arrived, shopping / dropoff navigating, at the
+  door / receipt from the active card first, the flow second, and none while paused; `TrackMapper` draws the
+  current-timer track with the late rule; `StateHeadline`, `WaitingAnchor`, `ShopPace`. `PostTask.totalPay` is
+  nullable: an unparsed receipt total is the em dash, never `$0.00`.
+- **Offer card.** `OfferCardMapper` picks the standard card, the COMBINED add-on card when the job was minted from a
+  known offer (a display-only `OfferEvaluator` run on the summed TOTAL quote, never persisted), or the raw-delta
+  fallback; `PayBarMapper` with the two fixed in-bar pills and car = gross minus net in cents; `GaugeMapper` against
+  the strategy's targets; `TripLineMapper` shape-only, capped at nine nodes. The card and the heads-up notification
+  (`notification/*`, `PayBarBitmap`) render domain `OfferStory` facts without a score ring. The add-on drop-count
+  rule has one owner, `domain.model.offer.AddOnStops`, which `:core:state`'s `JobAcceptFlow.appendAddOn` calls.
+- **Log.** `LogMapper` over the pure `JobGrouper` (one card per job; an accepted offer joins its job by
+  `jobOfferHashes` first), `CashTipFold` (amount from the delivery PROJECTION, time from the latest cash adjustment;
+  a later tip moves the card to the tip time) and `LogChatFilter` (Dispatcher/System chat lines only,
+  outcome/acknowledgement literals dropped, and a fail-closed guard over `PiiShapes`: a kept line never carries a
+  name shape, a customer lead-in, a mask or a hash). Expenses and fuel read the ledger projection, never a
+  per-session event fold, so voids apply. `LogView` is a bottom-anchored reverse `LazyColumn` with a top fade and the
+  compact hero + goal pill above it. `BubbleViewModel.logData` follows `presentation.cardSources` and only the log
+  slot subscribes to it. Chat lines (`chat_messages`) older than `ChatRetention.MAX_AGE` (30 days) are deleted once
+  per cold start (`ChatPruner`, called from `GigLogApplication.startApp`).
+- **Resting.** The last-shift card (`RestingCard`: ended ago, Earned/hr, deliveries, offers accepted of received,
+  the time span) or the first-run card, the gas row (`GasRow`/`GasQuickEdit`) and the odometer footer
+  (`MileageReconciliation`: car / tracked / other miles between the two latest readings).
+- **Goal-met sequence.** `GoalMetSequence` phases and `GoalCelebrationResolver` over a persisted `app_state` mark
+  `goal_met_mark` keyed by day, metric (`earned`, #1443) and goal cents, written at start; reduced motion via
+  `ValueAnimator.areAnimatorsEnabled()`.
+- **Sheets.** `HudSheetHost` is the fixed hero-to-dock frame the entry sheets rise into, with the undo band below.
+  All four sheets register with `:app`'s one `BubbleSheetHost`, which owns exclusive open, Back delegation, the
+  newest-undo band and completion routing (a save closes a sheet only while it is still open with the same
+  `entryId`, #1425); each `:app` host (`OdometerHud`, `CashTipHud`, `ExpenseHud`, `GoalHud`) is a remembered
+  `@Stable` object with composable slot members that collects its own sheet-local state. The money and odometer
+  sheets share `hud/keypad/` (3×4 grid, an optional point key, backspace).
+  - Odometer (`hud/odometer/`): `OdometerSheet` with the vehicle chip and Add vehicle (Add vehicle and the
+    empty-garage Odometer block open the Garage's Add-vehicle form in the app and close the bubble);
+    `OdometerReadingCheck` copy warns and never blocks; a 10 s saved notice in the undo band. The cue to log a reading
+    is the dock's Odometer block lit in accent for the first ten minutes of a dash and after a dash until a reading,
+    plus one "Log your odometer" line after the shift-start line in the session-start notification, one rule
+    (`OdometerCue`) behind the `odometer_prompts` pref. The dock block, cue, start line and resting comparison follow
+    the active vehicle's odometer capability: built in for motor vehicles, optional and off by default for e-bikes
+    and bicycles, with a per-vehicle Odometer switch on its page (#1361). Readings are `ODOMETER_READING` events
+    (`OdometerReadingRepository`, `sessionId` always null).
+  - Cash tip (`hud/cashtip/`): the dash's latest delivery preselected, a `+`/`−` toggle and `$1 $5 $10 $20 Other`;
+    the amount buttons add to the entered amount and the toggle chooses only whether the commit adds or removes it
+    (#1482); Other replaces the entered amount; one button states the commit. A tip is the existing
+    `DELIVERY_ADJUSTMENT` with `newCashTip = previous + entered`, written by `:app`'s `CashTipActions`; Undo is a
+    second adjustment restoring the previous value; the delivery card's foot shows the tip as pending until its row
+    reflects it.
+  - Expense (`hud/expense/`): the compact six-tile subcard and keypad sheet, required gallons for Gas
+    (`FUEL_FILLUP`), `CAR_CARE` and recent labels derived from existing expense notes; `ExpenseHud`/`ExpenseActions`
+    write through `LedgerRepository` and share the cash tip's `MoneyEntry` and undo strip. An expense is logged any
+    time; one with no owning dash is unassigned and still shows in the HUD log beside the dash of that day.
+  - Goal (`hud/goal/GoalSheet`): writes the sticky daily goal preference (`daily_goal_dollars`, #1443: app earnings
+    across every app, no cash or costs) through `GoalHud`/`GoalActions`, with whole-dollar $5 steps, presets and No
+    goal.
+  - The undo strip (`hud/undo/UndoStrip`): what and where, Undo on the right, a 10 s drain on the frame clock.
+- **Vehicles.** Vehicles live in the `vehicles` DataStore (`GarageRepository`, one active). A `Vehicle` carries a
+  typed `VehicleProfile` (identity, consumption and applicable fuel, wear and fixed-cost figures) and a retired mark;
+  the economy's vehicle-shaped values are owned by the ACTIVE vehicle (#1355). The head's vehicle chip (type icon +
+  capped name, also in the reading sheet) opens a swap menu with "Add vehicle…"; after any live dash passes ten
+  minutes a swap shows the mid-dash lock toast (#1379). One `openInApp` route collapses the bubble when Add vehicle or
+  Settings opens the app (`collapseBubble()` sends the bubble's task to the back, as Accept/Decline do; finishing the
+  activity would make Android remove the bubble).
+- **Font scale.** `FontScaleTier`: labels beside at 1.3, the job column drops at 1.5, the compact hero at 1.8, of
+  fontScale times glance.
+- **Elsewhere in the module.** `formatters/*`, `cards/*` (the per-session `FlowCardMapper` fold, `LiveCardBuilder`
+  and `CardStackAssembler`) and `session/*` (the pure `BubbleSessionResolver` — follow-active + manual switcher /
+  pinned / merged — plus the stateless `PlatformSwitcherRow`).
 
-S2c: the offer card (`OfferCardMapper` picks the standard card, the COMBINED add-on card when the job was minted from a known offer (a display-only `OfferEvaluator` run on the summed TOTAL quote, never persisted), or the raw-delta fallback; `PayBarMapper` with the two fixed in-bar pills and car = gross minus net in cents; `GaugeMapper` against the strategy's targets; `TripLineMapper` shape-only, capped at nine nodes; the card and notification render domain `OfferStory` facts without a score ring); the add-on drop-count rule has one owner, `domain.model.offer.AddOnStops`, which `:core:state`'s `JobAcceptFlow.appendAddOn` calls;
-
-S2d: the log (`LogMapper` over the pure `JobGrouper` (one card per job, an accepted offer joins its job by `jobOfferHashes` first), `CashTipFold` (amount from the delivery PROJECTION, time from the latest cash adjustment, a later tip moves the card to the tip time) and `LogChatFilter` (Dispatcher/System lines only, outcome/acknowledgement literals dropped, and a fail-closed guard over `PiiShapes`: a kept line never carries a name shape, a customer lead-in, a mask or a hash); expenses and fuel read the ledger projection, never a per-session event fold, so voids apply; `LogView` is a bottom-anchored reverse `LazyColumn` with a top fade, the compact hero + goal pill above it and the dock's Log block shown as Now while open; `BubbleViewModel.logData` follows `presentation.cardSources`, subscribed only by the log slot; `ChatViews.kt`/`BubbleHelpers.kt` deleted);
-
-S2e: the one-time goal-met sequence (pure `GoalMetSequence` phases, `GoalCelebrationResolver` over a persisted `app_state` mark `goal_met_mark` keyed by day, metric (`earned`, #1443) and goal cents, written at start; reduced motion via `ValueAnimator.areAnimatorsEnabled()`), `HudSheetHost` (the fixed hero-to-dock frame S3's sheets rise into) and the undo band, and `FontScaleTier` (labels beside at 1.3, the job column drops at 1.5, the compact hero at 1.8, of fontScale times glance);
-
-S2f: the odometer sheet (the first content of `HudSheetHost`: pure `OdometerSheet` over the shared `hud/keypad/` (3×4 grid, an optional point key, backspace; S3's money sheets reuse it), the shared vehicle chip and Add vehicle (Add vehicle and the empty-garage Odometer block open the Garage's Add-vehicle form in the app and close the bubble), `OdometerReadingCheck` copy that warns and never blocks, the 10 s saved notice in the undo band; the cue to log a reading is the dock's Odometer block lit in accent for the first ten minutes of a dash and after a dash until a reading, plus one "Log your odometer" line after the shift-start line in the session-start notification, one rule (`OdometerCue`) behind the `odometer_prompts` pref; the dock block, cue, start line and resting comparison follow the active vehicle's odometer capability: built in for motor vehicles, optional and off by default for e-bikes and bicycles, with a per-vehicle Odometer switch on its page (#1361)); vehicles live in the `vehicles` DataStore (`GarageRepository`, one active), readings are `ODOMETER_READING` events (`OdometerReadingRepository`, `sessionId` always null) and `MileageReconciliation` shows car / tracked / other miles on the resting footer; #1355 made the garage the dasher's vehicle list: a `Vehicle` carries a typed `VehicleProfile` (identity, consumption and applicable fuel, wear and fixed-cost figures) and a retired mark, the economy's vehicle-shaped values are owned by the ACTIVE vehicle; #1379 replaces the resting row and #1360 head label with the header vehicle chip (type icon + capped name, also in the reading sheet), a swap menu with "Add vehicle…", the mid-dash lock toast after any live dash passes ten minutes, and one `openInApp` route that collapses the bubble when Add vehicle or Settings opens the app (`collapseBubble()` sends the bubble's task to the back, as Accept/Decline do; finishing the activity would make Android remove the bubble).
-
-S3a: the cash tip sheet (`hud/cashtip/`, panels 11c/11e: the dash's latest delivery preselected, a `+`/`−` toggle and `$1 $5 $10 $20 Other` over the shared keypad, one button stating the commit; the amount buttons always add to the entered amount and the toggle chooses only whether the commit adds or removes it (#1482); Other replaces the entered amount; a tip is the existing `DELIVERY_ADJUSTMENT` with `newCashTip = previous + entered`, written by `:app`'s `CashTipActions` and hosted by `CashTipHud` on the `OdometerHud` shape) and the undo strip (`hud/undo/UndoStrip`, the first content of S2e's undo band: what and where, Undo right, a 10 s drain on the frame clock; Undo is a second adjustment restoring the previous value; the delivery card's foot shows the tip as pending until its row reflects it); #1443: the hero is the displayed shift's earnings (`ShiftEarnings`), unlabelled, with its cash tips apart as `+$X cash`; expenses are a separate ledger that never enters the hero or the goal);
-
-S3b: `hud/expense/` supplies the compact six-tile subcard and keypad sheet, with required gallons for Gas (`FUEL_FILLUP`), `CAR_CARE` and recent labels derived from existing expense notes; `ExpenseHud`/`ExpenseActions` write through `LedgerRepository`, share S3a’s extracted `MoneyEntry` and undo strip, and use one three-sheet exclusive route and one newest-of-three undo-band decision; an expense is logged any time, and one with no owning dash is unassigned and still shows in the HUD log beside the dash of that day; an entry with no dash on a day with no dash is in the export);
-
-S3c: `hud/goal/GoalSheet` writes the sticky daily goal preference (`daily_goal_dollars` since #1443: app earnings across every app, no cash or costs) through `GoalHud`/`GoalActions`, with whole-dollar $5 steps, presets and No goal; both hero pills enter the same fixed frame, and all four entry sheets are exclusive),
-
-`formatters/*`,
-`cards/*`, and `session/*` (the pure `BubbleSessionResolver` — follow-active + manual switcher / pinned / merged —
-plus the stateless `PlatformSwitcherRow`); no Hilt/`:core:data`/`:core:state`, while `BubbleActivity`,
-`BubbleScreen` (hosts `HudScreen` and maps the ViewModel's flows into `HudUiState`; a sheet host such as S2f's `OdometerHud`, a remembered `@Stable` object with composable slot members, collects its own sheet-local state, the shape S3's sheets copy; since #1425 all four sheets register with one `BubbleSheetHost`, which owns exclusive open, Back delegation, the newest-undo band and completion routing: a save closes a sheet only while it is still open with the same `entryId`), `BubbleManager` and
-`BubbleViewModel` (`displayedShift`, `dailyGoal`, `todayEarned`) stay in `:app`, which consumes the moved renderers
-as a legal `:app → :feature` dependency).
+`BubbleActivity`, `BubbleScreen` (hosts `HudScreen` and maps the ViewModel's flows into `HudUiState`),
+`BubbleManager` and `BubbleViewModel` (`displayedShift`, `dailyGoal`, `todayEarned`) stay in `:app`, which consumes
+the moved renderers as a legal `:app → :feature` dependency.
 
 Recap (`ui/main/analytics/*`: the week in `AnalyticsScreen` with its sections under `recap/`, the day page under
 `day/`, the Shifts list under `shifts/`, Spending under `spending/`, the Month screen under `month/`, the Search screen

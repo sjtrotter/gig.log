@@ -96,8 +96,7 @@
          selector and #977's PeriodReview, leaving four orphaned strings for a surface that no
          longer exists. -->
 
-    <!-- bubble/BubbleScreen.kt -->
-    <!-- bubble HUD content strings (ChatViews / ModeCards / StatusBar / FlowCardItem) moved to :feature:bubble (#96) -->
+    <!-- The bubble HUD's strings live in :feature:bubble. -->
 
     <!-- setup/wizard/components/WizardBottomBar.kt -->
 
@@ -498,8 +497,6 @@
     <string name="no_session_assign_session_deliveries_format">%1$s · %2$s %3$s</string>
     <string name="no_session_assign_close">Close</string>
     <string name="no_session_assign_back">Back</string>
-
-    <!-- bubble/cards/FlowCardItem.kt flow_card_* strings moved to :feature:bubble (#96) -->
 
     <!-- settings/EvidenceSettingsScreen.kt -->
     <!-- #428 Half A extracted the spoken copy to strings.xml; Half B makes it translatable —

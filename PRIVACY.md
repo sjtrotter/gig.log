@@ -536,6 +536,9 @@ identity export. Vehicle/default resets preserve these learned preferences.
 - The event log and the analytics tables are a Room database on the device (`core/database`); the read-model
   tables are a rebuildable projection of your own event log. The database is backed up and transferred so your
   history can be restored on a new phone (§6).
+- The bubble's chat lines (the shift notification's messages, shown in the bubble's log) are a table in that
+  database, `chat_messages`: the line's text, its time, who it is from and the shift's id. A line older than 30 days
+  is deleted the next time the app starts (`ChatPruner`, `ChatRetention`). They are sent nowhere.
 - Expenses and fuel fill-ups the dasher logs from the bubble are events in that log and rows in two
   read-model tables (`expense_records`, `fuel_records`): amount, category, gallons, the app's tracked miles at the fill-up, and an optional typed note. gig.log sends none of it anywhere and never writes the note to a
   log at INFO or above. The rows are in the database, so Android backup and device transfer include

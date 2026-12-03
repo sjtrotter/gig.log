@@ -1066,7 +1066,6 @@ class BubbleViewModelTest {
     private fun TestScope.subscribe(vm: BubbleViewModel) = launch {
         launch { vm.focusedPlatform.collect {} }
         launch { vm.switchablePlatforms.collect {} }
-        launch { vm.displayedPlatformLabel.collect {} }
         launch { vm.messages.collect {} }
         launch { vm.cards.collect {} }
     }
@@ -1224,26 +1223,24 @@ class BubbleViewModelTest {
         verify(appEventRepo).getEventsForSession(eq("session-uber"))
         // The switcher would be inert in this mode, so it is hidden…
         assertEquals(emptyList<Platform>(), vm.switchablePlatforms.value)
-        // …and the chat stays on ONE session (the followed one), badged in the header.
+        // …and the chat stays on ONE session (the followed one).
         verify(chatRepository).getMessages(eq("session-dd"))
         job.cancel()
     }
 
     @Test
-    fun `labels and the switcher appear only once two dashes are live`() = runTest {
+    fun `the switcher appears only once two dashes are live`() = runTest {
         stubNoDashes()
         state.value = appState(Platform.DoorDash, Platform.DoorDash to "session-dd")
         val vm = viewModel()
         val job = subscribe(vm)
         advanceUntilIdle()
 
-        assertNull(vm.displayedPlatformLabel.value)
         assertEquals(emptyList<Platform>(), vm.switchablePlatforms.value)
 
         state.value = appState(Platform.DoorDash, *dualOnline)
         advanceUntilIdle()
 
-        assertEquals(Platform.DoorDash.shortName, vm.displayedPlatformLabel.value)
         assertEquals(listOf(Platform.DoorDash, Platform.Uber), vm.switchablePlatforms.value)
         job.cancel()
     }
