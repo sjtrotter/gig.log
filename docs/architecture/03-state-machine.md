@@ -879,11 +879,15 @@ dropoff per order AND one PICKUP per distinct store, each dropoff stamped with t
 activate blind first-open, so the money side treats the drop's reconciled STORE as authoritative and
 consults the stamp only when no store resolved — see §5). Pickup/dropoff screens resolve onto them
 by hint/customer-hash keeping the offer-owned taskId; a stacked pickup that displaces another emits
-`PICKUP_CONFIRMED`; a pickup bound to the wrong slot is repaired by the #526 D4a swap guard
-(`maybeSwapMisboundPickup`), which moves the accumulation onto the one other open slot the screen store
-names: its `StoreKeys.normalizedChain` equals that slot's hint chain and not the active slot's own
-(#1331: "Panera - Corporate" vs "Panera Bread"), or, failing an exact chain, it shares a leading token
-with that hint and none with its own; never on an own-chain match or an ambiguous one; and a dropoff's store is re-attributed from its pickup lineage
+`PICKUP_CONFIRMED`. #1331: when the active pickup holds its own visit and the screen store's
+`StoreKeys.normalizedChain` equals exactly one other pickup's chain (an open placeholder or a displaced,
+unconfirmed visit; "Panera - Corporate" vs an active "Panera Bread"), `chainSiblingPickup` makes it a
+stacked transition at any subflow: the active pickup is displaced with its data and the sibling activates
+or resumes, so alternating order cards never move one visit between slots. A pickup whose data is not
+its own is repaired by the #526 D4a swap guard (`maybeSwapMisboundPickup`), which moves the accumulation
+onto the one other open slot the screen store names (exact chain while the active slot is store-less or
+already holds that chain, else a shared leading token with that hint and none with its own); never on an
+own-chain match or an ambiguous one. A dropoff's store is re-attributed from its pickup lineage
 (`reconcileDropoffStore`, #526/#733/#745) via the **customer-hash join** (normalized,
 cross-surface-stable): the drop's `customerNameHash` joins its pickups — all matches map to ONE
 store → resolve it (exact single-match, unconditional); matches span ≥2 stores → the

@@ -140,6 +140,7 @@ class TwoOrderUnassignReplayTest {
             2, activePickups.map { it.taskId }.distinct().size)
         assertEquals("the Corporate order's arrival lands on the Corporate slot",
             "Panera - Corporate", dd(step(corporateArrival)).activeTask?.expectedStoreHint)
+        assertBothVisitsRetained(steps, paneraJobId, u1At)
 
         // U1 abandons exactly one task: the active (Corporate) pickup.
         val u1Unassigned = step(u1Confirmation).events.filter { it.type == AppEventType.TASK_UNASSIGNED }
@@ -209,8 +210,20 @@ class TwoOrderUnassignReplayTest {
         }
     }
 
+    /** #1331: just before [beforeMs], each hinted Panera pickup still holds its own order's store. */
+    private fun assertBothVisitsRetained(steps: List<SessionReplay.ReplayStep>, jobId: String, beforeMs: Long) {
+        val lastSeen = LinkedHashMap<String, Task>()
+        steps.filter { it.observation.timestamp < beforeMs }.forEach { s ->
+            tasksOf(dd(s)).filter { it.jobId == jobId && it.phase == TaskPhase.PICKUP && it.expectedStoreHint != null }
+                .forEach { lastSeen[it.taskId] = it }
+        }
+        assertEquals("both hinted pickups keep their own store: ${lastSeen.values.map { it.expectedStoreHint to it.storeName }}",
+            setOf("Panera Bread" to "Panera Bread", "Panera - Corporate" to "Panera - Corporate"),
+            lastSeen.values.map { it.expectedStoreHint to it.storeName }.toSet())
+    }
+
     @Test
-    fun `as the field build saw it, the Corporate order swaps onto its own pickup slot (#1331)`() {
+    fun `as the field build saw it, the Corporate order moves onto its own pickup and both visits are kept (#1331)`() {
         val steps = runAsFieldBuild()
         fun step(file: String) = steps.single { it.frame?.file == file }
 
@@ -218,8 +231,9 @@ class TwoOrderUnassignReplayTest {
         assertEquals("the first order binds the Panera Bread slot", "Panera Bread", bread?.expectedStoreHint)
         val jobId = bread!!.jobId
 
-        // Without the chain swap, frame 17 relabelled the Panera Bread slot "Panera - Corporate" and the
-        // Corporate slot was never bound: both orders on one task (the 2026-10-09 field shape).
+        // Before #1331, frame 17 relabelled the Panera Bread slot "Panera - Corporate" and the Corporate slot
+        // was never bound: both orders on one task (the 2026-10-09 field shape). Now the Panera Bread pickup is
+        // displaced with its data and the Corporate slot becomes active.
         val atCorporate = dd(step(corporatePreArrival)).activeTask
         assertEquals("the Corporate pre-arrival moves onto the Corporate slot",
             "Panera - Corporate", atCorporate?.expectedStoreHint)
@@ -232,5 +246,6 @@ class TwoOrderUnassignReplayTest {
             .mapNotNull { it.storeName }.toSet()
         assertFalse("the Panera Bread slot never carries the Corporate store: $breadSlotStores",
             "Panera - Corporate" in breadSlotStores)
+        assertBothVisitsRetained(steps, jobId, u1At)
     }
 }

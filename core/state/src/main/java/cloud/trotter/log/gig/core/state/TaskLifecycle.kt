@@ -103,6 +103,12 @@ internal fun PlatformRegionStepper.updateTaskLifecycle(
             !taskFields.storeName.equals(UNKNOWN_STORE, ignoreCase = true) &&
             taskFields.storeName != currentTask.storeName
 
+        // #1331: the screen names, by exact store chain, the one other pickup of this job while the
+        // active pickup holds its own visit. Moving between two correctly attributed pickups is a
+        // stacked transition at any subflow, arrived or not: displace the active pickup with its data
+        // and activate (or resume) that sibling. The D4a swap below is only for misattributed data.
+        val chainSibling = chainSiblingPickup(region, currentTask, taskPhase, taskFields)
+
         // Stacked-dropoff transition: symmetric to the pickup case but keyed
         // on customerAddressHash — arrived or tapped completion at one customer, now navigating to
         // a different one. Lets back-to-back dropoffs mint distinctly even if
@@ -135,6 +141,7 @@ internal fun PlatformRegionStepper.updateTaskLifecycle(
         if (currentTask == null ||
             currentTask.phase != taskPhase ||
             isStackedPickupTransition ||
+            chainSibling != null ||
             isStackedDropoffTransition
         ) {
             // A pending retire's first signal remains the honest completion time (#431);
@@ -170,6 +177,9 @@ internal fun PlatformRegionStepper.updateTaskLifecycle(
                         it.jobId == jobId && it.phase == TaskPhase.DROPOFF &&
                             it.customerNameHash == taskFields.customerNameHash
                     }
+                // #1331: a displaced chain sibling resumes by id (its store string may differ by a qualifier).
+                taskPhase == TaskPhase.PICKUP && chainSibling != null ->
+                    region.recentTasks.lastOrNull { it.taskId == chainSibling.taskId }
                 taskPhase == TaskPhase.PICKUP -> {
                     val openPickupForStore = pickupMatchingStoreHint(
                         region.activeJob?.tasks.orEmpty().filter {
@@ -236,7 +246,8 @@ internal fun PlatformRegionStepper.updateTaskLifecycle(
                 // placeholder. With ≥2 open and no parsed/matched store, a blind first-open bind
                 // guesses the wrong order — fall through to a fresh mint (master behavior); a
                 // later frame carrying a real store can hint-match the right placeholder.
-                pickupMatchingStoreHint(openPickups, taskFields?.storeName) ?: openPickups.singleOrNull()
+                openPickups.firstOrNull { it.taskId == chainSibling?.taskId }
+                    ?: pickupMatchingStoreHint(openPickups, taskFields?.storeName) ?: openPickups.singleOrNull()
             } else null
 
             if (expectedPickup != null) {

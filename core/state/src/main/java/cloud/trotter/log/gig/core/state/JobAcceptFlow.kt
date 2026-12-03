@@ -380,7 +380,9 @@ internal fun PlatformRegionStepper.distinctStoreHints(storeHints: List<String>):
  * own anchor (its hint, else its accumulated store). Two tests decide "names":
  *  - #1331 exact chain: the screen's [StoreKeys.normalizedChain] equals exactly one other hint's chain
  *    and differs from the own anchor's, even when the names share a leading token ("Panera - Corporate"
- *    vs an active "Panera Bread").
+ *    vs an active "Panera Bread"). It swaps only when the active slot's accumulation is not its own
+ *    visit (no store yet, or already the screen's chain); a slot holding its own visit is displaced
+ *    by [chainSiblingPickup]'s transition instead, before this guard runs.
  *  - Otherwise the leading-token rule: >=1 shared leading token with exactly one other hint and 0 with
  *    the own anchor.
  * On a hit, swap the accumulation onto the correctly-hinted slot (identity-preserving, no re-mint) and
@@ -417,6 +419,8 @@ internal fun PlatformRegionStepper.maybeSwapMisboundPickup(
     if (StoreKeys.normalizedChain(ownAnchor) == screenChain) return noSwap
     val exact = others.filter { StoreKeys.normalizedChain(it.expectedStoreHint!!) == screenChain }
     if (exact.size > 1) return noSwap
+    val held = activeTask.storeName
+    if (exact.size == 1 && held != null && StoreKeys.normalizedChain(held) != screenChain) return noSwap
     val match = exact.singleOrNull() ?: run {
         val tokenMatch = others
             .filter { StoreNameMatch.sharedLeadingTokens(screenStore, it.expectedStoreHint!!) >= 1 }
@@ -427,4 +431,43 @@ internal fun PlatformRegionStepper.maybeSwapMisboundPickup(
     val swappedJob = job.withSwappedAccumulation(activeTask.taskId, match.taskId)
     val newActive = swappedJob.tasks.firstOrNull { it.taskId == match.taskId } ?: return noSwap
     return swappedJob to newActive
+}
+
+/**
+ * #1331: the one other pickup of the active job that this frame's store names by exact
+ * [StoreKeys.normalizedChain], when the active pickup holds its OWN visit (its accumulated store's chain
+ * equals its anchor's, the hint else the store) and the screen's chain differs from it. The sibling is an
+ * open placeholder or a displaced, unconfirmed, un-abandoned visit; its chain is its hint's, else its
+ * store's. Non-null means the dasher moved between two correctly attributed pickups, so `updateTaskLifecycle`
+ * runs the stacked-pickup transition (displace the active pickup with its data intact, activate the
+ * sibling) instead of the D4a accumulation swap. Null when the active pickup's data is not its own (the
+ * swap's case), on an own-chain match, and when two or more siblings match (ambiguous).
+ */
+internal fun chainSiblingPickup(
+    region: PlatformRegion,
+    currentTask: Task?,
+    taskPhase: TaskPhase,
+    taskFields: ParsedFields.TaskFields?,
+): Task? {
+    if (taskPhase != TaskPhase.PICKUP || currentTask == null || currentTask.phase != TaskPhase.PICKUP) return null
+    val job = region.activeJob ?: return null
+    // Cheap exit for the common single-pickup job before any normalization (the job mirror lists displaced visits too).
+    if (job.tasks.none { it.phase == TaskPhase.PICKUP && it.taskId != currentTask.taskId }) return null
+    val screenStore = taskFields?.storeName?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val held = currentTask.storeName ?: return null
+    val ownChain = StoreKeys.normalizedChain(currentTask.expectedStoreHint ?: held)
+    if (StoreKeys.normalizedChain(held) != ownChain) return null
+    val screenChain = StoreKeys.normalizedChain(screenStore)
+    if (screenChain == ownChain) return null
+    val displacedIds = region.recentTasks.mapTo(HashSet()) { it.taskId }
+    return (region.recentTasks + job.tasks).asSequence()
+        .filter {
+            it.jobId == job.jobId && it.phase == TaskPhase.PICKUP && it.taskId != currentTask.taskId &&
+                it.unassignedAt == null && it.confirmedAt == null &&
+                (it.taskId in displacedIds || (it.storeName == null && it.completedAt == null))
+        }
+        .distinctBy { it.taskId }
+        .filter { s -> (s.expectedStoreHint ?: s.storeName)?.let(StoreKeys::normalizedChain) == screenChain }
+        .toList()
+        .singleOrNull()
 }
