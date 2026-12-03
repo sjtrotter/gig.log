@@ -34,7 +34,10 @@ import timber.log.Timber
  * orders beside the new one (#1304), so an offer's OWN orders are its listed orders less the route's earlier orders,
  * subtracted as a multiset: a same-store add-on (`[A]` then `[A, A]`) keeps its own `A`, and the two offers' shared
  * store stays unproven. An offer whose drop count is unknown (neither a card count nor minted placeholders) is
- * unproven too ([Unproven.UNKNOWN_DROP_COUNT]). Stores compare through [StoreKeys.normalizedChain] (the #159 SSOT).
+ * unproven too ([Unproven.UNKNOWN_DROP_COUNT]). Known gap: an INCREMENTAL card whose `+N stops` did not parse still
+ * mints one fallback placeholder, indistinguishable here from a real count of 1, so such an add-on can log an early
+ * credit; the job close's `write:` line shows what was really recorded. Stores compare through
+ * [StoreKeys.normalizedChain] (the #159 SSOT).
  *
  * **No state outputs, by construction.** Every function here takes values and returns a value, a string or Unit;
  * none receives a `DecisionSink` or returns a region, so no reducer decision, event, row, effect, key or UI can
