@@ -23,6 +23,9 @@ object RuleEngineConstants {
      *
      * 2: an `offer` parse block no longer has to declare the platform's time (#1712). A rule that
      * omits it loads here and fails on an app built for contract 1.
+     *
+     * 3: the `isScreenReaderFocusable` node predicate and the redact entry's `keepExact` labels (#1730). A
+     * rule using the predicate fails to load on a contract-2 app.
      */
-    const val RULES_CONTRACT = 2
+    const val RULES_CONTRACT = 3
 }

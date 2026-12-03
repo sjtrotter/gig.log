@@ -34,6 +34,9 @@ class RulesContractPinTest {
         // #1322 re-pinned under 2: click intents became a closed list holding every intent a shipped rule used, so a
         // rule valid here loads on every contract-2 app (the change narrows what loads; it adds nothing).
         2 to "f22fe3693f0f915e8d7651030a43166be6323978355bf62a2f993821de84691b",
+        // #1730: the `isScreenReaderFocusable` node predicate and the redact `keepExact` list; a rule using the
+        // predicate fails to load on a contract-2 app.
+        3 to "df72d92cb9477614029ac0886a5997396f97eb36982648392e1fdae8d6184046",
     )
 
     @Test

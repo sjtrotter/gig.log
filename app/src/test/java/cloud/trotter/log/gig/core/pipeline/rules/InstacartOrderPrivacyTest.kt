@@ -40,8 +40,9 @@ import java.util.Locale
  *   content gate drops before any capture. With no rule loaded, the text-bearing ones still trip the
  *   `SensitiveTextMarkers` backstop, which drops an UNKNOWN capture.
  * - Seven order surfaces are recognized by rules with no `state` and no parse, and each rule's redact masks every
- *   string on the frame except its own anchor labels. The envelope the real [CaptureWriter] writes carries no
- *   stand-in customer value, and it still classifies to the same rule.
+ *   string on the frame except its own anchor labels. The keep is per field (`keepExact`): any other field on an
+ *   anchor node masks, and a chat message that reads like a picker label masks. The envelope the real
+ *   [CaptureWriter] writes carries no stand-in customer value, and it still classifies to the same rule.
  * - The checkout's sparse first frame is not blocked (no anchor separates it); it is the documented residual.
  */
 class InstacartOrderPrivacyTest {
@@ -103,6 +104,12 @@ class InstacartOrderPrivacyTest {
 
     private fun UiNode.walk(): List<UiNode> = listOf(this) + children.flatMap { it.walk() }
 
+    /** A copy of this tree with [transform] applied to every node (children rewritten after their parent). */
+    private fun UiNode.rewrite(transform: (UiNode) -> UiNode): UiNode {
+        fun go(n: UiNode): UiNode = transform(n).copy(children = n.children.map { go(it) })
+        return go(this).restoreParents()
+    }
+
     private fun UiNode.strings(): List<String> =
         walk().flatMap { node -> node.scrubbableStrings().mapNotNull { it.second } }
 
@@ -140,6 +147,81 @@ class InstacartOrderPrivacyTest {
                 )
             }
             assertEquals("${f.hash}: the masked envelope must still recognize", f.ruleId, match(payload)?.ruleId)
+        }
+    }
+
+    /**
+     * Sol round 1 S1: an anchor exemption kept the whole node, so a customer value in another field of an anchor node
+     * (`desc = "Batch details"`, `state = "Alex"`) shipped raw. Every scrubbable field an anchor node leaves empty is
+     * filled with a stand-in: once all of them, once all but text and description.
+     */
+    @Test
+    fun `a customer value in any other field of an anchor node masks, and the anchor stays`() {
+        val fillers: List<Pair<String, (UiNode) -> UiNode>> = listOf(
+            "every empty field" to { n -> n.mapScrubbableStrings { it ?: STAND_IN } },
+            "every empty field but text and desc" to { n ->
+                n.mapScrubbableStrings { it ?: STAND_IN }.copy(text = n.text, contentDescription = n.contentDescription)
+            },
+        )
+        for (f in ORDER_FRAMES) {
+            val anchors = ANCHORS.getValue(f.ruleId)
+            val prefixes = KEPT_PREFIXES[f.ruleId].orEmpty()
+            fun isAnchorNode(n: UiNode) = n.scrubbableStrings().any { (_, v) ->
+                v != null && (anchors.any { it.equals(v, ignoreCase = true) } || prefixes.any { v.startsWith(it) })
+            }
+            for ((label, fill) in fillers) {
+                var filled = 0
+                val tree = snapshot(f.folder, f.hash).rewrite { n -> if (isAnchorNode(n)) fill(n).also { filled++ } else n }
+                assertTrue("${f.hash} ($label): vacuity, no anchor node filled", filled > 0)
+                assertTrue(
+                    "${f.hash} ($label): the stand-in is on the frame",
+                    UiNodeSchema.serialize(tree).contains(STAND_IN),
+                )
+
+                val json = envelope(tree) ?: throw AssertionError("${f.hash} ($label): no envelope")
+                for (s in STAND_INS + STAND_IN) assertFalse("${f.hash} ($label): '$s' persisted", json.contains(s))
+                val payload = payloadOf(json)
+                payload.strings().forEach { value ->
+                    assertTrue(
+                        "${f.hash} ($label): '$value' is neither masked nor one of the rule's anchors",
+                        value.contains("[redacted") || value in anchors,
+                    )
+                }
+                assertEquals("${f.hash} ($label): the masked envelope must still recognize", f.ruleId, match(payload)?.ruleId)
+            }
+        }
+    }
+
+    /**
+     * Sol round 1 S2: the picker labels are kept by structure (a TextView that is not screen-reader focusable, the
+     * label merged into its clickable row), not by text, so a chat message or system line that reads exactly like a
+     * picker label still masks.
+     */
+    @Test
+    fun `a chat message that reads like a picker label masks`() {
+        val replaced = mutableSetOf<Int>()
+        val original = snapshot("order_chat_thread", "d5101a")
+        val nodes = original.walk()
+        val tree = original.rewrite { n ->
+            val replacement = when {
+                n.text == CHAT_LINE -> "Take photo"
+                n.text?.startsWith("We let Alex know") == true -> "Pick From Gallery"
+                else -> null
+            }
+            if (replacement == null) n else n.copy(text = replacement).also { replaced += nodes.indexOfFirst { it === n } }
+        }
+        assertEquals("both lines found", 2, replaced.size)
+
+        val payload = payloadOf(envelope(tree) ?: throw AssertionError("d5101a: no envelope"))
+        assertEquals("the masked envelope must still recognize", "instacart.screen.order_chat_thread", match(payload)?.ruleId)
+        val out = payload.walk()
+        assertEquals("the envelope keeps the tree's shape", nodes.size, out.size)
+        for (i in replaced) {
+            assertTrue("message node $i: focusable text", nodes[i].isScreenReaderFocusable)
+            assertEquals("message node $i must mask", CompiledRedact.REDACTED, out[i].text)
+        }
+        for (label in listOf("Take photo", "Pick From Gallery")) {
+            assertEquals("the picker row '$label' still keeps its label", 1, out.count { it.text == label })
         }
     }
 
@@ -310,6 +392,14 @@ class InstacartOrderPrivacyTest {
         val STAND_INS = listOf(
             "Alex", "100 Sample Drive", "Sample City TX 78000", "12th order", "100 SAMPLE ROAD",
             "Hi! The store is out of one item", "Let me know if that works for you", "Going ahead with these",
+        )
+
+        /** A stand-in customer value written into the empty fields of an anchor node. */
+        const val STAND_IN = "Alex Companion"
+
+        /** The prefixes a rule keeps through `keepPrefix` (the rest of the field masks). */
+        val KEPT_PREFIXES = mapOf(
+            "instacart.screen.order_gather_bags" to listOf("Gather ", "Check for these items"),
         )
 
         /** Each rule's own anchor labels: the only strings its redact keeps whole. */

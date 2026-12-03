@@ -485,12 +485,13 @@
     // and free chat text.
     //
     // Redact: each rule masks EVERY string on the frame plain (`[redacted]`, no hash: a short first name's 4-hex
-    // suffix would be guessable), through one `not any [...]` entry that keeps only the rule's own anchor labels,
-    // each kept only as an exact label with no description, so a masked capture still recognizes. The store
-    // name, the due time and the product names mask too. Selecting a container (`android:id/content`) would mask
-    // that node only, never its subtree, which is why the selector is a node predicate every node is tested
-    // against. Anchors are platform chrome only (no store or customer value), English, and appear on no frame
-    // of another rule (InstacartOrderPrivacyTest).
+    // suffix would be guessable). Two entries, first match wins: the rule's anchor nodes, whose `keepExact` keeps
+    // a field only when its whole value is one of the rule's anchor labels (every other field of an anchor node,
+    // a state or hint beside the label, still masks), then every other node (`isLeaf` true or false). So a masked
+    // capture still recognizes. The store name, the due time and the product names mask too. Selecting a
+    // container (`android:id/content`) would mask that node only, never its subtree, which is why the second
+    // selector matches every node. Anchors are platform chrome only (no store or customer value), English, and
+    // appear on no frame of another rule (InstacartOrderPrivacyTest).
     //
     // Priority 40-46: after the sensitive block and the batch sheet, ahead of the online and offline Shop rules,
     // so a combined frame lands on a masking rule rather than a rule with no redact. Evidence: one accepted
@@ -523,46 +524,35 @@
       "redact": [
         {
           "find": {
-            "not": {
-              "any": [
-                {
-                  "all": [
-                    {
-                      "hasText": "Delivery steps"
-                    },
-                    {
-                      "not": {
-                        "hasDescContaining": ""
-                      }
-                    }
-                  ]
-                },
-                {
-                  "all": [
-                    {
-                      "hasText": "Confirm arrival"
-                    },
-                    {
-                      "not": {
-                        "hasDescContaining": ""
-                      }
-                    }
-                  ]
-                },
-                {
-                  "all": [
-                    {
-                      "hasText": "Navigate"
-                    },
-                    {
-                      "not": {
-                        "hasDescContaining": ""
-                      }
-                    }
-                  ]
-                }
-              ]
-            }
+            "any": [
+              {
+                "hasText": "Delivery steps"
+              },
+              {
+                "hasText": "Confirm arrival"
+              },
+              {
+                "hasText": "Navigate"
+              }
+            ]
+          },
+          "keepExact": [
+            "Delivery steps",
+            "Confirm arrival",
+            "Navigate"
+          ],
+          "plainMask": true
+        },
+        {
+          "find": {
+            "any": [
+              {
+                "isLeaf": true
+              },
+              {
+                "isLeaf": false
+              }
+            ]
           },
           "plainMask": true
         }
@@ -595,34 +585,31 @@
       "redact": [
         {
           "find": {
-            "not": {
-              "any": [
-                {
-                  "all": [
-                    {
-                      "hasText": "Delivery"
-                    },
-                    {
-                      "not": {
-                        "hasDescContaining": ""
-                      }
-                    }
-                  ]
-                },
-                {
-                  "all": [
-                    {
-                      "hasText": "Start delivery"
-                    },
-                    {
-                      "not": {
-                        "hasDescContaining": ""
-                      }
-                    }
-                  ]
-                }
-              ]
-            }
+            "any": [
+              {
+                "hasText": "Delivery"
+              },
+              {
+                "hasText": "Start delivery"
+              }
+            ]
+          },
+          "keepExact": [
+            "Delivery",
+            "Start delivery"
+          ],
+          "plainMask": true
+        },
+        {
+          "find": {
+            "any": [
+              {
+                "isLeaf": true
+              },
+              {
+                "isLeaf": false
+              }
+            ]
           },
           "plainMask": true
         }
@@ -674,22 +661,23 @@
         },
         {
           "find": {
-            "not": {
-              "any": [
-                {
-                  "all": [
-                    {
-                      "hasText": "Next"
-                    },
-                    {
-                      "not": {
-                        "hasDescContaining": ""
-                      }
-                    }
-                  ]
-                }
-              ]
-            }
+            "hasText": "Next"
+          },
+          "keepExact": [
+            "Next"
+          ],
+          "plainMask": true
+        },
+        {
+          "find": {
+            "any": [
+              {
+                "isLeaf": true
+              },
+              {
+                "isLeaf": false
+              }
+            ]
           },
           "plainMask": true
         }
@@ -722,46 +710,35 @@
       "redact": [
         {
           "find": {
-            "not": {
-              "any": [
-                {
-                  "all": [
-                    {
-                      "hasText": "Head to this store"
-                    },
-                    {
-                      "not": {
-                        "hasDescContaining": ""
-                      }
-                    }
-                  ]
-                },
-                {
-                  "all": [
-                    {
-                      "hasText": "Batch summary"
-                    },
-                    {
-                      "not": {
-                        "hasDescContaining": ""
-                      }
-                    }
-                  ]
-                },
-                {
-                  "all": [
-                    {
-                      "hasText": "Start shopping"
-                    },
-                    {
-                      "not": {
-                        "hasDescContaining": ""
-                      }
-                    }
-                  ]
-                }
-              ]
-            }
+            "any": [
+              {
+                "hasText": "Head to this store"
+              },
+              {
+                "hasText": "Batch summary"
+              },
+              {
+                "hasText": "Start shopping"
+              }
+            ]
+          },
+          "keepExact": [
+            "Head to this store",
+            "Batch summary",
+            "Start shopping"
+          ],
+          "plainMask": true
+        },
+        {
+          "find": {
+            "any": [
+              {
+                "isLeaf": true
+              },
+              {
+                "isLeaf": false
+              }
+            ]
           },
           "plainMask": true
         }
@@ -795,34 +772,31 @@
       "redact": [
         {
           "find": {
-            "not": {
-              "any": [
-                {
-                  "all": [
-                    {
-                      "hasText": "Current Customers"
-                    },
-                    {
-                      "not": {
-                        "hasDescContaining": ""
-                      }
-                    }
-                  ]
-                },
-                {
-                  "all": [
-                    {
-                      "hasText": "Messages"
-                    },
-                    {
-                      "not": {
-                        "hasDescContaining": ""
-                      }
-                    }
-                  ]
-                }
-              ]
-            }
+            "any": [
+              {
+                "hasText": "Current Customers"
+              },
+              {
+                "hasText": "Messages"
+              }
+            ]
+          },
+          "keepExact": [
+            "Current Customers",
+            "Messages"
+          ],
+          "plainMask": true
+        },
+        {
+          "find": {
+            "any": [
+              {
+                "isLeaf": true
+              },
+              {
+                "isLeaf": false
+              }
+            ]
           },
           "plainMask": true
         }
@@ -832,7 +806,10 @@
       // A customer's chat thread: the header is the customer's first name, the body the messages both ways and
       // system lines that name the customer. Anchor: the header's "Batch details" description and the composer ("Add
       // photo" and "Send" descriptions) or, while the photo picker covers the composer, its "Take photo" and "Pick
-      // From Gallery" rows.
+      // From Gallery" rows. The redact keeps those labels by structure as well as text: the two descriptions on
+      // their View / ImageView, and the picker labels only on a TextView that is not screen-reader focusable (the
+      // label merged into its clickable row; a message's text is focusable), so a message reading "Take photo"
+      // still masks.
       "id": "instacart.screen.order_chat_thread",
       "priority": 45,
       "require": {
@@ -879,70 +856,84 @@
       "redact": [
         {
           "find": {
-            "not": {
-              "any": [
-                {
-                  "all": [
-                    {
-                      "hasDesc": "Batch details"
-                    },
-                    {
-                      "not": {
-                        "hasTextContaining": ""
-                      }
-                    }
-                  ]
-                },
-                {
-                  "all": [
-                    {
-                      "hasDesc": "Add photo"
-                    },
-                    {
-                      "not": {
-                        "hasTextContaining": ""
-                      }
-                    }
-                  ]
-                },
-                {
-                  "all": [
-                    {
-                      "hasDesc": "Send"
-                    },
-                    {
-                      "not": {
-                        "hasTextContaining": ""
-                      }
-                    }
-                  ]
-                },
-                {
-                  "all": [
-                    {
-                      "hasText": "Take photo"
-                    },
-                    {
-                      "not": {
-                        "hasDescContaining": ""
-                      }
-                    }
-                  ]
-                },
-                {
-                  "all": [
-                    {
-                      "hasText": "Pick From Gallery"
-                    },
-                    {
-                      "not": {
-                        "hasDescContaining": ""
-                      }
-                    }
-                  ]
-                }
-              ]
-            }
+            "any": [
+              {
+                "all": [
+                  {
+                    "hasDesc": "Batch details"
+                  },
+                  {
+                    "hasClassName": "android.view.View"
+                  }
+                ]
+              },
+              {
+                "all": [
+                  {
+                    "hasDesc": "Add photo"
+                  },
+                  {
+                    "hasClassName": "android.widget.ImageView"
+                  }
+                ]
+              },
+              {
+                "all": [
+                  {
+                    "hasDesc": "Send"
+                  },
+                  {
+                    "hasClassName": "android.widget.ImageView"
+                  }
+                ]
+              },
+              {
+                "all": [
+                  {
+                    "hasText": "Take photo"
+                  },
+                  {
+                    "hasClassName": "android.widget.TextView"
+                  },
+                  {
+                    "isScreenReaderFocusable": false
+                  }
+                ]
+              },
+              {
+                "all": [
+                  {
+                    "hasText": "Pick From Gallery"
+                  },
+                  {
+                    "hasClassName": "android.widget.TextView"
+                  },
+                  {
+                    "isScreenReaderFocusable": false
+                  }
+                ]
+              }
+            ]
+          },
+          "keepExact": [
+            "Batch details",
+            "Add photo",
+            "Send",
+            "Take photo",
+            "Pick From Gallery"
+          ],
+          "plainMask": true
+        },
+        {
+          "find": {
+            "any": [
+              {
+                "isLeaf": true
+              },
+              {
+                "isLeaf": false
+              }
+            ]
           },
           "plainMask": true
         }
@@ -976,22 +967,23 @@
       "redact": [
         {
           "find": {
-            "not": {
-              "any": [
-                {
-                  "all": [
-                    {
-                      "hasText": "Send"
-                    },
-                    {
-                      "not": {
-                        "hasDescContaining": ""
-                      }
-                    }
-                  ]
-                }
-              ]
-            }
+            "hasText": "Send"
+          },
+          "keepExact": [
+            "Send"
+          ],
+          "plainMask": true
+        },
+        {
+          "find": {
+            "any": [
+              {
+                "isLeaf": true
+              },
+              {
+                "isLeaf": false
+              }
+            ]
           },
           "plainMask": true
         }

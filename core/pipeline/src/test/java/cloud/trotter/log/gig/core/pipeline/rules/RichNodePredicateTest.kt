@@ -30,6 +30,7 @@ class RichNodePredicateTest {
         isSelected = true,
         isCheckable = true,
         isHeading = true,
+        isScreenReaderFocusable = true,
         hasClickAction = true,
     )
     private val bare = UiNode(text = "Accept")
@@ -64,6 +65,8 @@ class RichNodePredicateTest {
         assertMatchesOnlyRich("""{ "isSelected": true }""")
         assertMatchesOnlyRich("""{ "isCheckable": true }""")
         assertMatchesOnlyRich("""{ "isHeading": true }""")
+        assertMatchesOnlyRich("""{ "isScreenReaderFocusable": true }""")
+        assertTrue(pred("""{ "isScreenReaderFocusable": false }""")(bare))
         assertMatchesOnlyRich("""{ "hasClickAction": true }""")
         assertTrue(pred("""{ "isVisibleToUser": true }""")(bare))
         assertTrue(pred("""{ "hasClickAction": false }""")(bare))

@@ -285,11 +285,14 @@ controls. (1) The checkout's payment step and the receipt camera, its OCR review
 drops them with no rule loaded (no `FILTER_REV` bump: adding keywords only withholds more). The checkout's sparse
 first frame (Close / Chat / More Options + Done) has no Instacart-specific anchor and is the documented residual,
 pinned in `UNKNOWN/negative/`. (2) Seven recognize-only rules (`instacart.screen.order_*`, priority 40-46, no
-`state`, no parse) each carry ONE blanket redact entry, `find: {not: {any: [<anchor label, exact, no desc>…]}}`,
-`plainMask`, so every string on the frame masks except the rule's own anchors (gather bags keeps its `Gather ` and
-`Check for these items` prefixes through `keepPrefix` entries ahead of it) and the masked envelope re-classifies.
-A redact `find` is a per-node predicate, so selecting a container (`android:id/content`) would mask that node only;
-the negated chrome set is what reaches every node. The Messages list's `list_communication_row_title_textview` /
+`state`, no parse) each carry a blanket redact, both entries `plainMask`: the anchor nodes with `keepExact` (a field
+whose whole value is one of the rule's anchor labels stays; every other field of that node masks), then every node, so
+every string on the frame masks except the anchor labels themselves (gather bags keeps its `Gather ` and `Check for
+these items` prefixes through `keepPrefix` entries ahead of them) and the masked envelope re-classifies. The keep is
+per field, never per node: a `state` or hint beside an anchor's label masks. The chat thread keeps its picker labels
+only on a TextView that is not screen-reader focusable, so a message reading `Take photo` masks. A redact `find` is a
+per-node predicate, so selecting a container (`android:id/content`) would mask that node only; the match-all second
+entry is what reaches every node. The Messages list's `list_communication_row_title_textview` /
 `list_communication_row_message_textview` are `ID_MARKER_TABLE` rows (EXACT, like `tvTitle` / `tvLastMessage`) for
 an UNKNOWN render, which also put them in the DoorDash recognize-only belts. Residual: a tap on a blocked receipt or
 checkout window is classified against the last NON-sensitive screen (`ObservationClassifier` never caches a
