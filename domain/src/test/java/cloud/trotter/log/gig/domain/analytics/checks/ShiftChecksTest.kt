@@ -181,6 +181,19 @@ class ShiftChecksTest {
         assertEquals(JobState.NORMAL, card.state)
     }
 
+    // #1606 review: two offer instances can share one content hash; the answer joins the job the dasher chose.
+    @Test fun `an answered offer joins its chosen job even when another job's offer shares its hash`() { // non-vacuous
+        val chosen = passed(3, OfferOutcome.ACCEPTED, "J1").copy(offerHash = "hS", linkedJobId = "J1")
+        val twin = offer(8, hash = "hS")
+        val drops = listOf(drop(10, "J1", emptyList(), basis = PayBasis.OFFER_PAY), drop(20, "J5", listOf("hS")))
+        val offers = listOf(chosen, passed(4, OfferOutcome.NOT_TAKEN, "J1"), twin)
+        assertTrue(checks(offers, drops).none { it is ShiftCheck.OfferNotMatched })
+        val byJob = cards(offers, drops).associateBy { it.jobId }
+        assertEquals(listOf(3L), byJob.getValue("J1").offerEventSequenceIds)
+        assertEquals(3L, byJob.getValue("J1").tieAnswerOfferSeq)
+        assertEquals(listOf(8L), byJob.getValue("J5").offerEventSequenceIds)
+    }
+
     @Test fun `a running shift raises no tie check`() {
         assertTrue(checks(listOf(passed(1, OfferOutcome.NOT_TAKEN, "J1"), passed(2, OfferOutcome.NOT_TAKEN, "J1")), emptyList(), ended = false).isEmpty())
     }

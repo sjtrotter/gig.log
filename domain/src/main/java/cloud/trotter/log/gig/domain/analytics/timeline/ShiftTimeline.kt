@@ -78,8 +78,14 @@ object ShiftTimeline {
         return coalesceRuns(placed)
     }
 
-    /** By hash when exactly one job names the offer; else its `linkedJobId` when the hash join does not contradict it. */
+    /**
+     * By hash when exactly one job names the offer; else its `linkedJobId` when the hash join does not contradict it.
+     * #1606: a dasher's tie answer ([OfferTie.answers]: accepted, linked to a job it tied on) joins its linked job
+     * first, since a content hash can name another job's offer instance. Only an answer links an offer to a job it
+     * tied on, so no other join changes.
+     */
     private fun joinedJob(offer: TimelineOffer, jobsByHash: Map<String, Set<String>>): String? {
+        offer.linkedJobId?.takeIf { OfferTie.answers(it, offer) }?.let { return it }
         val byHash = jobsByHash[offer.offerHash].orEmpty()
         if (byHash.size == 1) return byHash.single()
         val linked = offer.linkedJobId ?: return null
