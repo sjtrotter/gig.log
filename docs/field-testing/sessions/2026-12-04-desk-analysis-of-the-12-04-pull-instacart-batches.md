@@ -1,8 +1,8 @@
-## 2026-12-04 (desk analysis of the 12-04 pull: four Instacart batches viewed during a DoorDash shift, all read right and none taken; the first batch-list frames for #1717; every Instacart offer is stored as "Unknown Store"; a two-order batch is stored as one order)
+## 2026-12-04 (desk analysis of the 12-04 pull: four Instacart batches viewed during a DoorDash shift, totals, miles and items read right, none taken; the first batch-list frames for #1717; every Instacart offer is stored as "Unknown Store"; a two-order batch is stored as one order)
 
 - **Date:** 2026-12-04 (shift), pulled 2026-12-04.
 - **Platform(s) tested:** Instacart Shopper (debug build) online beside a DoorDash shift. This log covers the Instacart side only; the DoorDash shift was not analyzed.
-- **Branch under test:** `0.233.1+af6733a8` (master after the #1351 merge, installed 06:49 from the master CI APK), on every `PipelineStats` line of the shift. Everything merged on 12-03 is on the phone, including #1730 (Instacart order-screen privacy) and the whole-dollar half of #1732.
+- **Branch under test:** `0.233.1+af6733a8` (master after the #1351 merge, installed 06:49 from the master CI APK by `adb install -r`; first startup in the log 06:49:31), on every `PipelineStats` line of the shift. Everything merged on 12-03 is on the phone, including #1730 (Instacart order-screen privacy) and the whole-dollar half of #1732.
 - **Field conditions:**
   - Instacart online 07:35:37 to 09:36:32 (offline home), shift end committed 09:36:42.
   - Four batches offered, all opened from the list, none accepted. The dasher was on a DoorDash pickup at the time of the first one and switched between the two apps.
@@ -20,10 +20,10 @@
    | 08:11:19 | $10.73 | 6.2 | 15 | 2 | 1 |
 
    The "$N batch earnings + $N tip" line under each total was never read as pay. Each offer got one card (`offer posted`) and one heads-up. At shift end all four ended `OFFER_NOT_TAKEN` (`#1119 shift end: 4 offer(s) not taken, 0 tied`), which matches what happened.
-2. **A batch re-opened within its two minutes joined its first visit.** The $9.09 batch was opened at 07:46:21, the dasher switched to DoorDash (pickup screens 07:46:36 to 07:46:40), and opened the same batch again at 07:46:53. Its offer was still pending, so the second visit updated it: one `offer_records` row, one card.
+2. **A batch re-opened within its two minutes joined its first visit.** The $9.09 batch was opened at 07:46:21, the dasher switched to DoorDash (pickup screens 07:46:36 to 07:46:40), and opened the same batch again at 07:46:53. Its offer was still pending (it pooled at 07:48:21), and the second visit produced no second offer: one `offer_records` row, one card.
 3. **The "Offline — Unable to look for batches" eyebrow never ended the shift.** It is present in the tree of almost every online frame of the shift (list, recommended stores, "Looking for a batch"); the shift ran unbroken from the online screen to the offline home.
 4. **Start and end came from the screens, not the tap.** The `go_online` click at 07:35:36 started nothing; the online screen at 07:35:37 started the shift. The offline home at 09:36:32 ended it after the 10 s grace.
-5. **No customer data in the Instacart captures.** No accepted batch means no customer screen was seen; the 50 Instacart captures of the shift hold store names, store addresses with distances, batch totals and the dasher's first name (in Instacart's own pushes). Customer-shape sweeps (`For <Name> <I>.`, `Customer Notes`, `Deliver to`, `Pickup for`) found nothing.
+5. **No customer data in the Instacart captures.** No accepted batch means no customer screen was seen; the 50 Instacart captures dated 2026-12-04 (40 of them inside the shift) hold store names, store addresses with distances, batch totals and the dasher's first name (in Instacart's own pushes). Customer-shape sweeps (`For <Name> <I>.`, `Customer Notes`, `Deliver to`, `Pickup for`) found nothing.
 
 ### Findings
 
@@ -32,14 +32,16 @@
    - a list with two batches from two stores (07:48:41: the CVS batch above the H-E-B one),
    - a batch leaving the list without being taken: the $9.09 batch is on the 07:48:57 list and gone by 07:51:53, when the list shows only recommended stores.
    Still missing for #1717: a list frame around an accepted batch.
-2. **Leaving a batch is not seen, so an offer stays "on screen" for its full two minutes.** Back on the list, the screen is UNKNOWN and never reaches the state machine, so nothing tells it the batch sheet closed. Each offer left only when its `OFFER_EXPIRY` timer fired (`pooled via EXPIRY_TIMER`, exactly 120 s after it opened). One consequence: a re-open inside those two minutes joins (item 2 above), while a re-open after them would still mint a second offer, the open half of #1732. This pull did not exercise the late re-open.
+2. **Each offer stayed "on screen" for its full two minutes after the dasher went back to the list.** Observed: every offer left only when its `OFFER_EXPIRY` timer fired (`pooled via EXPIRY_TIMER`, 120 s after it opened), although the list was on screen within seconds (07:47:06 for the first batch).
+   - Likely cause: the list screen is UNKNOWN, and UNKNOWN frames never reach the state machine, so nothing tells it the batch sheet closed.
+   - If so, a re-open inside those two minutes joins (item 2 above), and a re-open after them would mint a second offer, the open half of #1732. This pull did not exercise the late re-open, so that half is a prediction, not an observation.
    - One possibility to explore with #1717's design: a recognized list frame could tell the state machine the sheet has closed.
 3. **Every Instacart offer is stored with merchant "Unknown Store".** The batch card carries no store name in its text; the store appears only in the map marker's description (masked in the capture) and on the list card. Instacart's push for each batch names the store and the total ("new $9.09 batch available", "It's from H-E-B."); all four batch pushes of the shift went UNKNOWN.
    - Hypothesis: the push, or the list card, could supply the offer's store, which #1729 needs to measure the drive to the store. A push that fills in an offer touches the push-neutrality rule (CLAUDE.md §3), the same question #1724 asks for Uber's "Going to <store>" push.
 4. **A re-open does not re-present the offer.** The 07:46:53 visit updated the pending offer without a new card or heads-up. #1732's proposal says the dasher gets the card and the voice on every visit; today that holds only for a re-open that mints a new offer.
 
 5. **A "2 Shop & deliver" batch is stored as one order.** Both two-order batches (07:52 and 08:11) have `orderCount` 1 (`orderCountProven` 0) in `offer_records`; the card reads "2 Shop & deliver · 15 items". The rule comment in `matchers/rules-unbound/instacart.json5` maps one order per type row, and a two-order batch draws one row with a leading 2, so the count of orders may never be read from that number. The 15 items are stored on the one order.
-   - One possibility: the evaluator's time estimate (38 min for the 7.5 mi batch) then assumes one drop-off where Instacart has two. Would need to confirm from the rule's parse and the evaluator's handling of a multi-order shop offer.
+   - The time estimate is probably not affected by the count itself: the evaluator works from the total items plus the legs, and two orders with the same 15 items would give the same figure. A separate question is whether a second drop-off adds time the estimate leaves out; that would need the evaluator's handling of a multi-order shop offer.
 
 ### Open questions
 
