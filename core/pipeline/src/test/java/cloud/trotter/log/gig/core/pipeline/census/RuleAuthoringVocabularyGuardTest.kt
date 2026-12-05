@@ -73,7 +73,11 @@ class RuleAuthoringVocabularyGuardTest {
         assertEquals(StateMachineContract.SUPPORTED_QUOTE_BASES.toList(), Vocabulary.QUOTE_BASES)
         assertEquals(StateMachineContract.SUPPORTED_OFFER_SCOPES.toList(), Vocabulary.OFFER_SCOPES)
         assertEquals(StateMachineContract.SUPPORTED_RECEIPT_TOTAL_SCOPES.toList(), Vocabulary.RECEIPT_TOTAL_SCOPES)
-        assertEquals(setOf("presentationIdentity", "quoteBasis", "offerScope", "receiptTotalScope"), StateMachineContract.PARSE_DECLARATION_LITERALS.keys)
+        assertEquals(StateMachineContract.SUPPORTED_DISTANCE_BASES.toList(), Vocabulary.DISTANCE_BASES)
+        assertEquals(
+            setOf("presentationIdentity", "quoteBasis", "offerScope", "receiptTotalScope", "distanceBasis"),
+            StateMachineContract.PARSE_DECLARATION_LITERALS.keys,
+        )
         assertEquals(Mode.entries.map { it.wire }, Vocabulary.MODES)
         assertEquals(OfferSurface.entries.map { it.wire }, Vocabulary.OFFER_SURFACES)
         assertEquals(StateMachineContract.IDLE_SURFACES, Vocabulary.IDLE_SURFACES.toSet())

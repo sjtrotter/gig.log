@@ -27,6 +27,9 @@ internal val BLOCKING_SHAPES: Set<String> = setOf(SENSITIVE_SHAPE, NOISE_SHAPE)
  *   transform chain in `sha256`, and the rule declares a non-empty `redact`. This stops a customer
  *   field being parsed unhashed. It cannot stop a signed rule routing a customer's text into a field
  *   stored as-is, such as `storeName`: the rule chooses what each field means (ADR-0013 X2).
+ * - #1729: the rule parses no [BUNDLED_ONLY_FIELDS] field, in any shape or nesting. `pickupAddress` is sent to the
+ *   phone's geocoder, so a remote rule that pointed it at a customer's street would send that street off the phone;
+ *   the field ships only in bundled rules.
  */
 internal object RemoteRuleAdmission {
 
@@ -34,6 +37,10 @@ internal object RemoteRuleAdmission {
     fun refusal(raw: JsonObject, rule: CompiledRule<*>, context: RuleContext): String? {
         if (!rule.overrideable && !rule.isSensitiveShape) {
             return "rule '${rule.id}' is overrideable: false without the sensitive shape on every branch"
+        }
+        val bundledOnly = parseBlocks(raw).flatMap { fieldSpecs(it["fields"] as? JsonObject, BUNDLED_ONLY_FIELDS) }
+        if (bundledOnly.isNotEmpty()) {
+            return "rule '${rule.id}' parses bundled-only field(s) ${bundledOnly.map { it.first }.distinct()}"
         }
         val customerFields = customerFieldSpecs(raw)
         val hashed: (JsonElement) -> Boolean = if (context == RuleContext.NOTIFICATION) {
@@ -65,16 +72,21 @@ internal object RemoteRuleAdmission {
      * picks, so discovery can only over-find.
      */
     private fun customerFieldSpecs(raw: JsonObject): List<Pair<String, JsonElement>> {
-        val ruleParse = raw["parse"] as? JsonObject
-        val ruleShape = shapeOf(ruleParse)
-        val blocks = (raw["branches"] as? JsonArray)
-            ?.map { branch -> ((branch as? JsonObject)?.get("parse") as? JsonObject) ?: ruleParse }
-            ?: listOf(ruleParse)
-        return blocks.filterNotNull().flatMap { block ->
+        val ruleShape = shapeOf(raw["parse"] as? JsonObject)
+        return parseBlocks(raw).flatMap { block ->
             val names = ParsedFieldsFactory.CUSTOMER_FIELDS_BY_SHAPE[shapeOf(block) ?: ruleShape]
                 ?: return@flatMap emptyList()
             fieldSpecs(block["fields"] as? JsonObject, names)
         }
+    }
+
+    /** Every parse block the rule can use: each branch's own, else the rule's (and the rule's when it has no branches). */
+    private fun parseBlocks(raw: JsonObject): List<JsonObject> {
+        val ruleParse = raw["parse"] as? JsonObject
+        val blocks = (raw["branches"] as? JsonArray)
+            ?.map { branch -> ((branch as? JsonObject)?.get("parse") as? JsonObject) ?: ruleParse }
+            ?: listOf(ruleParse)
+        return blocks.filterNotNull()
     }
 
     private fun shapeOf(parse: JsonObject?): String? =
@@ -132,4 +144,7 @@ internal object RemoteRuleAdmission {
     }
 
     private val HASHED_READ_FORMS = setOf("find", "textAfterLabel", "siblingOf", "join", "read")
+
+    /** #1729: parse fields only a bundled rule may declare, whatever the shape. */
+    val BUNDLED_ONLY_FIELDS: Set<String> = setOf("pickupAddress")
 }

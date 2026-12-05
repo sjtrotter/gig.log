@@ -41,6 +41,8 @@ object RuleAuthoringVocabulary {
     val OFFER_SCOPES: List<String> = listOf("standalone", "add_on")
     /** #1601: mirrors `StateMachineContract.SUPPORTED_RECEIPT_TOTAL_SCOPES`. */
     val RECEIPT_TOTAL_SCOPES: List<String> = listOf("offer")
+    /** #1729: mirrors `StateMachineContract.SUPPORTED_DISTANCE_BASES`. */
+    val DISTANCE_BASES: List<String> = listOf("whole_trip", "delivery_leg")
 
     val FLOWS: List<String> = listOf(
         "idle", "offer:presented", "task:pickup:navigation", "task:pickup:arrived",
@@ -147,6 +149,9 @@ object RuleAuthoringVocabulary {
             FieldSpec("presentationIdentity", FieldType.STRING),
             FieldSpec("quoteBasis", FieldType.STRING),
             FieldSpec("offerScope", FieldType.STRING),
+            // #1729: a declaration literal, what the parsed miles cover. The store address the app reads beside it
+            // (`pickupAddress`) is deliberately NOT authorable here: it leaves the phone, so it ships in bundled rules only.
+            FieldSpec("distanceBasis", FieldType.STRING),
             FieldSpec("storeName", FieldType.STRING),
         ),
     )
