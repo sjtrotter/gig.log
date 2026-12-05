@@ -36,12 +36,15 @@ import javax.inject.Singleton
  *    address-bearing frame's effect (processed later in the engine's serial queue) always finds it.
  * 2. The job waits up to [StoreLeg.ADDRESS_WAIT_MS] for the address. The hand-over is
  *    [CompletableDeferred.complete], atomic: the timeout side completes it with null, so exactly one side wins.
- * 3. With an address it asks [StoreLegLookup] (fix, cache, geocoder) within [StoreLeg.LOOKUP_BUDGET_MS].
+ * 3. With an address it asks [StoreLegLookup] (fix, cache, geocoder), which owns the [StoreLeg.LOOKUP_BUDGET_MS]
+ *    deadline and returns why it gave up; this side's guard is [StoreLeg.LOOKUP_GUARD_MS] longer.
  * 4. It evaluates once, on the parsed miles plus the leg, or on the parsed miles when anything is missing, and the
  *    result names its presentation so it lands only there.
  *
  * An address that arrives after the evaluation, or a lookup past its budget, only fills the cache: the next batch from
- * that store gets the leg at once. Turning the switch off ends every wait at once (the evaluation proceeds on the
+ * that store gets the leg at once. After a crash restore the leg is gone (it is transient) and no request is waiting:
+ * a settled frame's address hand-over finds no request record and only fills the cache. The offer is evaluated again,
+ * with the leg from the cache, only when the batch is reopened or replaced. Turning the switch off ends every wait at once (the evaluation proceeds on the
  * parsed miles). A failure of any kind is caught here, so none reaches the engine's ERROR handler.
  *
  * Logs ONE DEBUG line per evaluation under `StoreLeg`: the outcome, miles and counts, never an address, a coordinate
@@ -92,13 +95,9 @@ class StoreLegEvaluations @Inject constructor(
         val request = Request()
         leg.address?.let { request.address.complete(it) }
         requests.put(key, request)?.job?.cancel()
-        val job = scope.launch(start = CoroutineStart.LAZY) {
-            try {
-                evaluate(trip(request, effect, leg))
-            } finally {
-                requests.remove(key, request)
-            }
-        }
+        val job = scope.launch(start = CoroutineStart.LAZY) { evaluate(trip(request, effect, leg)) }
+        // Registered before the job starts, so a shutdown before it ever runs still removes the record.
+        job.invokeOnCompletion { requests.remove(key, request) }
         request.job = job
         job.start()
     }
@@ -137,8 +136,12 @@ class StoreLegEvaluations @Inject constructor(
             // The wait ran out: close it. If an address won the race at the boundary, it is used.
             is Gate.Done -> waited.value ?: if (request.address.complete(null)) null else request.address.await()
         } ?: return StoreLegResult(if (leg.ambiguous) StoreLegOutcome.AMBIGUOUS_ADDRESS else StoreLegOutcome.NO_ADDRESS)
+        // The lookup owns the deadline and says why it gave up (NO_FIX, TIMEOUT); this guard is strictly longer, so it
+        // only catches a lookup that ignores its budget.
         return when (val looked = unlessOff {
-            withTimeoutOrNull(StoreLeg.LOOKUP_BUDGET_MS) { lookup.leg(address, StoreLeg.LOOKUP_BUDGET_MS) }
+            withTimeoutOrNull(StoreLeg.LOOKUP_BUDGET_MS + StoreLeg.LOOKUP_GUARD_MS) {
+                lookup.leg(address, StoreLeg.LOOKUP_BUDGET_MS)
+            }
         }) {
             is Gate.Off -> StoreLegResult(StoreLegOutcome.OFF)
             is Gate.Done -> looked.value ?: StoreLegResult(StoreLegOutcome.TIMEOUT)

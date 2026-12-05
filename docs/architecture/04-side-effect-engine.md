@@ -459,7 +459,10 @@ thing that decides the distance; no `Platform` is named anywhere on this path.
      it. A duplicate key cancels the old job (`requests.put(...)?.job?.cancel()`); cleanup is `remove(key, record)`.
   2. The job waits up to `StoreLeg.ADDRESS_WAIT_MS` (1.2 s) for the address. The hand-over is
      `CompletableDeferred.complete`, atomic: the timeout side completes it with null, so exactly one side wins.
-  3. With an address it asks `StoreLegLookup` (`StoreLegRepository`) within `StoreLeg.LOOKUP_BUDGET_MS` (2.5 s).
+  3. With an address it asks `StoreLegLookup` (`StoreLegRepository`), which owns the `StoreLeg.LOOKUP_BUDGET_MS`
+     (2.5 s) deadline for the fix and the lookup together and returns why it gave up (`NO_FIX`, `TIMEOUT`). The
+     coordinator's own guard is `LOOKUP_GUARD_MS` (0.5 s) longer, so it never masks that outcome. The record is
+     removed by a completion handler registered before the job starts, so a shutdown before it runs removes it too.
   4. It evaluates on `StoreLeg.withLeg(parsed, leg)` (parsed miles plus the leg), or on the parsed miles when
      anything is missing, and the loopback carries the presentation's `instanceKey`, so `landOfferEval` lands it on
      that exact instance (on screen or pooled) or nowhere (§3).
@@ -471,12 +474,16 @@ thing that decides the distance; no `Platform` is named anywhere on this path.
   either off, a delivery-leg offer evaluates at once on its parsed miles (unpinned) and the address hand-over is
   dropped. Turning the switch off ends every wait at once (`unlessOff`).
 - **Fix.** `OdometerRepository.latestSensorFix`: the newest raw fix accurate to 100 m, kept apart from the mileage
-  reference (an Ignore verdict moves only the reference's timing), not cleared by `stopTracking`. Usable at any age
-  while tracking (the request's 5 m minimum displacement), else up to 15 min old; with none, the lookup waits for
-  the odometer's first fix inside the same budget. No location request of its own.
+  reference (an Ignore verdict moves only the reference's timing), not cleared by `stopTracking`, and stamped with
+  its tracking run (`StoreLegFix`; the run number grows on every `startTracking`). A fix of the CURRENT run is usable
+  at any age (the request's 5 m minimum displacement: an old fix means the phone has not moved); a fix of an earlier
+  run, or any fix while not tracking, only up to 15 min old. With none usable, the lookup waits for the odometer's next
+  fix inside the same budget. No location request of its own.
 - **Lookup.** `AndroidStoreGeocoder` (`:core:location`): the API 33+ listener overload under an 8 s bound (API 33
-  has no `onError`), the API 30-32 blocking overload on one dedicated thread, awaited from its own scope so a late
-  answer is dropped. The search box depends only on the fix rounded to 0.1° (`StoreLeg.searchBox`); the exact fix
+  has no `onError`), the API 30-32 blocking overload on one dedicated thread (`GatedSerialCalls`), awaited from its
+  own scope so a late answer is dropped. `StoreGeocoder.lookup` takes the switch as a gate and reads it immediately
+  before the request leaves the phone, on the thread that sends it, so a blocking call queued behind a slow one is
+  skipped once the switch closed. The search box depends only on the fix rounded to 0.1° (`StoreLeg.searchBox`); the exact fix
   picks among the results (house number and normalized street must match; two matches over 0.1 mi apart are
   ambiguous) and measures the leg (haversine × `ROAD_FACTOR` 1.3, to 0.1 mi; over 25 mi is no leg). Cache: positive
   by address (LRU 64, used only inside the current box), negative by address and rounded cell for 6 h, failures not
@@ -495,9 +502,10 @@ thing that decides the distance; no `Platform` is named anywhere on this path.
   and the historical card show `ParsedOffer.evaluatedMiles(evaluation)`: the evaluation's distance when it measured
   one, else the parsed miles; equal for every whole-trip offer, so no refold changes and `PROJECTOR_VERSION` stays.
   The event keeps the platform's own miles in `ParsedOffer`.
-- **Recovery.** The leg is `@Transient`, so a restored offer has none and evaluates on its parsed miles. An evaluation
-  in flight at process death (a window of about 4 s) is not recovered; the next settled frame of the same card
-  re-fires the address diff. Follow-up, not handled here.
+- **Recovery.** The leg is `@Transient`, so a restored offer has none. An evaluation in flight at process death (a
+  window of about 4 s) is not recovered, and no request record survives: after the restore, the settled frame's
+  address hand-over (`addressRefresh`) finds no record and only warms the cache. That offer is evaluated again, with
+  the leg from the cache, only when the dasher reopens the batch or it is replaced. Follow-up, not handled here.
 
 ## Logging levels and sinks
 

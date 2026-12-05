@@ -276,6 +276,38 @@ class InstacartBatchOfferRecognitionTest {
     }
 
     @Test
+    fun `the address is read only inside the map, and a frame without the map reads none (#1729)`() {
+        val node = batch(BATCH2_SETTLED)
+        // An address-shaped pin outside the map, and none inside it: nothing is read.
+        val noPinInMap = node.rewrite { n ->
+            if (n.contentDescription?.endsWith("Sample St") == true) n.copy(contentDescription = "Map Marker") else n
+        }
+        val decoy = noPinInMap.copy(
+            children = listOf(UiNode(className = "android.view.View", isClickable = true, contentDescription = "900 Sample St")) +
+                noPinInMap.children,
+        ).restoreParents()
+        assertEquals(BATCH_ID, match(decoy)?.ruleId)
+        assertNull("a pin outside the map is never the store", leg(decoy)?.address)
+
+        // No map at all, the decoy still on screen: the optional bind is absent, so the address is dropped.
+        val noMap = decoy.rewrite { n ->
+            if (n.viewIdResourceName?.endsWith("lfw_map") == true) n.copy(viewIdResourceName = null) else n
+        }
+        assertTrue("precondition: no map", noMap.findAll { it.viewIdResourceName?.endsWith("lfw_map") == true }.isEmpty())
+        assertEquals("the offer is still recognized", BATCH_ID, match(noMap)?.ruleId)
+        assertNotNull(leg(noMap))
+        assertNull("no scope, no address", leg(noMap)?.address)
+        assertEquals(offer(node).offerHash, offer(noMap).offerHash)
+
+        // The real pin, back inside the map, beside the decoy: only the map's is read.
+        val withDecoy = node.copy(
+            children = listOf(UiNode(className = "android.view.View", isClickable = true, contentDescription = "900 Sample St")) +
+                node.children,
+        ).restoreParents()
+        assertEquals("700 Sample St", leg(withDecoy)?.address?.value)
+    }
+
+    @Test
     fun `no other platform's offer carries a store leg (#1729)`() {
         var offers = 0
         val base = File("src/test/resources/snapshots")

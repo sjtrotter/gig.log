@@ -133,14 +133,20 @@ class StoreLegTest {
     }
 
     @Test
-    fun `a fix measures while tracking at any age, else only while fresh, and never when inaccurate`() {
+    fun `a fix of the current tracking run measures at any age, any other only while fresh, never when inaccurate`() {
         val old = fix(32.75, -97.33, monotonic = 0L)
-        assertEquals(old, StoreLeg.usableFix(old, tracking = true, nowMonotonicMs = 10 * 60 * 60_000L))
-        assertNull(StoreLeg.usableFix(old, tracking = false, nowMonotonicMs = StoreLeg.PAUSED_FIX_MAX_AGE_MS + 1))
-        assertEquals(old, StoreLeg.usableFix(old, tracking = false, nowMonotonicMs = StoreLeg.PAUSED_FIX_MAX_AGE_MS))
-        assertNull(StoreLeg.usableFix(fix(32.75, -97.33, accuracy = 150.0), tracking = true, nowMonotonicMs = 0L))
-        assertNull(StoreLeg.usableFix(fix(32.75, -97.33, accuracy = null), tracking = true, nowMonotonicMs = 0L))
-        assertNull(StoreLeg.usableFix(null, tracking = true, nowMonotonicMs = 0L))
+        val thisRun = StoreLegFix(old, trackingRun = 2L)
+        val longAgo = 10 * 60 * 60_000L
+        assertEquals("this run: any age", old, StoreLeg.usableFix(thisRun, currentRun = 2L, nowMonotonicMs = longAgo))
+        assertNull("an earlier run, past the limit: not where the phone is now",
+            StoreLeg.usableFix(thisRun, currentRun = 3L, nowMonotonicMs = StoreLeg.PAUSED_FIX_MAX_AGE_MS + 1))
+        assertEquals("an earlier run, within the limit", old,
+            StoreLeg.usableFix(thisRun, currentRun = 3L, nowMonotonicMs = StoreLeg.PAUSED_FIX_MAX_AGE_MS))
+        assertNull("not tracking, past the limit", StoreLeg.usableFix(thisRun, currentRun = null, nowMonotonicMs = StoreLeg.PAUSED_FIX_MAX_AGE_MS + 1))
+        assertEquals("not tracking, within the limit", old, StoreLeg.usableFix(thisRun, currentRun = null, nowMonotonicMs = 60_000L))
+        assertNull(StoreLeg.usableFix(StoreLegFix(fix(32.75, -97.33, accuracy = 150.0), 2L), currentRun = 2L, nowMonotonicMs = 0L))
+        assertNull(StoreLeg.usableFix(StoreLegFix(fix(32.75, -97.33, accuracy = null), 2L), currentRun = 2L, nowMonotonicMs = 0L))
+        assertNull(StoreLeg.usableFix(null, currentRun = 2L, nowMonotonicMs = 0L))
     }
 
     // ── The evaluation (developer answer: time, $/mi and $/hr all move with the leg) ──────────────

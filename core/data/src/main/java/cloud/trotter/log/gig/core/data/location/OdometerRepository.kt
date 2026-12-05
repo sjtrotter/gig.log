@@ -4,6 +4,7 @@ import cloud.trotter.log.gig.core.datastore.odometer.OdometerLocalDataSource
 import cloud.trotter.log.gig.core.location.LocationDataSource
 import cloud.trotter.log.gig.domain.location.OdometerFixPolicy
 import cloud.trotter.log.gig.domain.location.StoreLeg
+import cloud.trotter.log.gig.domain.location.StoreLegFix
 import cloud.trotter.log.gig.domain.model.location.Coordinates
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -82,18 +83,23 @@ class OdometerRepository @Inject constructor(
      */
     val acceptedFixes: SharedFlow<Coordinates> = _acceptedFixes.asSharedFlow()
 
-    private val _latestSensorFix = MutableStateFlow<Coordinates?>(null)
+    private val _latestSensorFix = MutableStateFlow<StoreLegFix?>(null)
 
     /**
      * #1729: the newest raw fix accurate to [StoreLeg.MAX_FIX_ACCURACY_METERS], whatever the mileage gate made of it
-     * (an Ignore verdict moves only the reference's timing, so the reference is not where the phone is). The store
-     * distance lookup measures from it, on the phone. Kept separate from the mileage reference, never cleared by
-     * [stopTracking] (the lookup judges its age), in memory only, never persisted and never logged.
+     * (an Ignore verdict moves only the reference's timing, so the reference is not where the phone is), stamped with
+     * the tracking run it was taken in. The store distance lookup measures from it, on the phone. Kept separate from
+     * the mileage reference, never cleared by [stopTracking] (the lookup judges its run and age), in memory only,
+     * never persisted and never logged.
      */
-    val latestSensorFix: StateFlow<Coordinates?> = _latestSensorFix.asStateFlow()
+    val latestSensorFix: StateFlow<StoreLegFix?> = _latestSensorFix.asStateFlow()
 
-    /** True while the GPS collection runs (a shift is live and not paused). */
-    val isTracking: Boolean get() = trackingJob?.isActive == true
+    /** #1729: grows by one each time GPS collection starts, so a fix can be told apart from an earlier run's. */
+    @Volatile
+    private var trackingRunCount = 0L
+
+    /** The current tracking run while the GPS collection runs (a shift is live and not paused); null otherwise. */
+    val trackingRun: Long? get() = trackingRunCount.takeIf { trackingJob?.isActive == true }
 
     // Public Output: Reactive Session Miles for the CURRENT session (the HUD's "session miles").
     val sessionMilesFlow: Flow<Double> =
@@ -176,6 +182,7 @@ class OdometerRepository @Inject constructor(
     fun startTracking() {
         if (trackingJob?.isActive == true) return
         Timber.tag(TAG).i("Starting GPS Tracking...")
+        trackingRunCount++
         trackingJob = scope.launch {
             locationDataSource.locationUpdates.collect { processLocation(it) }
         }
@@ -203,7 +210,7 @@ class OdometerRepository @Inject constructor(
         if ((coords.accuracyMeters ?: Double.MAX_VALUE) <= StoreLeg.MAX_FIX_ACCURACY_METERS &&
             coords.latitude.isFinite() && coords.longitude.isFinite()
         ) {
-            _latestSensorFix.value = coords
+            _latestSensorFix.value = StoreLegFix(coords, trackingRunCount)
         }
         when (val verdict = OdometerFixPolicy.judge(lastAccepted, coords)) {
             is OdometerFixPolicy.Verdict.Reference -> {

@@ -10,9 +10,6 @@ import cloud.trotter.log.gig.domain.location.StoreGeocoder
 import cloud.trotter.log.gig.domain.location.StoreLeg
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -29,8 +26,11 @@ import kotlin.coroutines.resume
  *
  * - API 33+: the listener overload. `onError` exists only from API 34, so on API 33 a failure never calls back and
  *   the outer [TIMEOUT_MS] is what ends the wait.
- * - API 30-32: the deprecated blocking overload on one dedicated thread, awaited from a scope of its own: a blocking
- *   call cannot be cancelled, so the caller stops waiting at [TIMEOUT_MS] and a late answer is dropped.
+ * - API 30-32: the deprecated blocking overload on one dedicated thread ([GatedSerialCalls]), which re-reads the
+ *   switch on that thread immediately before each call, so a call queued behind a slow one never leaves the phone
+ *   once the switch closed. A blocking call cannot be cancelled: the caller stops waiting at [TIMEOUT_MS] and a late
+ *   answer is dropped.
+ * - Both paths read the switch ([allowed]) immediately before the request.
  *
  * Fails to null, never throws. Logs at DEBUG only, under `StoreLeg`, and only an exception's class name: never the
  * address, a coordinate, or the provider's text (its message can echo the query).
@@ -42,16 +42,18 @@ class AndroidStoreGeocoder @Inject constructor(
 
     private val geocoder: Geocoder by lazy { Geocoder(context, Locale.US) }
 
-    /** API 30-32 only: one thread, so blocking lookups queue instead of piling up. */
-    private val blockingScope: CoroutineScope by lazy {
-        CoroutineScope(SupervisorJob() + Executors.newSingleThreadExecutor().asCoroutineDispatcher())
+    /** API 30-32 only: one thread, so blocking lookups queue instead of piling up; each re-reads the switch first. */
+    private val blocking: GatedSerialCalls by lazy {
+        GatedSerialCalls(Executors.newSingleThreadExecutor().asCoroutineDispatcher())
     }
 
     override val available: Boolean get() = Geocoder.isPresent()
 
-    override suspend fun lookup(address: String, box: SearchBox): List<GeocodeCandidate>? = try {
+    override suspend fun lookup(address: String, box: SearchBox, allowed: () -> Boolean): List<GeocodeCandidate>? = try {
         withTimeoutOrNull(TIMEOUT_MS) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (!allowed()) {
+                null
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 suspendCancellableCoroutine<List<GeocodeCandidate>?> { cont ->
                     geocoder.getFromLocationName(
                         address, StoreLeg.MAX_RESULTS,
@@ -69,7 +71,7 @@ class AndroidStoreGeocoder @Inject constructor(
                     )
                 }
             } else {
-                block(address, box)
+                block(address, box, allowed)
             }
         }
     } catch (e: CancellationException) {
@@ -81,13 +83,13 @@ class AndroidStoreGeocoder @Inject constructor(
     }
 
     @Suppress("DEPRECATION") // the only overload below API 33; the listener path covers 33+
-    private suspend fun block(address: String, box: SearchBox): List<GeocodeCandidate>? =
-        blockingScope.async {
+    private suspend fun block(address: String, box: SearchBox, allowed: () -> Boolean): List<GeocodeCandidate>? =
+        blocking.call(allowed) {
             geocoder.getFromLocationName(
                 address, StoreLeg.MAX_RESULTS,
                 box.lowerLeftLat, box.lowerLeftLng, box.upperRightLat, box.upperRightLng,
             )?.map { it.toCandidate() }
-        }.await()
+        }
 
     private fun Address.toCandidate() = GeocodeCandidate(
         latitude = latitude,

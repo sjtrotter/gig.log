@@ -15,9 +15,12 @@ interface StoreGeocoder {
 
     /**
      * Up to [StoreLeg.MAX_RESULTS] results for [address] inside [box], or null when the lookup failed (an error, or
-     * no answer within the adapter's own bound). Never throws, and never logs the address or the provider's text.
+     * no answer within the adapter's own bound) or [allowed] said no. [allowed] is the authoritative switch: the
+     * adapter reads it immediately before the request leaves the phone, on whatever thread finally sends it, so a
+     * request queued behind another is dropped if the switch closed meanwhile. Never throws, and never logs the
+     * address or the provider's text.
      */
-    suspend fun lookup(address: String, box: SearchBox): List<GeocodeCandidate>?
+    suspend fun lookup(address: String, box: SearchBox, allowed: () -> Boolean): List<GeocodeCandidate>?
 }
 
 /**

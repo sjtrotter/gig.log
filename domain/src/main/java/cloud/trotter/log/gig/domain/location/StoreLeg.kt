@@ -55,6 +55,12 @@ object StoreLeg {
     /** How long an evaluation waits for a fix and the lookup together. A later answer only fills the cache. */
     const val LOOKUP_BUDGET_MS = 2_500L
 
+    /**
+     * The evaluation's own guard past [LOOKUP_BUDGET_MS]. The lookup owns the deadline and returns a typed outcome
+     * (`NO_FIX`, `TIMEOUT`); this margin only catches a lookup that ignores its budget, so it never masks one.
+     */
+    const val LOOKUP_GUARD_MS = 500L
+
     /** How long "no acceptable result" is remembered for one address in one search cell. */
     const val NEGATIVE_TTL_MS = 6 * 60 * 60_000L
 
@@ -117,17 +123,20 @@ object StoreLeg {
     }
 
     /**
-     * [fix] when it can measure: accurate to [MAX_FIX_ACCURACY_METERS], and either the odometer is [tracking] (any age:
-     * its location request moves only after 5 m, so an old fix means the phone has not moved) or the fix is at most
-     * [PAUSED_FIX_MAX_AGE_MS] old by the monotonic clock.
+     * [fix]'s position when it can measure: accurate to [MAX_FIX_ACCURACY_METERS], and either taken during the
+     * odometer's CURRENT tracking run ([currentRun], null when it is not tracking; any age: its location request moves
+     * only after 5 m, so an old fix of this run means the phone has not moved) or at most [PAUSED_FIX_MAX_AGE_MS] old by
+     * the monotonic clock. A fix from an earlier run is not proof the phone stayed put, so it gets the age limit too.
      */
-    fun usableFix(fix: Coordinates?, tracking: Boolean, nowMonotonicMs: Long): Coordinates? {
-        if (fix == null || !fix.latitude.isFinite() || !fix.longitude.isFinite()) return null
-        val accuracy = fix.accuracyMeters ?: return null
+    fun usableFix(fix: StoreLegFix?, currentRun: Long?, nowMonotonicMs: Long): Coordinates? {
+        if (fix == null) return null
+        val position = fix.coordinates
+        if (!position.latitude.isFinite() || !position.longitude.isFinite()) return null
+        val accuracy = position.accuracyMeters ?: return null
         if (accuracy > MAX_FIX_ACCURACY_METERS) return null
-        if (tracking) return fix
-        val at = fix.monotonicMs ?: return null
-        return fix.takeIf { nowMonotonicMs - at in 0..PAUSED_FIX_MAX_AGE_MS }
+        if (currentRun != null && fix.trackingRun == currentRun) return position
+        val at = position.monotonicMs ?: return null
+        return position.takeIf { nowMonotonicMs - at in 0..PAUSED_FIX_MAX_AGE_MS }
     }
 
     /**
@@ -167,6 +176,12 @@ object StoreLeg {
         val streetMatch: Int,
     )
 }
+
+/**
+ * #1729: the odometer's newest accurate raw fix and the tracking run it was taken in (a number that grows each time
+ * tracking starts). In memory only, never logged.
+ */
+data class StoreLegFix(val coordinates: Coordinates, val trackingRun: Long)
 
 /** The area the geocoder searches, in degrees. Depends only on the rounded fix ([StoreLeg.searchBox]). */
 data class SearchBox(

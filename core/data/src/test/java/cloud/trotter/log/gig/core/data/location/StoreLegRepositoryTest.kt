@@ -5,6 +5,7 @@ import cloud.trotter.log.gig.domain.location.GeocodeCandidate
 import cloud.trotter.log.gig.domain.location.SearchBox
 import cloud.trotter.log.gig.domain.location.StoreGeocoder
 import cloud.trotter.log.gig.domain.location.StoreLeg
+import cloud.trotter.log.gig.domain.location.StoreLegFix
 import cloud.trotter.log.gig.domain.location.StoreLegOutcome
 import cloud.trotter.log.gig.domain.model.location.Coordinates
 import cloud.trotter.log.gig.domain.model.offer.PickupAddress
@@ -48,8 +49,11 @@ class StoreLegRepositoryTest {
         var delayMs = 0L
         var failure: Throwable? = null
 
-        override suspend fun lookup(address: String, box: SearchBox): List<GeocodeCandidate>? {
+        val gates = mutableListOf<Boolean>()
+
+        override suspend fun lookup(address: String, box: SearchBox, allowed: () -> Boolean): List<GeocodeCandidate>? {
             calls += address to box
+            gates += allowed()
             if (delayMs > 0) delay(delayMs)
             failure?.let { throw it }
             return answer
@@ -68,13 +72,13 @@ class StoreLegRepositoryTest {
     @After fun uproot() = Timber.uproot(lines)
 
     private val geocoder = FakeGeocoder().apply { answer = listOf(store) }
-    private val fix = MutableStateFlow<Coordinates?>(here)
+    private val fix = MutableStateFlow<StoreLegFix?>(StoreLegFix(here, trackingRun = RUN))
     private val switch = MutableStateFlow(true)
 
     private fun TestScope.repo(): StoreLegRepository {
         val odometer = mock<OdometerRepository> {
             on { latestSensorFix } doReturn fix
-            on { isTracking } doReturn true
+            on { trackingRun } doReturn RUN
         }
         val gate = mock<StoreLegSwitch> { on { enabled } doReturn switch }
         return StoreLegRepository(geocoder, odometer, gate, ElapsedRealtime { testScheduler.currentTime }, backgroundScope)
@@ -107,7 +111,7 @@ class StoreLegRepositoryTest {
         val repo = repo()
         val result = async { repo.leg(address, StoreLeg.LOOKUP_BUDGET_MS) }
         advanceTimeBy(800)
-        fix.value = here
+        fix.value = StoreLegFix(here, RUN)
         assertEquals(StoreLegOutcome.LEG, result.await().outcome)
     }
 
@@ -138,7 +142,7 @@ class StoreLegRepositoryTest {
     fun `a cached store outside the current area is looked up again`() = runTest {
         val repo = repo()
         repo.leg(address, StoreLeg.LOOKUP_BUDGET_MS)
-        fix.value = Coordinates(40.0, -80.0, accuracyMeters = 8.0, monotonicMs = 0L)
+        fix.value = StoreLegFix(Coordinates(40.0, -80.0, accuracyMeters = 8.0, monotonicMs = 0L), RUN)
         repo.leg(address, StoreLeg.LOOKUP_BUDGET_MS)
         assertEquals(2, geocoder.calls.size)
     }
@@ -150,7 +154,7 @@ class StoreLegRepositoryTest {
         assertEquals(StoreLegOutcome.NO_MATCH, repo.leg(address, StoreLeg.LOOKUP_BUDGET_MS).outcome)
         assertEquals(StoreLegOutcome.NO_MATCH, repo.leg(address, StoreLeg.LOOKUP_BUDGET_MS).outcome)
         assertEquals("no match is cached for the cell", 1, geocoder.calls.size)
-        fix.value = Coordinates(33.5, -97.3311, accuracyMeters = 8.0, monotonicMs = 0L)
+        fix.value = StoreLegFix(Coordinates(33.5, -97.3311, accuracyMeters = 8.0, monotonicMs = 0L), RUN)
         repo.leg(address, StoreLeg.LOOKUP_BUDGET_MS)
         assertEquals("another cell asks again", 2, geocoder.calls.size)
 
@@ -190,7 +194,7 @@ class StoreLegRepositoryTest {
         val result = async { repo.leg(address, StoreLeg.LOOKUP_BUDGET_MS) }
         advanceTimeBy(500)
         switch.value = false
-        fix.value = here
+        fix.value = StoreLegFix(here, RUN)
         assertEquals(StoreLegOutcome.OFF, result.await().outcome)
         assertTrue(geocoder.calls.isEmpty())
     }
@@ -223,8 +227,39 @@ class StoreLegRepositoryTest {
 
     @Test
     fun `an unusable fix is not measured from`() = runTest {
-        fix.value = here.copy(accuracyMeters = 250.0)
+        fix.value = StoreLegFix(here.copy(accuracyMeters = 250.0), RUN)
         assertNull(repo().leg(address, 100L).legMiles)
         assertTrue(geocoder.calls.isEmpty())
+    }
+
+    @Test
+    fun `the geocoder is handed the live switch to read immediately before it sends`() = runTest {
+        val repo = repo()
+        repo.leg(address, StoreLeg.LOOKUP_BUDGET_MS)
+        assertEquals("the gate handed to the geocoder is the live switch", listOf(true), geocoder.gates)
+    }
+
+    @Test
+    fun `a fix from an earlier tracking run is held to the paused age limit`() = runTest {
+        // Stopped at A, tracking restarted (run RUN + 1), no fix of the new run yet.
+        val odometer = mock<OdometerRepository> {
+            on { latestSensorFix } doReturn fix
+            on { trackingRun } doReturn RUN + 1
+        }
+        val gate = mock<StoreLegSwitch> { on { enabled } doReturn switch }
+        val repo = StoreLegRepository(geocoder, odometer, gate, ElapsedRealtime { testScheduler.currentTime }, backgroundScope)
+        advanceTimeBy(StoreLeg.PAUSED_FIX_MAX_AGE_MS + 1)
+        assertEquals("A is too old to stand for where the phone is", StoreLegOutcome.NO_FIX,
+            repo.leg(address, StoreLeg.LOOKUP_BUDGET_MS).outcome)
+        assertTrue(geocoder.calls.isEmpty())
+
+        val result = async { repo.leg(address, StoreLeg.LOOKUP_BUDGET_MS) }
+        advanceTimeBy(300)
+        fix.value = StoreLegFix(here.copy(monotonicMs = testScheduler.currentTime), RUN + 1)
+        assertEquals("a fix of the new run is used", StoreLegOutcome.LEG, result.await().outcome)
+    }
+
+    private companion object {
+        const val RUN = 3L
     }
 }

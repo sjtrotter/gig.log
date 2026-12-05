@@ -2,6 +2,14 @@ package cloud.trotter.log.gig.state.effects
 
 import android.util.Log
 import cloud.trotter.log.gig.core.state.AppEffect
+import cloud.trotter.log.gig.core.data.location.OdometerRepository
+import cloud.trotter.log.gig.core.data.location.StoreLegRepository
+import cloud.trotter.log.gig.core.data.location.StoreLegSwitch
+import cloud.trotter.log.gig.domain.location.GeocodeCandidate
+import cloud.trotter.log.gig.domain.location.SearchBox
+import cloud.trotter.log.gig.domain.location.StoreGeocoder
+import cloud.trotter.log.gig.domain.location.StoreLeg
+import cloud.trotter.log.gig.domain.location.StoreLegFix
 import cloud.trotter.log.gig.domain.location.StoreLegLookup
 import cloud.trotter.log.gig.domain.location.StoreLegOutcome
 import cloud.trotter.log.gig.domain.location.StoreLegResult
@@ -28,6 +36,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.mock
 import timber.log.Timber
 
 /**
@@ -207,13 +217,13 @@ class StoreLegEvaluationsTest {
     }
 
     @Test
-    fun `a lookup past the budget evaluates on the parsed miles and is never corrected`() = runTest {
+    fun `a lookup that ignores its budget is cut off by the guard and evaluates on the parsed miles`() = runTest {
         lookup.delayMs = 10_000
         val h = harness()
         send(h, effect(PickupLeg(address)))
         advanceUntilIdle()
         assertEquals(listOf(offer), trips.map { it.second.offer })
-        assertEquals(2_500L, trips.single().first)
+        assertEquals(StoreLeg.LOOKUP_BUDGET_MS + StoreLeg.LOOKUP_GUARD_MS, trips.single().first)
         assertTrue(lines.lines.single().second.startsWith("outcome=TIMEOUT"))
     }
 
@@ -265,6 +275,41 @@ class StoreLegEvaluationsTest {
         advanceUntilIdle()
         assertTrue(trips.isEmpty())
         assertEquals(0, h.evaluations.waiting)
+    }
+
+    @Test
+    fun `a shutdown before the job ever runs still removes its record`() = runTest {
+        val h = harness()
+        send(h, effect(PickupLeg(address)))
+        assertEquals(1, h.evaluations.waiting)
+        h.engine.cancel()
+        runCurrent()
+        assertTrue(trips.isEmpty())
+        assertEquals(0, h.evaluations.waiting)
+    }
+
+    @Test
+    fun `the real lookup's own outcome wins: no fix reads NO_FIX, not TIMEOUT`() = runTest {
+        val geocoder = object : StoreGeocoder {
+            override val available = true
+            override suspend fun lookup(address: String, box: SearchBox, allowed: () -> Boolean): List<GeocodeCandidate>? =
+                throw AssertionError("no fix: nothing may be sent")
+        }
+        val odometer = mock<OdometerRepository> {
+            on { latestSensorFix } doReturn MutableStateFlow<StoreLegFix?>(null)
+            on { trackingRun } doReturn 1L
+        }
+        val switch = mock<StoreLegSwitch> { on { enabled } doReturn MutableStateFlow(true) }
+        val elapsed = ElapsedRealtime { testScheduler.currentTime }
+        val real = StoreLegRepository(geocoder, odometer, switch, elapsed, backgroundScope)
+        val evaluations = StoreLegEvaluations(real, elapsed)
+        val engine = CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob())
+        OfferDistance(evaluations).resolve(engine, effect(PickupLeg(address))) { trips += testScheduler.currentTime to it }
+        advanceUntilIdle()
+        assertEquals(listOf(offer), trips.map { it.second.offer })
+        assertEquals(StoreLeg.LOOKUP_BUDGET_MS, trips.single().first)
+        assertTrue(lines.lines.single().second.startsWith("outcome=NO_FIX"))
+        engine.cancel()
     }
 
     @Test

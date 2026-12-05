@@ -25,6 +25,7 @@ import cloud.trotter.log.gig.domain.location.GeocodeCandidate
 import cloud.trotter.log.gig.domain.location.SearchBox
 import cloud.trotter.log.gig.domain.location.StoreGeocoder
 import cloud.trotter.log.gig.domain.location.StoreLeg
+import cloud.trotter.log.gig.domain.location.StoreLegFix
 import cloud.trotter.log.gig.domain.model.event.AppEventCodec
 import cloud.trotter.log.gig.domain.model.event.AppEventType
 import cloud.trotter.log.gig.domain.model.location.Coordinates
@@ -94,7 +95,8 @@ class StoreLegEndToEndTest {
     private class FakeGeocoder(var failure: Throwable? = null, val answer: List<GeocodeCandidate>) : StoreGeocoder {
         override val available = true
         val sent = mutableListOf<String>()
-        override suspend fun lookup(address: String, box: SearchBox): List<GeocodeCandidate>? {
+        override suspend fun lookup(address: String, box: SearchBox, allowed: () -> Boolean): List<GeocodeCandidate>? {
+            if (!allowed()) return null
             sent += address
             failure?.let { throw it }
             return answer
@@ -129,8 +131,8 @@ class StoreLegEndToEndTest {
 
     private fun TestScope.visit(geocoder: FakeGeocoder): Run {
         val odometer = mock<OdometerRepository> {
-            on { latestSensorFix } doReturn MutableStateFlow(here)
-            on { isTracking } doReturn true
+            on { latestSensorFix } doReturn MutableStateFlow<StoreLegFix?>(StoreLegFix(here, trackingRun = 1L))
+            on { trackingRun } doReturn 1L
         }
         val switch = mock<StoreLegSwitch> { on { enabled } doReturn MutableStateFlow(true) }
         val elapsed = ElapsedRealtime { testScheduler.currentTime }

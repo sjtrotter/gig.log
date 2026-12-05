@@ -466,10 +466,11 @@ object ParsedFieldsFactory {
                 displayStoreName = f.str("storeName"),
             ),
             // #1729: the rule's declaration alone decides it. `delivery_leg` (the platform's miles leave out the drive
-            // to the store) gets a leg, with the store's address when the frame showed exactly one; any other basis,
-            // or none, gets null and evaluates on its parsed miles. Neither value enters any hash.
+            // to the store) gets a leg, with the store's address when the frame showed exactly one INSIDE the scope
+            // the rule reads it from (`pickupMapPresent` true: the declared scope was found; fail closed otherwise);
+            // any other basis, or none, gets null and evaluates on its parsed miles. Neither value enters any hash.
             pickupLeg = if (f.str("distanceBasis") == StateMachineContract.DISTANCE_BASIS_DELIVERY_LEG) {
-                PickupLeg.fromCandidates(addressCandidates(f["pickupAddress"]))
+                if (f["pickupMapPresent"] == true) PickupLeg.fromCandidates(addressCandidates(f["pickupAddress"])) else PickupLeg(null)
             } else null,
         )
     }

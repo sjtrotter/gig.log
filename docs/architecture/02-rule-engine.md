@@ -532,7 +532,11 @@ each platform has no click rule for.
   one entry in `PARSE_DECLARATION_LITERALS`): `whole_trip` (also the undeclared default) or `delivery_leg`, which
   says the platform's miles leave out the drive to the store. `RuleCompiler` validates it at load with no new hook;
   the census draft tool offers it as an enum (`RuleAuthoringVocabulary.DISTANCE_BASES`, pinned equal).
-- **`pickupAddress`** is a `findAll` of the screen's titled map pins, read as `contentDescription`. The factory
+- **`pickupAddress`** is a `findAll` of the titled map pins, read as `contentDescription`, scoped to the map by an
+  OPTIONAL bind (`storeMap`, `lfw_map`; optional so a frame whose map has not drawn is still the offer). An absent
+  optional bind makes a `findAll`'s `from` fall back to the whole tree (`ParseExpressionCompiler.compileFindAll`), so
+  `from` alone is not fail-closed: the rule also parses `pickupMapPresent` (a `presence` of the same map node), and
+  the factory keeps the address only when it is true (the declared scope was found). The factory
   (`ParsedFieldsFactory.buildOffer`, `PickupLeg.fromCandidates`) builds a leg only when the basis is `delivery_leg`,
   and gives it an address only when exactly one distinct value has an address's shape (`PickupAddress.parse`: 5-80
   chars, a house number first); none or two-plus is null (`AMBIGUOUS_ADDRESS` for two), so the lookup fails closed.
@@ -543,8 +547,8 @@ each platform has no click rule for.
   one bit once the address is present, so the frame that first draws the pin passes `FrameGate`.
 - **Bundled only.** `RemoteRuleAdmission` refuses a downloaded rule that declares `pickupAddress` in any shape or
   nesting (`BUNDLED_ONLY_FIELDS`): the field is sent off the phone, so only reviewed bundled rules may point it.
-  `pickupAddress` is not in the census authoring vocabulary (it is not an `f.str` scalar), so the draft tool cannot
-  author it.
+  `pickupAddress` and `pickupMapPresent` are not in the census authoring vocabulary (neither is an `f.*` scalar read),
+  so the draft tool cannot author them.
 - **Contract.** Rules contract stays 3: a rule declaring `distanceBasis` and a `findAll` address loads on an older
   app, which ignores both. `RulesContractPinTest` was re-pinned under 3.
 

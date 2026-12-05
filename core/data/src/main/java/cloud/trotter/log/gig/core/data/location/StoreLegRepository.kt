@@ -4,6 +4,7 @@ import cloud.trotter.log.gig.domain.di.ApplicationScope
 import cloud.trotter.log.gig.domain.location.SearchBox
 import cloud.trotter.log.gig.domain.location.StoreGeocoder
 import cloud.trotter.log.gig.domain.location.StoreLeg
+import cloud.trotter.log.gig.domain.location.StoreLegFix
 import cloud.trotter.log.gig.domain.location.StoreLegLookup
 import cloud.trotter.log.gig.domain.location.StoreLegOutcome
 import cloud.trotter.log.gig.domain.location.StoreLegResult
@@ -31,8 +32,8 @@ import javax.inject.Singleton
  * - **Gate:** [StoreLegSwitch.enabled], checked first and again immediately before a geocoder dispatch, inside the
  *   dispatched job. Off sends nothing.
  * - **Fix:** the odometer's own newest accurate fix ([OdometerRepository.latestSensorFix], judged by
- *   [StoreLeg.usableFix]); no location request of its own. With none, it waits for the odometer's first one inside
- *   the same budget.
+ *   [StoreLeg.usableFix]: any age when taken in the current tracking run, else at most 15 minutes old); no location
+ *   request of its own. With none usable, it waits for the odometer's next one inside the same budget.
  * - **Lookup:** [StoreGeocoder] with the store's address and [StoreLeg.searchBox] (rounded fix). The exact fix stays
  *   here: it picks among the results and measures the leg ([StoreLeg.pick], [StoreLeg.legMiles]).
  * - **Cache, in memory only:** a store's position by address ([StoreLeg.CACHE_SIZE], least recently used out), used
@@ -160,8 +161,9 @@ class StoreLegRepository @Inject constructor(
         if (!switch.enabled.value) {
             Answer.Off
         } else {
-            geocoder.lookup(address.value, box)?.let { Answer.Judged(StoreLeg.pick(it, address, box, fix)) }
-                ?: Answer.Failed
+            geocoder.lookup(address.value, box) { switch.enabled.value }
+                ?.let { Answer.Judged(StoreLeg.pick(it, address, box, fix)) }
+                ?: if (switch.enabled.value) Answer.Failed else Answer.Off
         }
     } catch (e: CancellationException) {
         throw e
@@ -170,8 +172,8 @@ class StoreLegRepository @Inject constructor(
         Answer.Failed
     }
 
-    private fun usableFix(fix: Coordinates? = odometer.latestSensorFix.value): Coordinates? =
-        StoreLeg.usableFix(fix, odometer.isTracking, now())
+    private fun usableFix(fix: StoreLegFix? = odometer.latestSensorFix.value): Coordinates? =
+        StoreLeg.usableFix(fix, odometer.trackingRun, now())
 
     private fun now(): Long = elapsedRealtime.millis()
 
