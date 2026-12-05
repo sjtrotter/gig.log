@@ -12,6 +12,7 @@ import cloud.trotter.log.gig.domain.state.Platform
 import cloud.trotter.log.gig.domain.model.chat.ChatLineKind
 import cloud.trotter.log.gig.domain.model.chat.ChatPersona
 import cloud.trotter.log.gig.domain.model.event.AppEvent
+import cloud.trotter.log.gig.domain.model.offer.PickupLeg
 import cloud.trotter.log.gig.domain.model.offer.ParsedOffer
 import cloud.trotter.log.gig.domain.pipeline.TimeoutType
 import cloud.trotter.log.gig.domain.pipeline.NodeRef
@@ -223,6 +224,18 @@ sealed class AppEffect {
         val parsedOffer: ParsedOffer,
         val offerHash: String,
         val platform: Platform,
+        /**
+         * #1729: the offer's store leg, set exactly when its rule declares `distanceBasis: "delivery_leg"`. The edge
+         * resolves the trip distance from it (a bounded wait and a lookup); null resolves to the parsed miles at once.
+         */
+        val pickupLeg: PickupLeg? = null,
+        /** #1729: the presentation that asked; a result that waited lands only on it (`ObservationPayload.EvaluationResult`). */
+        val instanceKey: String? = null,
+        /**
+         * #1729: the same presentation's frame that first showed the store's address. It hands that address to the
+         * evaluation already waiting for it and is never evaluated on its own; the engine drops it otherwise.
+         */
+        val addressRefresh: Boolean = false,
     ) : AppEffect()
 
     /**

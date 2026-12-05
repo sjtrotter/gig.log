@@ -76,8 +76,16 @@ class InstacartBatchOfferReplayTest {
             batch(BATCH1_SETTLED, T0 + 40_246),
         )
         val presented = SessionReplay.reduceMixed(opened)
-        val request = evaluations(presented).singleOrNull()
+        val request = evaluations(presented).filterNot { it.addressRefresh }.singleOrNull()
             ?: throw AssertionError("one evaluation for one batch visit, got ${evaluations(presented).size}")
+        // #1729: the settled frame first shows the store's address, so the same visit hands it to the evaluation
+        // waiting at the edge: one address hand-over, which the engine never evaluates on its own.
+        val handOver = evaluations(presented).filter { it.addressRefresh }.singleOrNull()
+            ?: throw AssertionError("one address hand-over for the settled frame")
+        assertEquals(request.offerHash, handOver.offerHash)
+        assertEquals(request.instanceKey, handOver.instanceKey)
+        assertNull("the first frame draws no address yet", request.pickupLeg?.address)
+        assertEquals("300 Sample St", handOver.pickupLeg?.address?.value)
         assertEquals(Platform.Instacart, request.platform)
         assertEquals(12.05, request.parsedOffer.payAmount!!, 0.0)
         assertNull("the batch carries no platform time", request.parsedOffer.timeToCompleteMinutes)
@@ -127,6 +135,7 @@ class InstacartBatchOfferReplayTest {
         val raised = SessionReplay.ScreenInput(SessionReplay.withText(first.frame, "\$22.37", "\$24.37").copy(capturedAtMs = T0 + 20_000))
         val steps = SessionReplay.reduceMixed(listOf(online(LOOKING_FOR_BATCHES, T0), first, raised))
         val requests = evaluations(steps)
+        assertTrue("no address hand-over: each frame is a new presentation", requests.none { it.addressRefresh })
         assertEquals("two evaluations, one per total", listOf(22.37, 24.37), requests.map { it.parsedOffer.payAmount })
         assertNotEquals(requests[0].offerHash, requests[1].offerHash)
         assertEquals("the raised batch is a new presentation", 2, count(steps, AppEventType.OFFER_RECEIVED))
