@@ -526,6 +526,28 @@ Screen and notification intents stay open; an unlisted notification intent is in
 `ClickIntentContractTest` holds the shipped corpus to the set and prints, without failing, the state-consumed intents
 each platform has no click rule for.
 
+## Distance basis and the store address (#1729)
+
+- **`distanceBasis`** is a declaration literal on the `offer` shape (`StateMachineContract.SUPPORTED_DISTANCE_BASES`,
+  one entry in `PARSE_DECLARATION_LITERALS`): `whole_trip` (also the undeclared default) or `delivery_leg`, which
+  says the platform's miles leave out the drive to the store. `RuleCompiler` validates it at load with no new hook;
+  the census draft tool offers it as an enum (`RuleAuthoringVocabulary.DISTANCE_BASES`, pinned equal).
+- **`pickupAddress`** is a `findAll` of the screen's titled map pins, read as `contentDescription`. The factory
+  (`ParsedFieldsFactory.buildOffer`, `PickupLeg.fromCandidates`) builds a leg only when the basis is `delivery_leg`,
+  and gives it an address only when exactly one distinct value has an address's shape (`PickupAddress.parse`: 5-80
+  chars, a house number first); none or two-plus is null (`AMBIGUOUS_ADDRESS` for two), so the lookup fails closed.
+  The batch rule's `redact` masks every description, the pin included; redaction is envelope-only, so parse still
+  reads the original.
+- **Kept out of storage.** The leg rides `ParsedFields.OfferFields.pickupLeg` (`@Transient`), never `ParsedOffer` and
+  never `toFieldMap()`: `offerHash`, the parse golden and the census golden are byte-identical. `dedupeHash()` adds
+  one bit once the address is present, so the frame that first draws the pin passes `FrameGate`.
+- **Bundled only.** `RemoteRuleAdmission` refuses a downloaded rule that declares `pickupAddress` in any shape or
+  nesting (`BUNDLED_ONLY_FIELDS`): the field is sent off the phone, so only reviewed bundled rules may point it.
+  `pickupAddress` is not in the census authoring vocabulary (it is not an `f.str` scalar), so the draft tool cannot
+  author it.
+- **Contract.** Rules contract stays 3: a rule declaring `distanceBasis` and a `findAll` address loads on an older
+  app, which ignores both. `RulesContractPinTest` was re-pinned under 3.
+
 ## Drafting from the census (#1188)
 
 The Apache-2.0 `census-contract/authoring` package shares `RuleAuthoringVocabulary`, the bounded

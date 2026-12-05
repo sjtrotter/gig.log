@@ -1062,6 +1062,26 @@ while a sibling survives would mint a fresh job and strand the sibling's placeho
 is the preferred failure direction; marked Idle supplies the graced terminal signal (#527).
 
 
+## The store leg in the state layer (#1729)
+
+The state layer only CARRIES the store leg; no step branches on the distance basis or the platform.
+
+- **Transient field.** `ParsedFields.OfferFields.pickupLeg` (set exactly when the offer's rule declares
+  `distanceBasis: "delivery_leg"`, §2) is `@Transient`: no snapshot, journal row or event holds it, and after a
+  restore it is null, so a restored offer evaluates on its parsed miles. The same-hash arm of `pushOrReplaceOffer`
+  already replaces `offerFields`, so the frame that first shows the store's address updates the presented offer in
+  place (same `presentedAt`, same instance).
+- **The address diff.** In `diffOfferLifecycle`'s same-hash block, a presented offer whose `pickupLeg.address` goes
+  null → non-null emits one `EvaluateOffer(addressRefresh = true)`: a hand-over to the evaluation already waiting at
+  the edge (§4), never a second evaluation, and no `OFFER_RECEIVED`, cancel, speak or chat line. An offer with no leg
+  never takes it. It reads parsed data only.
+- **The request carries the presentation.** Every `EvaluateOffer` carries the offer's `pickupLeg` and its
+  `PendingOffer.instanceKey` as plain data.
+- **Pinned landing.** `landOfferEval`: an `EvaluationResult` with a non-null `instanceKey` (a result that waited at
+  the edge) lands ONLY on the pending or pooled offer with that instance key and hash, or is discarded (DEBUG, a hash
+  prefix). It never lands on a later showing of the same economics (the batch left and reopened inside the wait). A
+  result with no instance key (every whole-trip offer) lands exactly as before.
+
 ## Arrival re-evaluation (#823 Phase 2)
 
 A single accepted shopping offer with exactly one pickup task can request a display-only time

@@ -112,8 +112,8 @@ module, the bubble HUD, the Garage or navigation, read
 
 - **`:domain`**: pure Kotlin, no Android dependencies. Domain models, state regions, evaluation logic, the
   pipeline, provider and capture contracts, the `PlatformPreferences` read interface, and the number, money and
-  duration formatting owner (`format.Formats`, `format.TimeFormats`). The `region` package's cell id is the only
-  location-shaped value that may ever leave the device. Repository implementations and Hilt bindings live in
+  duration formatting owner (`format.Formats`, `format.TimeFormats`). Only the `region` cell id and the store lookup's
+  0.1° area (when on) may leave the device as a location. Repository implementations and Hilt bindings live in
   `:core:data`. `domain.privacy.PiiShapes` stays here, not in `census-contract/`.
 - **`:core:pipeline`**: accessibility and notification pipelines, the JSON rule engine, the observation
   classifier. Reads third-party UI.
