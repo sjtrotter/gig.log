@@ -3,6 +3,7 @@ package cloud.trotter.log.gig.core.data.location
 import cloud.trotter.log.gig.core.datastore.odometer.OdometerLocalDataSource
 import cloud.trotter.log.gig.core.location.LocationDataSource
 import cloud.trotter.log.gig.domain.location.OdometerFixPolicy
+import cloud.trotter.log.gig.domain.location.StoreLeg
 import cloud.trotter.log.gig.domain.model.location.Coordinates
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -12,6 +13,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -78,6 +81,19 @@ class OdometerRepository @Inject constructor(
      * such as the automatic fuel price area (#1687). In memory only, no replay: never persisted and never logged.
      */
     val acceptedFixes: SharedFlow<Coordinates> = _acceptedFixes.asSharedFlow()
+
+    private val _latestSensorFix = MutableStateFlow<Coordinates?>(null)
+
+    /**
+     * #1729: the newest raw fix accurate to [StoreLeg.MAX_FIX_ACCURACY_METERS], whatever the mileage gate made of it
+     * (an Ignore verdict moves only the reference's timing, so the reference is not where the phone is). The store
+     * distance lookup measures from it, on the phone. Kept separate from the mileage reference, never cleared by
+     * [stopTracking] (the lookup judges its age), in memory only, never persisted and never logged.
+     */
+    val latestSensorFix: StateFlow<Coordinates?> = _latestSensorFix.asStateFlow()
+
+    /** True while the GPS collection runs (a shift is live and not paused). */
+    val isTracking: Boolean get() = trackingJob?.isActive == true
 
     // Public Output: Reactive Session Miles for the CURRENT session (the HUD's "session miles").
     val sessionMilesFlow: Flow<Double> =
@@ -184,6 +200,11 @@ class OdometerRepository @Inject constructor(
      * — this method owns nothing but the side effects: accrual, the reference, and the log lines.
      */
     private fun processLocation(coords: Coordinates) {
+        if ((coords.accuracyMeters ?: Double.MAX_VALUE) <= StoreLeg.MAX_FIX_ACCURACY_METERS &&
+            coords.latitude.isFinite() && coords.longitude.isFinite()
+        ) {
+            _latestSensorFix.value = coords
+        }
         when (val verdict = OdometerFixPolicy.judge(lastAccepted, coords)) {
             is OdometerFixPolicy.Verdict.Reference -> {
                 lastAccepted = coords

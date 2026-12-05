@@ -70,6 +70,14 @@ class SimplePrefsDeclarationTest {
     }
 
     @Test
+    fun `store distance lookup declaration`() = runTest {
+        assertDeclared(
+            SimplePrefs.storeLegLookup, booleanPreferencesKey("store_leg_lookup"),
+            default = false, seed = true, written = false,
+        )
+    }
+
+    @Test
     fun `simple preference key names are unique`() {
         val names = listOf(
             SimplePrefs.odometerPrompts.key.name,
@@ -78,6 +86,7 @@ class SimplePrefsDeclarationTest {
             SimplePrefs.dailyKeptGoalDollars.key.name,
             SimplePrefs.appTheme.key.name,
             SimplePrefs.ttsLanguageTag.key.name,
+            SimplePrefs.storeLegLookup.key.name,
         )
         assertEquals(names.size, names.toSet().size)
     }

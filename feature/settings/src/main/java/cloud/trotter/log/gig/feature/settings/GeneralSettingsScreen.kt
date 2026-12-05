@@ -51,6 +51,7 @@ fun GeneralSettingsScreen(
     val glanceMode by viewModel.glanceMode.collectAsStateWithLifecycle(initialValue = false)
     // #428 Half B: reflect the persisted override reactively; null ⇒ System default.
     val ttsLanguageTag by viewModel.ttsLanguageTag.collectAsStateWithLifecycle(initialValue = null)
+    val storeLegLookup by viewModel.storeLegLookup.collectAsStateWithLifecycle(initialValue = false)
 
     Scaffold(
         topBar = {
@@ -83,6 +84,20 @@ fun GeneralSettingsScreen(
 
             SwitchRow(stringResource(R.string.settings_odometer_prompts), stringResource(R.string.settings_odometer_prompts_description),
                 prompts, { viewModel.setOdometerPrompts(it) })
+
+            // --- Offers: the store distance lookup (#1729), off by default ---
+            Text(
+                stringResource(R.string.general_settings_section_offers),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = 24.dp, bottom = 4.dp)
+            )
+            SwitchRow(
+                label = stringResource(R.string.general_settings_store_leg_label),
+                subtitle = stringResource(R.string.general_settings_store_leg_subtitle),
+                checked = storeLegLookup,
+                onCheckedChange = { viewModel.setStoreLegLookup(it) }
+            )
 
             // --- Voice: spoken-offer language (#428 Half B) ---
             Text(
