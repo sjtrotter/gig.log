@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -56,6 +57,35 @@ class GatedSerialCallsTest {
 
         assertEquals("first", first.await())
         assertNull("the queued call never runs", second.await())
+        assertEquals("only the first reached the geocoder", 1, sent.get())
+    }
+
+    @Test
+    fun `a queued call whose caller stopped waiting never runs`() = runBlocking {
+        val sent = AtomicInteger(0)
+        val firstStarted = CountDownLatch(1)
+        val releaseFirst = CountDownLatch(1)
+
+        val first = async(Dispatchers.Default) {
+            calls.call({ true }) {
+                sent.incrementAndGet()
+                firstStarted.countDown()
+                releaseFirst.await(5, TimeUnit.SECONDS)
+                "first"
+            }
+        }
+        assertTrue("the first call is running", firstStarted.await(5, TimeUnit.SECONDS))
+        val second = withTimeoutOrNull(100) {
+            calls.call({ true }) {
+                sent.incrementAndGet()
+                "second"
+            }
+        }
+        assertNull("the caller timed out", second)
+        releaseFirst.countDown()
+        assertEquals("first", first.await())
+        // A queued call would run right after the first; a probe queued behind it proves the queue drained.
+        assertEquals("probe", calls.call({ true }) { "probe" })
         assertEquals("only the first reached the geocoder", 1, sent.get())
     }
 

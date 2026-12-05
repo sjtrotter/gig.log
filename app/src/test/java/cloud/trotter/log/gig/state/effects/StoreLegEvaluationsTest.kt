@@ -289,7 +289,7 @@ class StoreLegEvaluationsTest {
     }
 
     @Test
-    fun `the real lookup's own outcome wins: no fix reads NO_FIX, not TIMEOUT`() = runTest {
+    fun `the real lookup's own outcome wins - no fix reads NO_FIX, not TIMEOUT`() = runTest {
         val geocoder = object : StoreGeocoder {
             override val available = true
             override suspend fun lookup(address: String, box: SearchBox, allowed: () -> Boolean): List<GeocodeCandidate>? =
