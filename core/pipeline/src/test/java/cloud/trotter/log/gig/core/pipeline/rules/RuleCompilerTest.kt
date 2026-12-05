@@ -48,7 +48,7 @@ class RuleCompilerTest {
                 "payAmount":{"literal":10.5},"distance":{"literal":1.5},"distanceBasis":$spec
             }}"""
             val rules = RuleCompiler.compileRules<UiNode>(
-                parseJson("""[{"id":"test.screen.offer","priority":10,$parse}]""").jsonArray,
+                parseJson("""[{"id":"test.screen.offer","priority":10,$parse,"branches":[{}]}]""").jsonArray,
                 RuleContext.SCREEN,
             )
             assertEquals(spec, if ("sideways" in spec) 0 else 1, rules.size)
