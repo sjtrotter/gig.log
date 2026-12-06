@@ -200,6 +200,20 @@ class OfferCardHoldsTaskRetireTest {
     }
 
     @Test
+    fun `a card frame after a clock rollback still supersedes the first timer`() {
+        val run = Run(initial(pickup, Flow.TaskPickupArrived), machine)
+        run.step(card(t0))
+        val firstWake = run.retireWakeId()
+        run.step(card(t0 - 20_000L))
+        val pending = requireNotNull(run.region.pendingDestructive)
+        assertEquals(t0 - 20_000L + graceMs, pending.deadline)
+        assertNotEquals("the moved deadline is a new timer identity", firstWake, pending.wakeId.value)
+
+        run.step(wake(t0 - 15_000L, firstWake))
+        assertEquals("the superseded timer is inert", pickup.taskId, run.region.activeTask?.taskId)
+    }
+
+    @Test
     fun `a card that leaves to a sustained idle still retires the task at the leave time`() {
         val run = Run(initial(pickup, Flow.TaskPickupArrived), machine)
         run.step(card(t0))

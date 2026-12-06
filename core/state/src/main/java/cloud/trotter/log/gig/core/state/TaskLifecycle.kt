@@ -472,7 +472,7 @@ internal fun PlatformRegionStepper.updateTaskLifecycle(
         return region.withWakeIdIfDeadlineMoved(held, WindowStart.Live(obs.timestamp)) { wakeId ->
             held.copy(
                 wakeId = wakeId,
-                deadline = maxOf(held.deadline, obs.timestamp + policy.gracePeriodMs(region.platform)),
+                deadline = obs.timestamp + policy.gracePeriodMs(region.platform),
             )
         }
     }
