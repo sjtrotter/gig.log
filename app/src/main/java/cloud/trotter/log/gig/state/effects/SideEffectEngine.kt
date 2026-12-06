@@ -76,6 +76,8 @@ class SideEffectEngine @Inject constructor(
      * end-to-end harness binds a virtual one so a timer's fire time and its delay agree.
      */
     private val clock: Clock = Clock.systemUTC(),
+    /** #1729: the first step of every offer evaluation; tests that wire no lookup get parsed miles. */
+    private val offerDistance: OfferDistance = OfferDistance.PARSED_MILES_ONLY,
 ) : EffectExecutor {
 
     // 1. OUTPUT STREAM: Events going BACK to the StateMachine (The Loopback)
@@ -501,37 +503,9 @@ class SideEffectEngine @Inject constructor(
                 }
             }
 
-            is AppEffect.EvaluateOffer -> {
-                // Loopback only: evaluate, then emit the decision back to the state machine. The
-                // notification is posted by the PostOfferNotification effect EffectMap emits once
-                // the evaluation lands on the pending offer — keeps this handler thin.
-                // Eagerly-materialized config (#436): a value read after first
-                // load instead of a cold DataStore combine blocking the worker
-                // per offer; filterNotNull means an offer arriving before the
-                // first load WAITS for real economics rather than scoring
-                // against a guessed default.
-                val config = strategyRepository.evaluationConfig.filterNotNull().first()
-                // #588: resolve the offer's own platform's learned shop rate + seed into the economy
-                // before scoring — a DoorDash-learned pace never prices an Instacart/Uber shop.
-                val result = offerEvaluator.evaluate(effect.parsedOffer, config.forPlatform(effect.platform))
-                // Emit the loopback observation directly (#402): the old
-                // OfferEvaluationEvent was a 1:1 shim the bridge re-typed.
-                _events.emit(
-                    Observation.Loopback(
-                        timestamp = clock.millis(),
-                        effect = Observation.Loopback.EFFECT_OFFER_EVALUATED,
-                        // #438 item 8a: stamp the offer's platform (carried on the effect) so the
-                        // loopback lands on the owning region — an Unknown-platform loopback steps
-                        // no region post-#682, silently killing the offer's notification/TTS.
-                        targetPlatform = effect.platform,
-                        payload = ObservationPayload.EvaluationResult(
-                            action = result.action.name,
-                            offerHash = effect.offerHash,
-                            evaluation = result,
-                        ),
-                    )
-                )
-            }
+            // #1729: ONE pipeline for every offer. The trip distance resolves by the basis its rule declared (parsed
+            // miles now, or after the store leg's bounded wait), then [emitEvaluation] runs the unchanged evaluator.
+            is AppEffect.EvaluateOffer -> offerDistance.resolve(engineScope, effect) { trip -> emitEvaluation(effect, trip) }
 
             is AppEffect.PostOfferNotification -> {
                 // The bubble can't auto-expand from the background (#110 field test), so surface the
@@ -602,6 +576,22 @@ class SideEffectEngine @Inject constructor(
                 )
             )
         }
+    }
+
+    /**
+     * The evaluate-and-emit every offer ends in (#1729): the config read after the first load (#436; an offer arriving
+     * before it WAITS for real economics), the offer's own platform's economy (#588), the unchanged evaluator, then the
+     * loopback stamped with the offer's platform (#438 8a: an Unknown-platform loopback steps no region) and its hash.
+     */
+    private suspend fun emitEvaluation(effect: AppEffect.EvaluateOffer, trip: ResolvedTrip) {
+        val config = strategyRepository.evaluationConfig.filterNotNull().first()
+        val result = offerEvaluator.evaluate(trip.offer, config.forPlatform(effect.platform))
+        _events.emit(
+            Observation.Loopback(
+                timestamp = clock.millis(), effect = Observation.Loopback.EFFECT_OFFER_EVALUATED, targetPlatform = effect.platform,
+                payload = ObservationPayload.EvaluationResult(result.action.name, effect.offerHash, result, trip.instanceKey),
+            ),
+        )
     }
 
     // =========================================================================

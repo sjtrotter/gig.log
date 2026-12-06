@@ -324,9 +324,13 @@ private fun PlatformRegionStepper.landOfferEval(
     val result = obs.payload as? ObservationPayload.EvaluationResult ?: return region
     val evaluation = result.evaluation ?: return region
     val evalHash = result.offerHash
+    // #1729: a result that waited at the edge names the presentation that asked. It lands on that exact instance
+    // (hash matching too), on the screen or in the pool, or nowhere; it never lands on a later showing of the same
+    // economics. A result without one lands as it always has.
+    val pin = result.instanceKey
     val target = region.pendingOffers.lastOrNull {
-        it.acceptedAt == null && (evalHash == null || it.offerHash == evalHash)
-    } ?: return landOnPool(region, evalHash, evaluation)
+        it.acceptedAt == null && (evalHash == null || it.offerHash == evalHash) && (pin == null || it.instanceKey == pin)
+    } ?: return landOnPool(region, evalHash, evaluation, pin)
     return region.copy(pendingOffers = region.pendingOffers.map {
         if (it === target) target.copy(
             evaluation = evaluation,
@@ -339,10 +343,17 @@ private fun landOnPool(
     region: PlatformRegion,
     evalHash: String?,
     evaluation: cloud.trotter.log.gig.domain.evaluation.OfferEvaluation,
+    pin: String?,
 ): PlatformRegion {
     if (evalHash == null) return region
-    val entry = region.offerPool.lastOrNull { it.offer.offerHash == evalHash && it.offer.evaluation == null }
-        ?: return region
+    val entry = region.offerPool.lastOrNull {
+        it.offer.offerHash == evalHash && it.offer.evaluation == null && (pin == null || it.offer.instanceKey == pin)
+    } ?: return region.also {
+        // P7: a hash prefix only. A pinned result whose presentation is gone is dropped, never moved to another.
+        if (pin != null) {
+            Timber.tag("StateMachine").d("#1729 evaluation for offer %s discarded: its presentation is gone", evalHash.take(8))
+        }
+    }
     return region.copy(offerPool = region.offerPool.map {
         if (it === entry) it.copy(offer = it.offer.copy(evaluation = evaluation)) else it
     })

@@ -360,4 +360,30 @@ class ParsedFieldsFactoryTest {
         assertEquals(9.70, parsed!!.totalBasePay, 0.0001)
         assertEquals("the real per-store tip type survives", "Some Store", parsed.customerTips.single().type)
     }
+
+    @Test
+    fun `only a delivery_leg declaration gets a store leg, with exactly one address or none (#1729)`() {
+        val fields = mapOf("payAmount" to 12.05, "distance" to 3.4)
+        fun parse(extra: Map<String, Any?>) = ParsedFieldsFactory.create("offer", fields + extra) as ParsedFields.OfferFields
+        val plain = parse(emptyMap())
+        assertNull("no declaration: whole trip, no leg", plain.pickupLeg)
+        assertNull(parse(mapOf("distanceBasis" to "whole_trip", "pickupAddress" to listOf("300 Sample St"))).pickupLeg)
+        val scoped = mapOf("distanceBasis" to "delivery_leg", "pickupMapPresent" to true)
+        val one = parse(scoped + ("pickupAddress" to listOf("Map Marker", "300 Sample St")))
+        assertEquals("300 Sample St", one.pickupLeg?.address?.value)
+        val none = parse(scoped + ("pickupAddress" to emptyList<String>()))
+        assertNotNull("the leg exists before the pin draws", none.pickupLeg)
+        assertNull(none.pickupLeg?.address)
+        for (scope in listOf(false, null)) {
+            val unscoped = parse(mapOf("distanceBasis" to "delivery_leg", "pickupMapPresent" to scope,
+                "pickupAddress" to listOf("300 Sample St")))
+            assertNotNull(unscoped.pickupLeg)
+            assertNull("the address scope was not found ($scope): fail closed", unscoped.pickupLeg?.address)
+        }
+        val two = parse(scoped + ("pickupAddress" to listOf("300 Sample St", "700 Sample St")))
+        assertNull("two titled pins: fail closed", two.pickupLeg?.address)
+        assertTrue(two.pickupLeg!!.ambiguous)
+        assertEquals("the address never enters the offer's identity", plain.parsedOffer, one.parsedOffer)
+        assertEquals(plain.toFieldMap(), one.toFieldMap())
+    }
 }

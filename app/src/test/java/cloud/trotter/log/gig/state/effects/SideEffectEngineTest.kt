@@ -890,6 +890,34 @@ class SideEffectEngineTest {
     }
 
     @Test
+    fun `a whole-trip offer evaluates in the queue turn on its parsed miles and lands unpinned (#1729)`() = runTest {
+        val engine = buildEngine(StandardTestDispatcher(testScheduler))
+        whenever(offerEvaluator.evaluate(any(), any())).thenReturn(testEvaluation())
+        val collected = mutableListOf<cloud.trotter.log.gig.domain.model.state.StateEvent>()
+        val job = launch { engine.events.collect { collected += it } }
+        runCurrent()
+
+        val parsed = cloud.trotter.log.gig.domain.model.offer.ParsedOffer(offerHash = "hash-D", payAmount = 7.5, distanceMiles = 3.1)
+        engine.process(AppEffect.EvaluateOffer(parsed, "hash-D", Platform.DoorDash, instanceKey = "doordash:1"))
+        runCurrent()
+
+        verify(offerEvaluator).evaluate(eq(parsed), any())
+        val result = collected.filterIsInstance<Observation.Loopback>().single().payload as ObservationPayload.EvaluationResult
+        assertEquals("hash-D", result.offerHash)
+        assertNull("a result computed in the queue turn lands exactly as before", result.instanceKey)
+
+        // A store-leg address hand-over is never evaluated on its own; with no lookup wired it is dropped.
+        val leg = cloud.trotter.log.gig.domain.model.offer.PickupLeg(
+            cloud.trotter.log.gig.domain.model.offer.PickupAddress.parse("300 Sample St"),
+        )
+        engine.process(AppEffect.EvaluateOffer(parsed, "hash-D", Platform.DoorDash, leg, "doordash:1", addressRefresh = true))
+        runCurrent()
+        job.cancel()
+        assertEquals(1, collected.filterIsInstance<Observation.Loopback>().size)
+        verify(offerEvaluator, times(1)).evaluate(any(), any())
+    }
+
+    @Test
     fun `keyed effects dedupe on the live path - not just during recovery`() = runTest {
         val engine = buildEngine(StandardTestDispatcher(testScheduler))
         val effect = AppEffect.StartSession("sess-7", "DoorDash")

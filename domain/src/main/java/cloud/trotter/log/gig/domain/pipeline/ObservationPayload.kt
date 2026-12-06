@@ -46,6 +46,12 @@ sealed interface ObservationPayload {
         val action: String,
         val offerHash: String? = null,
         val evaluation: OfferEvaluation? = null,
+        /**
+         * #1729: the presentation (`PendingOffer.instanceKey`) that asked, set only on a result that waited (the store
+         * leg's bounded wait): it lands on that exact instance, its hash matching too, or nowhere. Null on a result
+         * computed in the same queue turn, which lands as it always has.
+         */
+        val instanceKey: String? = null,
     ) : ObservationPayload
 
     /** Display-only arrival correction, correlated to the still-active job. */

@@ -1,5 +1,6 @@
 package cloud.trotter.log.gig.domain.analytics
 
+import cloud.trotter.log.gig.domain.evaluation.evaluatedMiles
 import cloud.trotter.log.gig.domain.evaluation.scoredFor
 import cloud.trotter.log.gig.domain.evaluation.withVerdictFor
 import cloud.trotter.log.gig.domain.model.event.AppEventType
@@ -700,7 +701,9 @@ object RecordFolds {
             presentedAt = p.presentedAt,
             decidedAt = p.decidedAt,
             payAmount = parsed.payAmount,
-            distanceMiles = parsed.distanceMiles,
+            // #1729: the evaluation's miles when it measured them (the drive to the store included on a delivery-leg
+            // offer), so the stored $/mi and miles share one denominator. Equal to the parsed miles on every other offer.
+            distanceMiles = parsed.evaluatedMiles(eval),
             itemCount = parsed.itemCount,
             // #882: the eval-less fallback routes through the same display-store SSOT the
             // evaluator uses, so an un-evaluated offer records the store the dasher saw rather

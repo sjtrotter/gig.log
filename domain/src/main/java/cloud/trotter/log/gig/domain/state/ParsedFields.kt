@@ -4,6 +4,7 @@ import kotlinx.serialization.Serializable
 
 import cloud.trotter.log.gig.domain.model.accessibility.ParsedTime
 import cloud.trotter.log.gig.domain.model.offer.ParsedOffer
+import cloud.trotter.log.gig.domain.model.offer.PickupLeg
 import cloud.trotter.log.gig.domain.model.pay.ParsedPay
 
 /** Known wire values for the open [ParsedFields.activity] tag (rule-emitted). */
@@ -107,12 +108,28 @@ sealed class ParsedFields {
     data class OfferFields(
         override val activity: String? = null,
         val parsedOffer: ParsedOffer,
+        /**
+         * #1729: the store leg of an offer whose rule declares `distanceBasis: "delivery_leg"`; null otherwise. Kept
+         * off [ParsedOffer] and out of [toFieldMap], and `@Transient`, so no event, snapshot, journal row, parse golden
+         * or `onlyIf` gate ever sees the address: after a restore it is null and the offer evaluates on its parsed
+         * miles.
+         */
+        @kotlinx.serialization.Transient
+        val pickupLeg: PickupLeg? = null,
     ) : ParsedFields() {
         override fun toFieldMap(): Map<String, Any?> = mapOf(
             "parsedOffer" to parsedOffer,
         )
 
-        override fun dedupeHash(): Int = parsedOffer.offerHash.hashCode()
+        /**
+         * The offer's hash, plus one bit once the frame shows the store's address (#1729), so the frame that first
+         * draws the map pin (+250-400 ms, same offerHash) passes the frame gate. Unchanged for every offer with no
+         * address, so DoorDash and Uber frames dedupe exactly as before.
+         */
+        override fun dedupeHash(): Int {
+            val h = parsedOffer.offerHash.hashCode()
+            return if (pickupLeg?.address != null) 31 * h + 1 else h
+        }
 
         /**
          * The #830 `presentationKey` (sha256 of the STABLE subset — store names, order count,

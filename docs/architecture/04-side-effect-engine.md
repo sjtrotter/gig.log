@@ -441,6 +441,72 @@ never coordinates, so frozen bounds never aimed a tap — they decided WHICH nod
   incomplete)` (the |H| ≥ 1 ∧ I abort, also used for L5/J6), `semantic twins`; the L1 fall-through is DEBUG. The
   pre-existing `Could not find any live node` WARN no longer prints `ref.text` (moved to DEBUG, review I9a).
 
+## One offer pipeline, and the store leg (#1729)
+
+`AppEffect.EvaluateOffer` runs ONE pipeline for every offer, whatever its platform: resolve the trip distance
+(`OfferDistance`), run the unchanged `OfferEvaluator` on it, emit one `EFFECT_OFFER_EVALUATED` loopback
+(`SideEffectEngine.emitEvaluation`). The basis the offer's rule declares, carried as data on the effect, is the only
+thing that decides the distance; no `Platform` is named anywhere on this path.
+
+- **`whole_trip`** (the default; every DoorDash and Uber rule): the effect carries no store leg, so the parsed miles
+  resolve in the engine's queue turn and the loopback carries no instance key. Same timing, same result, same landing
+  as before #1729. Flipping a platform's rule to `distanceBasis: "delivery_leg"` is the whole change that would give
+  it a store leg.
+- **`delivery_leg`** (`matchers/rules-unbound/instacart.json5`, the batch sheet): `StoreLegEvaluations` resolves the
+  trip off the queue, in `engineScope`, and evaluates ONCE per presentation:
+  1. A request record per `(offerHash, instanceKey)` is registered synchronously inside the queue turn, before its
+     job launches, so the address-bearing frame's effect (`addressRefresh`, later in the serial queue) always finds
+     it. A duplicate key cancels the old job (`requests.put(...)?.job?.cancel()`); cleanup is `remove(key, record)`.
+  2. The job waits up to `StoreLeg.ADDRESS_WAIT_MS` (1.2 s) for the address. The hand-over is
+     `CompletableDeferred.complete`, atomic: the timeout side completes it with null, so exactly one side wins.
+  3. With an address it asks `StoreLegLookup` (`StoreLegRepository`), which owns the `StoreLeg.LOOKUP_BUDGET_MS`
+     (2.5 s) deadline for the fix and the lookup together and returns why it gave up (`NO_FIX`, `TIMEOUT`). The
+     coordinator's own guard is `LOOKUP_GUARD_MS` (0.5 s) longer, so it never masks that outcome. The record is
+     removed by a completion handler registered before the job starts, so a shutdown before it runs removes it too.
+  4. It evaluates on `StoreLeg.withLeg(parsed, leg)` (parsed miles plus the leg), or on the parsed miles when
+     anything is missing, and the loopback carries the presentation's `instanceKey`, so `landOfferEval` lands it on
+     that exact instance (on screen or pooled) or nowhere (§3).
+  **No late correction:** an address after the wait (`LATE_ADDRESS`) or a lookup past the budget (`TIMEOUT`) only
+  fills the in-memory cache; the voice, the heads-up, the chat line and the card all show the one evaluation. The
+  next batch from that store gets its leg from the cache with only the settle wait.
+- **Gates.** `StoreLegSwitch.enabled` (the `FuelFeedSwitch` posture: closed before an off save lands, opened only
+  after an on save lands, re-checked immediately before every geocoder dispatch) and `StoreGeocoder.available`. With
+  either off, a delivery-leg offer evaluates at once on its parsed miles (unpinned) and the address hand-over is
+  dropped. Turning the switch off ends every wait at once (`unlessOff`).
+- **Fix.** `OdometerRepository.latestSensorFix`: the newest raw fix accurate to 100 m, kept apart from the mileage
+  reference (an Ignore verdict moves only the reference's timing), not cleared by `stopTracking`, and stamped with
+  its tracking run (`StoreLegFix`; the run number grows on every `startTracking`). A fix of the CURRENT run is usable
+  at any age (the request's 5 m minimum displacement: an old fix means the phone has not moved); a fix of an earlier
+  run, or any fix while not tracking, only up to 15 min old. With none usable, the lookup waits for the odometer's next
+  fix inside the same budget. No location request of its own.
+- **Lookup.** `AndroidStoreGeocoder` (`:core:location`): the API 33+ listener overload under an 8 s bound (API 33
+  has no `onError`), the API 30-32 blocking overload on one dedicated thread (`GatedSerialCalls`), awaited from its
+  own scope so a late answer is dropped. `StoreGeocoder.lookup` takes the switch as a gate and reads it immediately
+  before the request leaves the phone, on the thread that sends it, so a blocking call queued behind a slow one is
+  skipped once the switch closed. The search box depends only on the fix rounded to 0.1° (`StoreLeg.searchBox`); the exact fix
+  picks among the results (house number and normalized street must match; two matches over 0.1 mi apart are
+  ambiguous) and measures the leg (haversine × `ROAD_FACTOR` 1.3, to 0.1 mi; over 25 mi is no leg). Cache: positive
+  by address (LRU 64, used only inside the current box), negative by address and rounded cell for 6 h, failures not
+  cached; one shared request per address and cell, run to its end on the app scope.
+- **Failure containment.** Everything but cancellation is caught inside `StoreLegEvaluations` and the repository and
+  becomes an outcome (`FAILED`), so nothing reaches the engine's ERROR handler; the adapter logs an exception's class
+  name only, never the provider's text. Engine shutdown cancels a waiting evaluation (it is a child of
+  `engineScope`).
+- **Diagnostics.** ONE DEBUG line per evaluation under `StoreLeg`: `outcome= batch= leg= total= results= inBox=
+  houseMatch= streetMatch= fixAgeS= fixAccM= waitedMs=`; counts and miles only, never an address, a coordinate or
+  provider text. Outcomes: `LEG`, `CACHED`, `OFF`, `NO_GEOCODER`, `NO_ADDRESS`, `AMBIGUOUS_ADDRESS`,
+  `LATE_ADDRESS`, `NO_FIX`, `NO_MATCH`, `FAILED`, `TIMEOUT`.
+- **Budget, not a platform value (P8).** `ADDRESS_WAIT_MS` is an engine budget for every rule that declares
+  `delivery_leg`: the settle time of the map pin the address rides on (fielded 250-400 ms), not a per-platform tuning.
+- **Records.** The evaluation, and so the voice, card, heads-up and chat line, carries the total. `offer_records`
+  and the historical card show `ParsedOffer.evaluatedMiles(evaluation)`: the evaluation's distance when it measured
+  one, else the parsed miles; equal for every whole-trip offer, so no refold changes and `PROJECTOR_VERSION` stays.
+  The event keeps the platform's own miles in `ParsedOffer`.
+- **Recovery.** The leg is `@Transient`, so a restored offer has none. An evaluation in flight at process death (a
+  window of about 4 s) is not recovered, and no request record survives: after the restore, the settled frame's
+  address hand-over (`addressRefresh`) finds no record and only warms the cache. That offer is evaluated again, with
+  the leg from the cache, only when the dasher reopens the batch or it is replaced. Follow-up, not handled here.
+
 ## Logging levels and sinks
 
 Moved from `CLAUDE.md` principle 7 by trim v4; `CLAUDE.md` keeps the levels and the PII rule.

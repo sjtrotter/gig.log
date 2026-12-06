@@ -42,6 +42,20 @@ class RuleCompilerTest {
     }
 
     @Test
+    fun `distanceBasis declaration is load validated (#1729)`() {
+        for (spec in listOf("\"whole_trip\"", "\"delivery_leg\"", "{\"literal\":\"delivery_leg\"}", "\"sideways\"")) {
+            val parse = """"parse":{"as":"offer","fields":{
+                "payAmount":{"literal":10.5},"distance":{"literal":1.5},"distanceBasis":$spec
+            }}"""
+            val rules = RuleCompiler.compileRules<UiNode>(
+                parseJson("""[{"id":"test.screen.offer","priority":10,$parse,"branches":[{}]}]""").jsonArray,
+                RuleContext.SCREEN,
+            )
+            assertEquals(spec, if ("sideways" in spec) 0 else 1, rules.size)
+        }
+    }
+
+    @Test
     fun `incremental quote requires add-on scope while total needs no scope`() {
         for (objectForm in listOf(false, true)) {
             fun literal(value: String) = if (objectForm) """{"literal":"$value"}""" else "\"$value\""

@@ -36,7 +36,8 @@ class RulesContractPinTest {
         2 to "f22fe3693f0f915e8d7651030a43166be6323978355bf62a2f993821de84691b",
         // #1730: the `isScreenReaderFocusable` node predicate and the redact `keepExact` list; a rule using the
         // predicate fails to load on a contract-2 app.
-        3 to "df72d92cb9477614029ac0886a5997396f97eb36982648392e1fdae8d6184046",
+        // #1729 re-pinned under 3: a rule declaring `distanceBasis` still loads on an older app, which ignores it.
+        3 to "628369930b8d1fba476bbbe3a9e620153d712e1a3df8e5a9f8f3daae81f6fe6b",
     )
 
     @Test

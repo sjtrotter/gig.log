@@ -309,4 +309,29 @@ class FrameGateTest {
 
         assertFalse("the seen UNKNOWN layout stays suppressed", gate.admit(unknown(), contentHash = 5))
     }
+
+    // #1729: a delivery-leg offer's frame that first draws the store's address has the same offerHash as the frame
+    // before it. One bit in the dedupe hash admits it, once; every offer without an address dedupes as before.
+    @Test
+    fun `the frame that first shows the store's address is admitted once, offers without one dedupe as before`() {
+        fun offer(leg: cloud.trotter.log.gig.domain.model.offer.PickupLeg?) = Observation.Screen(
+            timestamp = 1_000L, captureId = null, ruleId = "instacart.screen.batch_offer",
+            metadata = ReplayMetadata.EMPTY, flow = Flow.OfferPresented, modeHint = Mode.Online,
+            parsed = ParsedFields.OfferFields(
+                parsedOffer = cloud.trotter.log.gig.domain.model.offer.ParsedOffer(offerHash = "H1", payAmount = 12.05),
+                pickupLeg = leg,
+            ),
+            target = "batch_offer",
+        )
+        val address = cloud.trotter.log.gig.domain.model.offer.PickupAddress.parse("300 Sample St")
+        val gate = FrameGate()
+        assertTrue(gate.admit(offer(cloud.trotter.log.gig.domain.model.offer.PickupLeg(null)), contentHash = 1))
+        assertFalse("the same first frame again", gate.admit(offer(cloud.trotter.log.gig.domain.model.offer.PickupLeg(null)), contentHash = 2))
+        assertTrue("the address frame", gate.admit(offer(cloud.trotter.log.gig.domain.model.offer.PickupLeg(address)), contentHash = 3))
+        assertFalse("the address frame again", gate.admit(offer(cloud.trotter.log.gig.domain.model.offer.PickupLeg(address)), contentHash = 4))
+
+        val plain = FrameGate()
+        assertTrue(plain.admit(offer(null), contentHash = 1))
+        assertFalse("no leg: a same-hash frame is dropped exactly as before", plain.admit(offer(null), contentHash = 2))
+    }
 }

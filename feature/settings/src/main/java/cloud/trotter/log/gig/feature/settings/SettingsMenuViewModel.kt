@@ -1,6 +1,7 @@
 package cloud.trotter.log.gig.feature.settings
 
 import cloud.trotter.log.gig.core.data.vehicle.GarageRepository
+import cloud.trotter.log.gig.core.data.location.StoreLegSwitch
 import cloud.trotter.log.gig.core.data.census.CensusCredentialStore
 import cloud.trotter.log.gig.core.data.census.CensusIdentityResetter
 import cloud.trotter.log.gig.core.data.di.CensusEnvelopeSpool
@@ -31,6 +32,7 @@ class SettingsMenuViewModel @Inject constructor(
     @CensusEnvelopeSpool envelopeSpool: CensusSpool,
     private val censusResetter: CensusIdentityResetter,
     private val censusScheduler: CensusUploadScheduler,
+    private val storeLegSwitch: StoreLegSwitch,
 ) : ViewModel() {
 
     val garage = garageRepository.garage
@@ -66,6 +68,9 @@ class SettingsMenuViewModel @Inject constructor(
     val glanceMode = appPreferencesRepository.glanceMode
     val odometerPrompts = appPreferencesRepository.odometerPrompts
     fun setOdometerPrompts(enabled: Boolean) = viewModelScope.launch { appPreferencesRepository.setOdometerPrompts(enabled) }
+    /** #1729: "Store distance lookup", off by default; every write goes through the switch, which closes first. */
+    val storeLegLookup = storeLegSwitch.stored
+    fun setStoreLegLookup(enabled: Boolean) = viewModelScope.launch { storeLegSwitch.set(enabled) }
     /** Spoken-offer language override (#428 Half B) — surfaced on General settings; null ⇒ system. */
     val ttsLanguageTag = appPreferencesRepository.ttsLanguageTag
     /** Surfaced on Settings home so the Personal Economy nav row shows live $/mi. */

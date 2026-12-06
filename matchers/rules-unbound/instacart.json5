@@ -261,6 +261,16 @@
       //  - no time: the card shows none, and the evaluator estimates minutes from distance and
       //    handling (rules contract 2 made an offer's platform time optional).
       //
+      //  - distanceBasis "delivery_leg" (#1729): the sheet's miles are the batch's own route, store to customers, and
+      //    never include the drive to the store. With Settings > General > Store distance lookup on, the app adds that
+      //    drive at the edge before the one evaluation; off, the batch evaluates on the sheet's miles as before.
+      //  - pickupAddress (#1729): the map's titled pin, the clickable View whose description is the store's street
+      //    ("300 Sample St"; its untitled sibling reads "Map Marker"), read only inside the map (`lfw_map`, the
+      //    optional `storeMap` bind). pickupMapPresent says the map was found; without it the app drops the address,
+      //    since an absent optional bind would let findAll search the whole screen. findAll, so the app can refuse a
+      //    frame with two titled pins: it uses the address only when exactly one distinct value has an address's
+      //    shape. It is sent only to the phone's address lookup, never stored or logged, and stays out of offerHash.
+      //
       // Identity: no `presentationIdentity` and no assignment id (the card carries no batch id,
       // and its pay can rise while it is listed), so a hash change replaces and re-evaluates. The
       // rule declares its own `offerHash` from the total (parsed, so "$15" and "$15.00" join as
@@ -292,6 +302,14 @@
               }
             ]
           }
+        },
+        // #1729: the batch's map, the only place the store's pin is read from. Optional: a frame whose map has not
+        // drawn is still the offer.
+        "storeMap": {
+          "find": {
+            "hasIdSuffix": "lfw_map"
+          },
+          "optional": true
         }
       },
       "require": {
@@ -325,6 +343,38 @@
       "parse": {
         "as": "offer",
         "fields": {
+          "distanceBasis": "delivery_leg",
+          // The scope the address is read from was found. Without it the address is dropped: an absent optional bind
+          // makes findAll search the whole tree, so this is what keeps the read inside the map.
+          "pickupMapPresent": {
+            "presence": {
+              "exists": {
+                "hasIdSuffix": "lfw_map"
+              }
+            }
+          },
+          "pickupAddress": {
+            "from": "$storeMap",
+            "findAll": {
+              "all": [
+                {
+                  "hasClassName": "android.view.View"
+                },
+                {
+                  "isClickable": true
+                },
+                {
+                  "hasDescContaining": ""
+                },
+                {
+                  "not": {
+                    "hasDesc": "Map Marker"
+                  }
+                }
+              ]
+            },
+            "read": "contentDescription"
+          },
           "payAmount": {
             "from": "batchSheet",
             "find": {

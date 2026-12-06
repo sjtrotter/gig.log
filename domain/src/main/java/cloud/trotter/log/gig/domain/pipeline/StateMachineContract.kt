@@ -51,6 +51,14 @@ object StateMachineContract {
     const val RECEIPT_TOTAL_SCOPE_OFFER = "offer"
     val SUPPORTED_RECEIPT_TOTAL_SCOPES: Set<String> = setOf(RECEIPT_TOTAL_SCOPE_OFFER)
     /**
+     * #1729: what an offer rule's parsed miles cover. `whole_trip` (also the undeclared default) is the whole route;
+     * `delivery_leg` leaves out the drive to the store, which the app adds at the edge (store distance lookup) before the
+     * one evaluation. The declaration alone decides it: no platform is special-cased anywhere.
+     */
+    const val DISTANCE_BASIS_WHOLE_TRIP = "whole_trip"
+    const val DISTANCE_BASIS_DELIVERY_LEG = "delivery_leg"
+    val SUPPORTED_DISTANCE_BASES: Set<String> = setOf(DISTANCE_BASIS_WHOLE_TRIP, DISTANCE_BASIS_DELIVERY_LEG)
+    /**
      * Parse fields that are DECLARATIONS, not extractions (#1069): a literal whose value must come from the
      * listed vocabulary, load-validated per file by `RuleCompiler` (fail-loud, isolable) and offered as enum
      * constants by the census draft tool. A new declaration-only field is one entry here, never a compiler hook.
@@ -60,6 +68,7 @@ object StateMachineContract {
         "quoteBasis" to SUPPORTED_QUOTE_BASES,
         "offerScope" to SUPPORTED_OFFER_SCOPES,
         "receiptTotalScope" to SUPPORTED_RECEIPT_TOTAL_SCOPES,
+        "distanceBasis" to SUPPORTED_DISTANCE_BASES,
     )
     val SUPPORTED_VERBS: Set<String> = EffectVerb.entries.map { it.wire }.toSet()
     val SUPPORTED_TRIGGERS: Set<String> = TransitionTrigger.entries.map { it.wire }.toSet()

@@ -115,3 +115,15 @@ fun OfferEvaluation.withVerdictFor(offer: ParsedOffer): OfferEvaluation =
     } else this
 
 private val PAY_INDEPENDENT_VERDICTS = setOf(OfferQuality.SHOP_DECLINED, OfferQuality.PROTECTED, OfferQuality.BLOCKED)
+
+/**
+ * #1729: the miles a record and a card show for [this] offer: the [evaluation]'s distance when the offer parsed a
+ * positive distance and the evaluation measured one, else the parsed miles. The two differ only for an offer whose
+ * rule declares `distanceBasis: "delivery_leg"`, whose evaluation includes the drive to the store; for every other
+ * offer the evaluation's distance IS the parsed one, so nothing changes. The event keeps the platform's own figure in
+ * [ParsedOffer.distanceMiles].
+ */
+fun ParsedOffer.evaluatedMiles(evaluation: OfferEvaluation?): Double? {
+    val parsed = distanceMiles?.takeIf { it > 0.0 } ?: return distanceMiles
+    return evaluation?.takeIf { it.hasDistanceMetrics }?.distanceMiles ?: parsed
+}

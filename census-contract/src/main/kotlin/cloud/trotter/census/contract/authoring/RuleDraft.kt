@@ -493,6 +493,7 @@ object RuleDraft {
         "quoteBasis" -> Vocabulary.QUOTE_BASES
         "offerScope" -> Vocabulary.OFFER_SCOPES
         "receiptTotalScope" -> Vocabulary.RECEIPT_TOTAL_SCOPES // #1601
+        "distanceBasis" -> Vocabulary.DISTANCE_BASES // #1729
         else -> null
     }
 

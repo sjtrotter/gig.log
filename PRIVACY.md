@@ -156,6 +156,14 @@ check and never logged (the area's code is logged at DEBUG only). gig.log sends 
 area: the fuel download is the same for every phone and carries neither (§6). Like the other app preferences, the
 area codes are included in Android backup and device transfer (§6).
 
+With **Store distance lookup** on (Settings > General, off by default; #1729), the same odometer fixes also measure
+the drive to a store, on the phone, for an offer whose recognition rule declares that its miles leave out that drive
+(`distanceBasis: "delivery_leg"`; today only the debug build's Instacart batch). The lookup reads the newest raw fix
+accurate to 100 m (`OdometerRepository.latestSensorFix`, kept in memory apart from the mileage reference); it makes no
+location request of its own. It sends the store's street address and a search area built from that fix rounded to
+0.1° (§6); the exact fix never leaves the phone: it picks among the results and measures the drive here
+(`StoreLeg`, `StoreLegRepository`). No fix or coordinate is ever written to a log line.
+
 ### 2.5 What gig.log never processes
 
 Banking apps, messaging, browsers, email, photos, contacts, call logs, any app not in `android:packageNames`
@@ -227,6 +235,7 @@ traffic for every host with no exception, and `HttpsEndpointGuardTest` checks th
 |---|---|---|---|
 | Gas-price refresh ("Auto gas price", `isGasPriceAuto`, `AppPreferencesDataSource`; the fuel client `FuelPriceRepository`) | **off by default on new installs; an existing setting is kept**; tap the bubble gas price for manual mode, turn off Auto gas price in Settings > Costs, or disable daily updates in setup and save; turning it off stops any request not yet sent at once (`FuelFeedSwitch`) | gig.log's site on GitHub Pages (`https://gig.log.trotter.cloud/feeds/fuel/`), served through GitHub's CDN, Fastly (`FeedClient`, `FeedSource.GigLog`) | a GET of the signed fuel envelope, then of the prices file it names by its sha256; no account, install ID, location, area or cookie; the headers are those of the rules row (a fixed `User-Agent` and, once the site has answered, the `If-None-Match` tag it gave); every phone downloads the same bytes, the prices of all 29 areas, and the area is chosen on the phone (`FuelPriceResolution`). GitHub and Fastly see the phone's IP address, its user agent and the time of each request. **Timing:** daily while it is on (`DailyGasPriceWorker`); in setup, once when setup opens with it saved on (`WizardViewModel.loadExistingSettings`), and one fetch per act when the dasher turns automatic updates on or taps Retry (`OneShotGrant` while it is saved off); turning automatic updates off in setup, or typing a price there, cancels a fetch still running; a bubble refresh; "Use auto price" in the bubble, one fetch, after which auto turns on only if a price arrived and the dasher made no other gas price choice meanwhile. A downloaded generation is checked against the pinned gig.log fuel key before it is used. Nothing is uploaded. |
 | Vehicle list in the setup wizard (`EpaVehicleDataSource`) | asks first (#1258): off until "Look up my vehicle" is tapped; choice is saved | the U.S. EPA public vehicle API (`fueleconomy.gov`) | vehicle-list request after opt-in, including on later setup visits; selected year, make, model and vehicle ID as the user chooses, to retrieve MPG; no account or install ID |
+| Store distance lookup (#1729; Settings > General, `StoreLegSwitch`; the lookup `StoreLegRepository`, the adapter `AndroidStoreGeocoder`) | **off**, on a new install and on an update; turning it off stops any request not yet sent at once and ends every wait | Google, through Android's `Geocoder` (served by Google Play services on a Pixel) | the store's street address as the offer screen's map pin shows it, and a search area whose bounds depend only on this phone's position rounded to 0.1° (a box about 48 miles tall, `StoreLeg.searchBox`); no customer data. gig.log adds no account or install ID; the request is made by Google Play services, under its own terms. Only for an offer whose recognition rule declares that its miles leave out the drive to the store, only when that screen's map shows exactly one titled pin (a pin outside the map is never read, a screen without the map sends nothing, and two or more pins send nothing), and only from a bundled rule: a downloaded rule that reads the address is refused (`RemoteRuleAdmission`). Usually once per store while the app runs: a found store is remembered in memory, and "no match" for 6 hours in that area; a failure is retried on the next offer. The answer picks the store and the drive is measured on the phone. |
 | Recognition rules updates (#640; "Keep recognition rules up to date", Settings > Recognition rules and the setup wizard, `RulesFeedSwitch`; the rules client `RulesFeed`) | **off in every build**; with it off, the rules in use stay (the built-in ones or the last downloaded set) and a request goes only when the dasher taps Check now, or Check for new rules on the recognition notice, one fetch per tap; the notice's Keep rules up to date only opens Settings | gig.log's site on GitHub Pages (`https://gig.log.trotter.cloud/feeds/rules/`), served through GitHub's CDN, Fastly (`FeedClient`, `FeedSource.GigLog`) | a GET of the signed rules envelope, then of each rules file it names by its sha256; no account, install ID, location or cookie; the only headers of gig.log's own are a fixed `User-Agent` and, once the site has answered, the `If-None-Match` tag it gave (gig.log's own site only, #1565); every phone downloads the same bytes. GitHub and Fastly see the phone's IP address, its user agent and the time of each request. **Timing:** with the switch on, a check runs when the dasher opens or returns to a delivery app they turned on: the first accessibility event from that app after 10 minutes with none, by elapsed time (`PlatformForegrounds`; active use never counts again, and no window is read for it), at most once an hour by elapsed time, a stored last check in the future counting as just now (`RulesFeedSwitch.claimForegroundCheck`, persisted), so GitHub and Fastly can tell when this phone's IP address opens a delivery app; the switch's copy and the accessibility service description say so. A downloaded generation is checked against the pinned gig.log rules key and the batch loader before it is used (`VerifiedRulesetBytes.fromFeedFile`); its tap capabilities land undecided. Nothing is uploaded. |
 | Google MPG search | manual button press | Google in the user's browser (`VehicleCard`) | entered vehicle year, make and model plus `mpg`; browser cookies/account settings apply |
 | Text-to-speech (`TtsEffectHandler`) | used for spoken offers | your phone's text-to-speech engine | the offer sentence; the engine may use the network under its own terms |
@@ -542,6 +551,11 @@ identity export. Vehicle/default resets preserve these learned preferences.
   (`https://gig.log.trotter.cloud/feeds/`, `FeedClient`) and the vehicle lookup (`https://www.fueleconomy.gov/`,
   `VehicleNetworkModule`) use HTTPS, and the app targets an SDK at which Android refuses plain HTTP by default. Screenshots (§4) and
   exports (§6) are ordinary files outside that storage, readable by any app the user lets see photos or files.
+- Store distance lookup (#1729): the store's street address is used for the one request and dropped; it is never
+  written to the event log, a state snapshot, a capture (the batch rule masks every description on the screen) or a
+  log line. Found store positions are kept in memory only, up to 64, and are lost when the app stops. An offer's
+  evaluation, which the event log keeps on its outcome row, now includes the drive to the store for such an offer: a
+  distance, not a coordinate, that stays on the phone; the row keeps the platform's own miles beside it.
 - The event log and the analytics tables are a Room database on the device (`core/database`); the read-model
   tables are a rebuildable projection of your own event log. The database is backed up and transferred so your
   history can be restored on a new phone (§6).
@@ -731,6 +745,16 @@ under `core/pipeline/`, the consent model under `docs/design/rule-capability-con
 
 ## Revision history
 
+- **r38 (2026-12-05)** — §2.4, §6, §7: Store distance lookup (#1729), off by default (Settings > General). For an
+  offer whose rule says its miles leave out the drive to the store (today the debug build's Instacart batch), gig.log
+  sends the store's street address from the map pin and a search area from this phone's position rounded to 0.1° to
+  Android's `Geocoder`, served by Google Play services, and measures the drive on the phone from the odometer's own
+  fix. The `Geocoder`, removed for gas prices in r30, returns for this switch only. The exact location is never sent;
+  the address is never stored or logged; store positions are kept in memory only. Offer evaluations now include the
+  drive for such an offer. A downloaded rule may not read the address. The Privacy page's "What leaves your phone"
+  (`privacy_leaves_body`), "What gig.log reads" (`privacy_reads_body`) and test-build section
+  (`privacy_test_builds_body`), the location permission card (`perm_body_location`) and the switch
+  (`general_settings_store_leg_subtitle`) say so. Receipts created under r37 retain that revision.
 - **r37 (2026-12-03)** — §2.1, §2.5, §3: the debug build's Instacart Shopper rules cover an accepted batch's order
   screens (#1730). They block the checkout's payment step, the receipt camera and its review (the receipt's date and
   total) and the receipt barcode scanner, which are never parsed or stored; the checkout's first frame while it draws

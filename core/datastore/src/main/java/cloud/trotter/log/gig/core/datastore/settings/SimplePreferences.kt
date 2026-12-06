@@ -37,4 +37,10 @@ object SimplePrefs {
     // Absent/null ⇒ follow the system locale; present ⇒ force that language for both the
     // engine voice and the spoken word resolution.
     val ttsLanguageTag = Pref(stringPreferencesKey("tts_language_tag"), null, optional<String>())
+
+    /**
+     * #1729: "Store distance lookup". Off on a new install and on an update. Read and written only through
+     * `StoreLegSwitch` (`:core:data`), which closes before a write that turns it off lands.
+     */
+    val storeLegLookup = Pref(booleanPreferencesKey("store_leg_lookup"), false, scalar<Boolean>())
 }
