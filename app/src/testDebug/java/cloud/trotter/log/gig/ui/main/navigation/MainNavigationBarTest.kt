@@ -59,10 +59,11 @@ class MainNavigationBarTest {
             useUnmergedTree = true).assertCountEquals(0)
     }
 
-    @Test fun `a long press leaves the next tap working`() {
+    @Test fun `a long press does not switch tabs and leaves the next tap working`() {
         show(TopLevel.HOME)
         tab(TopLevel.PLAYBOOK).performTouchInput { longClick() }
         compose.waitForIdle()
+        assertEquals(null, tapped)
         tab(TopLevel.PLAYBOOK).performClick()
         compose.waitForIdle()
         assertEquals(TopLevel.PLAYBOOK, tapped)

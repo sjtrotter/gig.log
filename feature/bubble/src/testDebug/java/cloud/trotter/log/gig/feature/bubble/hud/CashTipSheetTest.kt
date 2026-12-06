@@ -164,6 +164,15 @@ class CashTipSheetTest {
         }
     }
 
+    @Test fun `empty Other Done is enabled and keeps the existing amount`() {
+        model = model.copy(totalCents = 500)
+        show()
+        compose.onNodeWithText("Other").performClick()
+        compose.onNodeWithTag("cashTip.done").assertIsEnabled().performClick()
+        compose.onNodeWithTag("cashTip.total").assertTextEquals("$5.00")
+        compose.onNodeWithText("Add $5.00 cash tip").assertIsDisplayed()
+    }
+
     @Test fun `compact offers two rows and latest is preselected`() {
         show()
         compose.onNodeWithText("Store 5").assertIsDisplayed()
