@@ -206,19 +206,16 @@ class EarningsHeatmapCalculatorTest {
     }
 
     @Test
-    fun `a wildly-oversized span is skipped and contributes zero coverage fast`() {
+    fun `a wildly-oversized span is skipped and contributes zero coverage`() {
         // A corrupt row: epoch 0 → +56 years. Without the cap this would iterate ~490k hour cells.
         val fiftySixYears = 56L * 365L * 86_400_000L
-        val start = System.nanoTime()
         val h = EarningsHeatmapCalculator.compute(
             spans = listOf(SessionSpan(0L, fiftySixYears)),
             deliveries = emptyList(),
             zone = utc,
         )
-        val elapsedMs = (System.nanoTime() - start) / 1_000_000
         assertEquals(0.0, h.cells.sumOf { it.coverageHours }, 1e-9)
         assertFalse(h.hasData)
-        assertTrue("oversized span must be skipped, not iterated (took ${elapsedMs}ms)", elapsedMs < 500)
     }
 
     @Test

@@ -1,5 +1,6 @@
 package cloud.trotter.log.gig.core.location
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -12,9 +13,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.CoroutineContext
 
 /**
  * #1729 — the API 30-32 geocoder path: blocking calls queue on one thread, and each reads the switch on that thread
@@ -23,7 +26,21 @@ import java.util.concurrent.atomic.AtomicInteger
 class GatedSerialCallsTest {
 
     private val executor = Executors.newSingleThreadExecutor()
-    private val calls = GatedSerialCalls(executor.asCoroutineDispatcher())
+    private val dispatcher = QueueSignallingDispatcher(executor.asCoroutineDispatcher())
+    private val calls = GatedSerialCalls(dispatcher)
+
+    /**
+     * The single thread's dispatcher, releasing one [queued] permit each time a task is handed to it — AFTER the
+     * hand-off, so a permit means that task sits in the executor's queue (#1783: replaces a sleep that assumed it).
+     */
+    private class QueueSignallingDispatcher(private val inner: CoroutineDispatcher) : CoroutineDispatcher() {
+        val queued = Semaphore(0)
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            inner.dispatch(context, block)
+            queued.release()
+        }
+    }
 
     @After fun tearDown() {
         executor.shutdownNow()
@@ -51,7 +68,9 @@ class GatedSerialCallsTest {
                 "second"
             }
         }
-        Thread.sleep(100) // let the second call reach the queue behind the first
+        // Two hand-offs: the first call (blocked in its body, so it queues nothing else) and the second, now waiting in
+        // the queue behind it. Only then does the switch close.
+        assertTrue("the second call is queued", dispatcher.queued.tryAcquire(2, 5, TimeUnit.SECONDS))
         switch.set(false)
         releaseFirst.countDown()
 

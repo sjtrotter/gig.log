@@ -1,5 +1,6 @@
 package cloud.trotter.log.gig.core.pipeline.rules
 
+import cloud.trotter.log.gig.core.pipeline.NightlyTiming
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -28,6 +29,10 @@ import java.io.File
  * It **prints the corpus maximum on every run** (measured `programSize()`, and the largest counted
  * repeat against [RegexSafety.MAX_REPEAT]) so the margin is a number in the build log rather than a
  * claim in a comment, and an author who trips a cap is told what the number was.
+ *
+ * #1783: the per-pattern compile TIME is measured on every run but enforced only in the nightly
+ * exploration run ([NightlyTiming]); the PR path asserts the deterministic half (every pattern
+ * compiles through the rule seam, and its measured program sits under the cap).
  */
 class RuleCorpusCompileBudgetTest {
 
@@ -36,6 +41,7 @@ class RuleCorpusCompileBudgetTest {
          * Per-pattern compile ceiling. A corpus pattern measures well under a millisecond; the
          * worst shape the caps still admit measures 8 ms. 50 ms is a cushion for a cold JIT on
          * shared CI, chosen so a real regression (an added nested repeat) is unmistakable.
+         * Enforced in the nightly only (#1783).
          */
         const val COMPILE_BUDGET_MS = 50L
 
@@ -128,7 +134,7 @@ class RuleCorpusCompileBudgetTest {
     }
 
     @Test
-    fun `every declared rule regex compiles within the load-time budget`() {
+    fun `every declared rule regex compiles - within the load-time budget in the nightly`() {
         val slow = mutableListOf<String>()
         val broken = mutableListOf<String>()
         // Warm the compiler once so the first pattern is not charged for class loading.
@@ -149,12 +155,17 @@ class RuleCorpusCompileBudgetTest {
                 "language rejected something we actually ship:\n" + broken.joinToString("\n"),
             broken.isEmpty(),
         )
-        assertTrue(
-            "rule regex(es) exceeded the ${COMPILE_BUDGET_MS}ms per-pattern compile budget. Rule " +
-                "load runs on the device, once per rule; a slow compile is a nested counted " +
-                "repeat (#1053):\n" + slow.joinToString("\n"),
-            slow.isEmpty(),
-        )
+        // Measured every run, enforced in the nightly (#1783).
+        if (NightlyTiming.enforced) {
+            assertTrue(
+                "rule regex(es) exceeded the ${COMPILE_BUDGET_MS}ms per-pattern compile budget. Rule " +
+                    "load runs on the device, once per rule; a slow compile is a nested counted " +
+                    "repeat (#1053):\n" + slow.joinToString("\n"),
+                slow.isEmpty(),
+            )
+        } else if (slow.isNotEmpty()) {
+            println("[#1783] compile over ${COMPILE_BUDGET_MS}ms (not enforced on PRs):\n" + slow.joinToString("\n"))
+        }
     }
 
     @Test

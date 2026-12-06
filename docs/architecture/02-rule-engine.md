@@ -360,8 +360,13 @@ package (no `java.util.regex` — neither the package name nor `Pattern.compile(
 every `Regex(…)`/`.toRegex()`/`Regex.fromLiteral(…)` takes a string LITERAL, never a value from rule
 JSON — a literal with no `$` interpolation and no non-constant concatenation, since `Regex("$pat")`
 opens with a quote too; the app-authored constants sit in a frozen count ledger that only burns
-down), and `RuleCorpusCompileBudgetTest` compiles every shipped pattern under a 50 ms load budget and
-under `MAX_PROGRAM_SIZE`, printing both corpus maxima. Known semantic
+down), and `RuleCorpusCompileBudgetTest` compiles every shipped pattern under `MAX_PROGRAM_SIZE`,
+printing both corpus maxima. Its 50 ms load budget, like every millisecond budget in the regex and
+`each` tests (`RegexReDoSTest`, `RegexBudgetPropertyTest`, `EachAmplificationBoundedTest`), is measured
+on every run but enforced only in the nightly `-Dgiglog.propExplore=true` run (`NightlyTiming`, #1783):
+`RegexReDoSTest` once turned master red on a slow runner with no code change. PR CI asserts the
+deterministic half: the pattern compiles through the rule seam, its measured program is under the
+cap, the match returns with the expected answer, and the `each` leaf count holds. Known semantic
 deltas, all toward one consistent behaviour and none exercised by the corpus: RE2's `$` is
 end-of-text (it does not match before a final newline — a tightening `CurrencyShape` wants), `\b` is
 ASCII (the layer already assumes an English device), `\p{L}` and `(?i)` follow Unicode simple rules.

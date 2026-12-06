@@ -37,6 +37,10 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
 
 /**
  * What crash recovery does with the timers it restores (#1054).
@@ -230,17 +234,35 @@ class StateManagerV2RecoveryRearmTest {
     )
 
     /**
-     * A snapshot table whose checkpoint write burns a KNOWN real interval (#1054 round 7).
+     * The manager's live-boundary clock (`StateManagerV2`'s `clock` seam), moved only by the test.
+     * Starts well after every fixture deadline.
+     */
+    private class SteppingClock(@Volatile private var nowMs: Long = 100_000L) : Clock() {
+        fun advance(ms: Long) {
+            nowMs += ms
+        }
+
+        override fun millis(): Long = nowMs
+        override fun instant(): Instant = Instant.ofEpochMilli(nowMs)
+        override fun getZone(): ZoneId = ZoneOffset.UTC
+        override fun withZone(zone: ZoneId): Clock = this
+    }
+
+    /**
+     * A snapshot table whose checkpoint write takes a KNOWN interval of the manager's clock
+     * (#1054 round 7; #1783 moved it off real time).
      *
      * Astra's note on the round-6 pair: without a forced displacement both of the OLD
      * implementation's clock reads could land in the same millisecond, so the equality test passed
-     * on luck and the replay test's observation (installed − 1 000 ms) sat inside the old gap
-     * whenever that gap was under a second. Real time, because the hygiene reads the wall clock —
-     * virtual time would leave every read identical.
+     * on luck and the replay test's observation (installed − 200 ms) sat inside the old gap
+     * whenever that gap was under a second. The write advances [clock] by [writeMs], so any clock
+     * read after the write is exactly [writeMs] later than one before it, every run. Until #1783
+     * this burned 400 ms of real time against the system clock.
      */
     private class SlowCheckpointDao(
         seed: AppStateSnapshotEntity,
         private val writeMs: Long,
+        private val clock: SteppingClock,
     ) : AppStateSnapshotDao {
         private val rows = LinkedHashMap<Long, AppStateSnapshotEntity>()
 
@@ -249,9 +271,7 @@ class StateManagerV2RecoveryRearmTest {
         }
 
         override suspend fun insert(entity: AppStateSnapshotEntity) {
-            val until = System.currentTimeMillis() + writeMs
-            @Suppress("BlockingMethodInNonBlockingContext")
-            while (System.currentTimeMillis() < until) Thread.sleep(5)
+            clock.advance(writeMs)
             rows[entity.correlationVersion] = entity
         }
 
@@ -270,11 +290,13 @@ class StateManagerV2RecoveryRearmTest {
         engine: RecordingEngine,
         dispatcher: CoroutineDispatcher,
         snapshotDao: AppStateSnapshotDao = FakeSnapshotDao(snapshotOf(snapshot)),
+        clock: Clock = Clock.systemUTC(),
     ): StateManagerV2 = recoveryManager(
         journalDao = FakeObservationDao(tail),
         snapshotDao = snapshotDao,
         engine = engine,
         dispatcher = dispatcher,
+        clock = clock,
     )
 
     /** The single `ScheduleTimeout` of [type] the manager emitted, as an effect. */
@@ -413,19 +435,21 @@ class StateManagerV2RecoveryRearmTest {
         // deadline from the one the process was running (102 500 vs 106 500), so an observation
         // that was a no-op live COMMITTED when the next restart replayed it from that base. A
         // replay base has to reproduce the decisions made against the installed state.
-        // The write burns a known 400 ms of REAL time, which is exactly the interval the old
-        // two-pass implementation put between its two clock reads — so this cannot pass on
+        // The write advances the manager's clock by a known 400 ms, which is exactly the interval
+        // the old two-pass implementation put between its two clock reads — so this cannot pass on
         // same-millisecond luck (Astra, round 6).
         val dispatcher = StandardTestDispatcher(testScheduler)
         val engine = RecordingEngine()
+        val clock = SteppingClock()
         val snapshotDao = SlowCheckpointDao(
-            snapshotOf(snapshotState(destructive = sessionEnd())), writeMs = checkpointWriteMs,
+            snapshotOf(snapshotState(destructive = sessionEnd())), writeMs = checkpointWriteMs, clock = clock,
         )
         val manager = newManager(
             snapshot = snapshotState(destructive = sessionEnd()),
             engine = engine,
             dispatcher = dispatcher,
             snapshotDao = snapshotDao,
+            clock = clock,
         )
 
         manager.initialize()
@@ -454,15 +478,16 @@ class StateManagerV2RecoveryRearmTest {
         // deadline, so the same observation committed the session end. Same base, same outcome.
         val dispatcher = StandardTestDispatcher(testScheduler)
         val journalDao = FakeObservationDao(emptyList())
-        // Again a forced 400 ms write, so the observation below can be placed BETWEEN the two
-        // deadlines the old implementation would have produced — where it was a no-op live and a
-        // commit on replay. Without the displacement the observation sat inside the old gap and the
-        // test passed against the broken code (Astra, round 6).
+        // Again a forced 400 ms write on the manager's clock, so the observation below can be
+        // placed BETWEEN the two deadlines the old implementation would have produced — where it
+        // was a no-op live and a commit on replay. Without the displacement the observation sat
+        // inside the old gap and the test passed against the broken code (Astra, round 6).
+        val clock = SteppingClock()
         val snapshotDao = SlowCheckpointDao(
-            snapshotOf(snapshotState(destructive = sessionEnd())), writeMs = checkpointWriteMs,
+            snapshotOf(snapshotState(destructive = sessionEnd())), writeMs = checkpointWriteMs, clock = clock,
         )
 
-        val first = recoveryManager(journalDao, snapshotDao, RecordingEngine(), dispatcher)
+        val first = recoveryManager(journalDao, snapshotDao, RecordingEngine(), dispatcher, clock)
         first.initialize()
         testScheduler.advanceUntilIdle()
         val servedDeadline = first.state.value.regions.platforms
@@ -484,7 +509,7 @@ class StateManagerV2RecoveryRearmTest {
             first.state.value.regions.platforms[Platform.DoorDash]?.session,
         )
 
-        val second = recoveryManager(journalDao, snapshotDao, RecordingEngine(), dispatcher)
+        val second = recoveryManager(journalDao, snapshotDao, RecordingEngine(), dispatcher, clock)
         second.initialize()
         testScheduler.advanceUntilIdle()
 

@@ -1,5 +1,6 @@
 package cloud.trotter.log.gig.core.pipeline.rules
 
+import cloud.trotter.log.gig.core.pipeline.NightlyTiming
 import cloud.trotter.log.gig.core.pipeline.PropSeeds
 import cloud.trotter.log.gig.domain.model.accessibility.UiNode
 import io.kotest.property.Arb
@@ -28,9 +29,10 @@ import org.junit.Test
  *
  * **Determinism (#878).** The seed below pins the generated `width`/`depth` samples on
  * PR CI; bump it **deliberately** to explore new samples, and use
- * `-Dgiglog.propExplore=true` ([PropSeeds]) for unseeded breadth. NOTE the wall-clock
- * assertion in this property is machine-dependent by nature — the seed pins the INPUTS,
- * not the timing.
+ * `-Dgiglog.propExplore=true` ([PropSeeds]) for unseeded breadth. The wall-clock
+ * assertion is machine-dependent by nature — the seed pins the INPUTS, not the timing — so
+ * PR CI asserts the leaf-count bound and the 2 s budget runs only in that nightly
+ * exploration run ([NightlyTiming], #1783).
  */
 class EachAmplificationBoundedTest {
 
@@ -96,7 +98,7 @@ class EachAmplificationBoundedTest {
     }
 
     @Test
-    fun `property - nested each on a wide tree stays within the MAX_EACH_SIZE-derived bound and time budget`() = runTest {
+    fun `property - nested each on a wide tree stays within the MAX_EACH_SIZE-derived bound and time budget in the nightly`() = runTest {
         // width up to 40 → up to ~1600 id-less nodes; depth 1..3. Naive tree_width^depth
         // would be up to 40^3 = 64 000 *per outer node*; the cap must hold it far below.
         checkAll(PropSeeds.samples(120), PropSeeds.config(SEED), Arb.int(2, 40), Arb.int(1, 3)) { width, depth ->
@@ -115,10 +117,9 @@ class EachAmplificationBoundedTest {
                     "(width=$width depth=$depth) — amplification is NOT capped per level",
                 leaves <= theoreticalBound(depth),
             )
-            assertTrue(
-                "nested-each match took ${elapsedMs}ms (width=$width depth=$depth) — not time-bounded",
-                elapsedMs < 2_000,
-            )
+            NightlyTiming.assertUnder(2_000, elapsedMs) {
+                "nested-each match took ${elapsedMs}ms (width=$width depth=$depth) — not time-bounded"
+            }
         }
     }
 
@@ -133,6 +134,6 @@ class EachAmplificationBoundedTest {
         val elapsedMs = (System.nanoTime() - start) / 1_000_000
         val leaves = countLeaves(result.fields["items"])
         assertTrue("leaf count $leaves must be <= 50*50", leaves <= maxEach.toLong() * maxEach)
-        assertTrue("depth-2 match on a 40k-node tree took ${elapsedMs}ms", elapsedMs < 2_000)
+        NightlyTiming.assertUnder(2_000, elapsedMs) { "depth-2 match on a 40k-node tree took ${elapsedMs}ms" }
     }
 }
