@@ -1,0 +1,5 @@
+status: active
+issues: #1777
+
+- **An add-on card read while shopping keeps the pickup open (#1777):** while shopping a DoorDash order at the store, leave an add-on offer card on screen for more than 10 s (read it, then accept or decline), then go back to the shopping list. Working = the shift still shows one pickup at that store, named, its shop time running from the original arrival to the real end of the shop; the chat log has no "Pickup: Unknown" line, and the pickup is not confirmed until you head to the customer. Broken = a second pickup named "Unknown" (a "Pickup: Unknown" chat line, or a `store=?` shop-rate sample), or the first pickup confirmed at the moment the card appeared. Desk: a `Timer Expired: GRACE_COMMIT` line may still show while the card is up (each card frame moves the deadline, so the earlier timer fires inert); what matters is that the first shopping frame after the card mints no new pickup task. Also worth a look: the same with an active drop-off (the drop must not complete while the card is up).
+  - Confirmed: 0/2

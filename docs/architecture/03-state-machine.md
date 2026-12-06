@@ -950,6 +950,16 @@ ARRIVED-then-abandoned drop today (pre-existing #1101-class behavior). A delayed
 whichever drop is active; the click's own `screenIs` gate bounds it to a drop-off surface.
 The nullable defaults are additive to kotlinx JSON snapshots; no migration.
 
+**A retire armed for an offer card runs from the card's last frame (#1777).** A `TASK_RETIRE` with
+`armedFromFlow == OfferPresented` measures its leave-grace from when the card is gone, not from when it
+appeared: each further card screen frame moves the deadline to that frame plus `gracePeriodMs` through
+`withWakeIdIfDeadlineMoved` (a new `WakeId`, so the earlier timer's fire is inert) and keeps `since`, the honest
+leave time. The lazy expiry skips such a frame even past the deadline, so it reaches that move instead of
+committing (`heldByOfferCard`, the one predicate both sites read). Before this, an add-on read for more than
+10 s over a shopping pickup retired and confirmed it while the card was up, and the store-less shopping frame
+then minted a second "Unknown" pickup. A card that leaves to a sustained idle still retires the task at `since`;
+a flow-less observation (a tap, a timer) never moves the deadline.
+
 **A stacked job's quote counts at its completion edge (#1458).** A stacked or add-on job's
 `DELIVERY_COMPLETED` rows land at the job's close, never drop by drop, so its quote counts once the whole
 job is judged delivered. The judge is `isJobPhysicallyComplete` at the two edges: T1

@@ -221,6 +221,9 @@ class PlatformRegionStepper @Inject constructor() {
                     (flowObs == null && !obs.isWakeFor(TimeoutType.GRACE_COMMIT, pend.wakeId))
                 ) return@let
             }
+            // #1777: a frame of the card this retire was armed for never commits it, even past the deadline: the
+            // frame goes on to `updateTaskLifecycle`, which moves the deadline (`heldByOfferCard`).
+            if (pend.heldByOfferCard(obs)) return@let
             if (graceLapsed(pend.deadline, pend.wakeId, obs, TimeoutType.GRACE_COMMIT)) {
                 // #736 same-frame supersession: an incoming `task:unassigned` frame is the
                 // authoritative abandon of the active task. Committing an overdue TASK_RETIRE here

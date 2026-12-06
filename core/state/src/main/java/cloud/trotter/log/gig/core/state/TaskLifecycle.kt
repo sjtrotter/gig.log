@@ -466,6 +466,17 @@ internal fun PlatformRegionStepper.updateTaskLifecycle(
         }
     }
 
+    // #1777: the card this retire was armed for is still up, so the leave-grace restarts from this frame. `since`
+    // keeps the honest leave time; the moved deadline mints a new WakeId, so the earlier timer's fire is inert.
+    region.pendingDestructive?.takeIf { it.heldByOfferCard(obs) }?.let { held ->
+        return region.withWakeIdIfDeadlineMoved(held, WindowStart.Live(obs.timestamp)) { wakeId ->
+            held.copy(
+                wakeId = wakeId,
+                deadline = obs.timestamp + policy.gracePeriodMs(region.platform),
+            )
+        }
+    }
+
     // Leaving a task flow to idle/offer while online → do NOT retire the task
     // immediately. A transient idle (an informational screen, or the idle map
     // flashing before the delivery summary) must not forget the active task.
@@ -498,6 +509,16 @@ internal fun PlatformRegionStepper.updateTaskLifecycle(
 
     return region
 }
+
+/**
+ * #1777: [obs] is another frame of the offer card this `TASK_RETIRE` was armed for (#596 provenance), so the card
+ * has not left yet. [updateTaskLifecycle] moves the deadline on such a frame, and the stepper's lazy expiry skips it,
+ * so an add-on read for longer than the grace does not retire (or confirm) the task under it. A screen frame only:
+ * a flow-less observation inherits the acted flow and shows nothing. Once the card leaves, the grace runs as before.
+ */
+internal fun PendingDestructive.heldByOfferCard(obs: Observation): Boolean =
+    kind == DestructiveKind.TASK_RETIRE && armedFromFlow == Flow.OfferPresented &&
+        obs is Observation.Screen && obs.flow == Flow.OfferPresented
 
 /**
  * #823 Phase 2: called once after task reconciliation, so activation, resume and same-phase
