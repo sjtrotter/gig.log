@@ -28,7 +28,7 @@ import java.time.Instant
 import java.time.ZoneOffset
 
 @RunWith(RobolectricTestRunner::class)
-@Config(qualifiers = "w400dp-h800dp")
+@Config(sdk = [35], qualifiers = "w400dp-h800dp")
 class OdometerHudSheetTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private val civic = Vehicle("civic", "Civic", 0)

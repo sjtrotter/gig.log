@@ -23,10 +23,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 import java.time.ZoneId
 
 /** #1533: the end-shift sheet's confirm switch, bounds and prefill, on a clock the test owns. */
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class EndShiftSheetTest {
     @get:Rule val compose = createComposeRule()
 

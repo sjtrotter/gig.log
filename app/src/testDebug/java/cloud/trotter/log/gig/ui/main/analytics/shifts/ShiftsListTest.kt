@@ -25,6 +25,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 import java.time.LocalDate
 
 /**
@@ -33,6 +34,7 @@ import java.time.LocalDate
  * [ScreenshotData.shifts] (a Wednesday, 2026-10-28) under a controlled clock.
  */
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class ShiftsListTest {
     @get:Rule val compose = createComposeRule()
 

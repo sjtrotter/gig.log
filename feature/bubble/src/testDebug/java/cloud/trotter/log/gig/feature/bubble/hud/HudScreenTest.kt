@@ -35,6 +35,7 @@ import org.junit.Before
 import org.junit.After
 
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 internal class HudScreenTest : HudScreenFixture() {
     @Test fun `online ticks once a minute under the test clock`() {
         show()
@@ -447,7 +448,7 @@ internal class HudScreenTest : HudScreenFixture() {
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h900dp")
+    @Config(sdk = [35], qualifiers = "w411dp-h900dp")
     fun `compact expense intercepts platform pointer taps and lets the goal pill replace it`() {
         var route by mutableStateOf<String?>("EXPENSE")
         var selected by mutableStateOf(Platform.DoorDash)
@@ -557,7 +558,7 @@ internal class HudScreenTest : HudScreenFixture() {
 
 
     @Test
-    @Config(qualifiers = "w411dp-h900dp")
+    @Config(sdk = [35], qualifiers = "w411dp-h900dp")
     fun `goal pill opens full frame and the presets hold their place as the frame grows`() {
         var open by mutableStateOf(false)
         var height by mutableStateOf(600.dp)
@@ -593,7 +594,7 @@ internal class HudScreenTest : HudScreenFixture() {
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h900dp")
+    @Config(sdk = [35], qualifiers = "w411dp-h900dp")
     fun `compact log goal pill opens the same sheet and leaves the log`() {
         var log by mutableStateOf(true)
         var open by mutableStateOf(false)
@@ -615,7 +616,7 @@ internal class HudScreenTest : HudScreenFixture() {
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h900dp")
+    @Config(sdk = [35], qualifiers = "w411dp-h900dp")
     fun `goal sheet shares one slot with odometer cash tip and compact expense`() {
         var route by mutableStateOf<String?>(null)
         var back: () -> Unit = {}

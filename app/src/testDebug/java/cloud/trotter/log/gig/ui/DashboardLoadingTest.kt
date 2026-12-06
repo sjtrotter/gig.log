@@ -14,9 +14,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 
 /** #1524: Home never shows the first-run card before the setup flag is read; it shows the loading body. */
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class DashboardLoadingTest {
     @get:Rule val compose = createComposeRule()
 

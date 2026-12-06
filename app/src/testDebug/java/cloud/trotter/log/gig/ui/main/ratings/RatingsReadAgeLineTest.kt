@@ -17,6 +17,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -29,6 +30,7 @@ import java.util.TimeZone
  * days ago, then the date in the warning colour with the refresh hint once the reading is a week old.
  */
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class RatingsReadAgeLineTest {
     @get:Rule val compose = createComposeRule()
 

@@ -44,7 +44,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(application = ReplayApplication::class)
+@Config(sdk = [35], application = ReplayApplication::class)
 class PrivacyExportE2ETest {
     @Test fun `default opt out senses and captures but makes no census request`() = runTest(timeout = 20.seconds) {
         replay().use { h ->

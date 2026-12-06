@@ -16,11 +16,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.*
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
 
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class OdometerHudCapabilityTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private val bike = Vehicle("bike", "Bike", 1, Bicycle())

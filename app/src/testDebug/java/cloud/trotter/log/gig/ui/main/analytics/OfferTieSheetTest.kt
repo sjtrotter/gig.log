@@ -50,7 +50,7 @@ import java.util.TimeZone
  * preview over receipt pay, the landing link, Undo offer choice on the job sheet, and the sheet's semantics.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(qualifiers = "w411dp-h2000dp-420dpi")
+@Config(sdk = [35], qualifiers = "w411dp-h2000dp-420dpi")
 class OfferTieSheetTest {
     @get:Rule val compose = createComposeRule()
 

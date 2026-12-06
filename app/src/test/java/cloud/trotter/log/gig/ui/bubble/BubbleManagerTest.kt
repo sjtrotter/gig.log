@@ -35,12 +35,14 @@ import org.mockito.kotlin.verifyNoMoreInteractions
 import org.mockito.kotlin.whenever
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 import java.io.IOException
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
 
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class BubbleManagerTest {
     private val sessionId = "starting-dash"
     private val vehicle = Vehicle("active", "Car", 1L)

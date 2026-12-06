@@ -29,7 +29,7 @@ import java.util.TimeZone
  * worked and Stores. The tab's loading, rebuilding, failed and empty shots stay in [ScreenshotsTest].
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
-@Config(qualifiers = RobolectricDeviceQualifiers.Pixel7)
+@Config(sdk = [35], qualifiers = RobolectricDeviceQualifiers.Pixel7)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @OptIn(ExperimentalRoborazziApi::class)
 class PlanScreenshotsTest(private val theme: String) {

@@ -33,7 +33,7 @@ import java.util.TimeZone
  * light and dark.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
-@Config(qualifiers = RobolectricDeviceQualifiers.Pixel7)
+@Config(sdk = [35], qualifiers = RobolectricDeviceQualifiers.Pixel7)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @OptIn(ExperimentalRoborazziApi::class)
 class ShiftPageScreenshotsTest(private val theme: String) {

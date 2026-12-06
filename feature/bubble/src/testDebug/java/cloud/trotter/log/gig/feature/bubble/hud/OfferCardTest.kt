@@ -25,9 +25,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class OfferCardTest {
     @get:Rule val compose = createComposeRule()
     private val clock = MutableClock(4_000)

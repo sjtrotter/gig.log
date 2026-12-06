@@ -75,7 +75,7 @@ import java.util.TimeZone
  */
 @RunWith(RobolectricTestRunner::class)
 /* A tall window keeps every row of the lazy list composed. */
-@Config(qualifiers = "w411dp-h2000dp")
+@Config(sdk = [35], qualifiers = "w411dp-h2000dp")
 class CensusDataScreensTest {
     @get:Rule val compose = createComposeRule()
 

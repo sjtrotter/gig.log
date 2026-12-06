@@ -19,12 +19,14 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 
 /**
  * The Fix dialog offers "Remove this delivery" only on a delivery the dasher added by hand, and removes it only after
  * the confirm. The default window, as [SessionMilesDialogTest] drives a dialog with fields: frames advanced, no idle wait.
  */
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class AdjustDeliveryRemoveTest {
     @get:Rule val compose = createComposeRule()
 

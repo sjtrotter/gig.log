@@ -17,11 +17,13 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.util.Locale
 import org.junit.Before
 import org.junit.After
 
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 internal abstract class HudScreenFixture {
     @get:Rule val compose = createComposeRule()
     protected val clock = MutableClock(T0)

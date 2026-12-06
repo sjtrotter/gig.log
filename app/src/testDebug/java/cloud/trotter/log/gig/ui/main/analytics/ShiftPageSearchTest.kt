@@ -37,7 +37,7 @@ import java.util.TimeZone
  */
 @RunWith(RobolectricTestRunner::class)
 /** A tall window, so the whole fixture page is composed. */
-@Config(qualifiers = "w411dp-h2000dp-420dpi")
+@Config(sdk = [35], qualifiers = "w411dp-h2000dp-420dpi")
 class ShiftPageSearchTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 

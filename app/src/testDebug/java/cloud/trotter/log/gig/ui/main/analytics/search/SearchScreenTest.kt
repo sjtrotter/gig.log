@@ -39,7 +39,7 @@ import java.util.TimeZone
  */
 @RunWith(RobolectricTestRunner::class)
 /** A tall window, so both groups are composed. */
-@Config(qualifiers = "w411dp-h2000dp-420dpi")
+@Config(sdk = [35], qualifiers = "w411dp-h2000dp-420dpi")
 class SearchScreenTest {
     @get:Rule val compose = createComposeRule()
 

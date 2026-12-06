@@ -64,6 +64,7 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -78,6 +79,7 @@ import java.util.TimeZone
  * tests need no Compose clock; the contributor's own clock is fixed.
  */
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class ContributorScreenTest {
     @get:Rule val compose = createComposeRule()
 

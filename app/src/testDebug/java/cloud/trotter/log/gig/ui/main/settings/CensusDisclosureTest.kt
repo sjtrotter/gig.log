@@ -38,6 +38,7 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 
 /**
  * #1621: the census opt-in over the real repository. Turning the switch on shows the disclosure and writes nothing;
@@ -45,6 +46,7 @@ import org.robolectric.RuntimeEnvironment
  * decline. The screen shows no time, so these tests need no clock.
  */
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class CensusDisclosureTest {
     @get:Rule val compose = createComposeRule()
 

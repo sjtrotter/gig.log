@@ -16,10 +16,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 import java.time.Duration
 
 /** The chat retention prune against a real Room table under Robolectric (#1333). */
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class ChatDaoTest {
     private lateinit var db: GigLogDatabase
 

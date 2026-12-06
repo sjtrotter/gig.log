@@ -9,9 +9,11 @@ import org.junit.Assert.*
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 
 /** Real Room query under Robolectric, like the module's existing SQLite unit tests. */
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class LedgerDaoTest {
     private lateinit var db: GigLogDatabase
     @Before fun setup() {

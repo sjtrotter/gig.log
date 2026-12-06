@@ -17,10 +17,12 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.util.Locale
 
 /** The bubble's gas row derives its source and age from the price's stamp and the ticking clock, with no new model. */
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class GasQuickEditAgeTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private val day = 24L * 60 * 60 * 1000

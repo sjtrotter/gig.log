@@ -22,12 +22,14 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 
 /**
  * The bottom bar: three icon-only tabs named for screen readers, the selected one marked, taps
  * reported, and a long press that never swallows the next tap.
  */
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class MainNavigationBarTest {
     @get:Rule val compose = createComposeRule()
 

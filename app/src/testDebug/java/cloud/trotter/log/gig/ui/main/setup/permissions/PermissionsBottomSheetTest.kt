@@ -15,6 +15,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * #1457 — the sheet's close rule: it hides only once nothing is pending, and after the hide it calls
@@ -22,6 +23,7 @@ import org.robolectric.RobolectricTestRunner
  * back with the new step and reports nothing.
  */
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class PermissionsBottomSheetTest {
     @get:Rule val compose = createComposeRule()
 

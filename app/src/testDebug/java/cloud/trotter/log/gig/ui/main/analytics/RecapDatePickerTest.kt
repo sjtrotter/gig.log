@@ -25,6 +25,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneOffset
@@ -35,6 +36,7 @@ import java.util.Locale
  * dates are disabled, the period lines follow the selection, and each choice hands back what it opens.
  */
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class RecapDatePickerTest {
     @get:Rule val compose = createComposeRule()
 

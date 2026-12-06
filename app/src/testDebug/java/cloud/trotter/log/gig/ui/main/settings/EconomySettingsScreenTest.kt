@@ -33,11 +33,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.*
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
 
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class EconomySettingsScreenTest {
     @get:Rule val compose = createComposeRule()
     private var opened: String? = null

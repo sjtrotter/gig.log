@@ -30,7 +30,7 @@ import java.util.TimeZone
  * gallons, and Nothing logged, at 100 % and 200 % text, light and dark.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
-@Config(qualifiers = RobolectricDeviceQualifiers.Pixel7)
+@Config(sdk = [35], qualifiers = RobolectricDeviceQualifiers.Pixel7)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @OptIn(ExperimentalRoborazziApi::class)
 class SpendingScreenshotsTest(private val theme: String) {

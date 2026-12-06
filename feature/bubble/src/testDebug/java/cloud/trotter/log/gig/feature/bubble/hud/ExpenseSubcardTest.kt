@@ -18,8 +18,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class ExpenseSubcardTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private var open by mutableStateOf(true)

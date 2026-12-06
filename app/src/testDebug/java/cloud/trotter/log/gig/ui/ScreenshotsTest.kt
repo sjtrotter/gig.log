@@ -154,7 +154,7 @@ import cloud.trotter.log.gig.feature.setup.R as SetupR
  * window so a scrolling page shows all of its content.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
-@Config(qualifiers = RobolectricDeviceQualifiers.Pixel7)
+@Config(sdk = [35], qualifiers = RobolectricDeviceQualifiers.Pixel7)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @OptIn(ExperimentalRoborazziApi::class)
 class ScreenshotsTest(private val theme: String) {

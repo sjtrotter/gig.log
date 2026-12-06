@@ -41,6 +41,8 @@ android {
         val screenShots = providers.gradleProperty("screenShots").orNull == "true"
         val shotsDir = layout.buildDirectory.dir("outputs/screenshots").get().asFile
         unitTests.all { test ->
+            // #1784: two test JVMs on CI for the Robolectric Compose suite; CI only, as in :app.
+            if (System.getenv("CI") == "true") test.maxParallelForks = 2
             test.systemProperty("giglog.screenshots.dir", shotsDir.absolutePath)
             test.systemProperty("roborazzi.test.record", screenShots.toString())
             if (screenShots) {

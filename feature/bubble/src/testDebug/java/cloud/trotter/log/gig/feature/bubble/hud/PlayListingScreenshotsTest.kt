@@ -48,7 +48,7 @@ import org.robolectric.annotation.GraphicsMode
  * are allowed; merchant, brand and vehicle names are not, and no text may read "debug".
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
-@Config(qualifiers = "w412dp-h732dp-420dpi")
+@Config(sdk = [35], qualifiers = "w412dp-h732dp-420dpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 internal class PlayListingScreenshotsTest(theme: String) : HudShotFixture(theme) {
 
