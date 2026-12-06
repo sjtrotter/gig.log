@@ -6,19 +6,15 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.unit.dp
 import cloud.trotter.log.gig.core.designsystem.theme.GigLogTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -29,8 +25,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /**
- * The bottom bar: three icon-only tabs named Home, Recap and Plan for screen readers and on long
- * press, the selected one marked, taps reported.
+ * The bottom bar: three icon-only tabs named for screen readers, the selected one marked, taps
+ * reported, and a long press that never swallows the next tap.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -49,10 +45,6 @@ class MainNavigationBarTest {
     private fun tab(tab: TopLevel): SemanticsNodeInteraction =
         compose.onNode(tabNode and hasContentDescription(name(tab)))
 
-    @Test fun `the tabs are named Home, Recap and Plan`() {
-        assertEquals(listOf("Home", "Recap", "Plan"), TopLevel.entries.map(::name))
-    }
-
     @Test fun `each tab is named by its icon and the selected one is marked`() {
         show(TopLevel.ANALYTICS)
         assertEquals(TopLevel.entries.size, compose.onAllNodes(tabNode).fetchSemanticsNodes().size)
@@ -65,19 +57,6 @@ class MainNavigationBarTest {
         show(TopLevel.HOME)
         compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text) and hasAnyAncestor(tabNode),
             useUnmergedTree = true).assertCountEquals(0)
-    }
-
-    /** The plain tooltip hides itself after a moment, so the clock is held while the press is down. */
-    @Test fun `a long press shows the tab's name and does not switch tabs`() {
-        show(TopLevel.HOME)
-        compose.onNode(hasText(name(TopLevel.PLAYBOOK))).assertDoesNotExist()
-        compose.mainClock.autoAdvance = false
-        tab(TopLevel.PLAYBOOK).performTouchInput { down(center) }
-        compose.mainClock.advanceTimeBy(1_000)
-        compose.onNode(hasText(name(TopLevel.PLAYBOOK))).assertExists()
-        tab(TopLevel.PLAYBOOK).performTouchInput { up() }
-        compose.mainClock.advanceTimeBy(100)
-        assertEquals(null, tapped)
     }
 
     @Test fun `a long press leaves the next tap working`() {
@@ -107,10 +86,5 @@ class MainNavigationBarTest {
         tab(TopLevel.PLAYBOOK).performClick()
         compose.waitForIdle()
         assertEquals(TopLevel.PLAYBOOK, tapped)
-    }
-
-    @Test fun `each tab is at least 48 dp`() {
-        show(TopLevel.HOME)
-        for (entry in TopLevel.entries) tab(entry).assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
     }
 }

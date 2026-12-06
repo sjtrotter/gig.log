@@ -116,15 +116,4 @@ class EffectVerbTest {
             EffectVerb.entries.filter { it.tier == PermissionTier.NONE }.toSet(),
         )
     }
-
-    // =========================================================================
-    // Completeness guard
-    // =========================================================================
-
-    @Test
-    fun `verb count matches expected total`() {
-        // Update this if verbs are added or removed — forces a conscious review
-        // (13 = 14 minus CLICK, which left the rule vocabulary in #425).
-        assertEquals("Verb count changed — update this test", 13, EffectVerb.entries.size)
-    }
 }

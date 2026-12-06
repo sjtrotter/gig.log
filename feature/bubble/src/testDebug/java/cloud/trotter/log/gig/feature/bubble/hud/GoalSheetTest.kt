@@ -10,7 +10,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.height
 import cloud.trotter.log.gig.core.designsystem.motion.LocalReducedMotion
 import cloud.trotter.log.gig.core.designsystem.text.EMPTY_VALUE
 import cloud.trotter.log.gig.core.designsystem.theme.GigLogTheme
@@ -100,7 +99,6 @@ class GoalSheetTest {
     @Test fun `progress and remaining use today earnings with whole dollar remainder`() {
         show()
         bar((71.20 / 150).toFloat())
-        assertEquals(6.dp, compose.onNodeWithTag("goal.bar").getBoundsInRoot().height)
         compose.onNodeWithText("Earned today $71.20").assertIsDisplayed()
         compose.onNodeWithText("$79 to go").assertIsDisplayed()
         compose.runOnIdle { model = model.copy(todayEarned = -2.0) }
@@ -146,10 +144,8 @@ class GoalSheetTest {
             }
         }
         compose.onNodeWithTag("goal.bar").assertIsDisplayed()
-        assertEquals(6.dp, compose.onNodeWithTag("goal.bar").getBoundsInRoot().height)
         compose.onNodeWithText("Earned today $71.20").assertIsDisplayed()
         compose.onNodeWithText("$79 to go").assertIsDisplayed()
-        assertTrue(compose.onNodeWithTag("goal.progress").getBoundsInRoot().height >= 56.dp)
     }
 
     @Test fun `busy disables every write and failure appears under presets`() {

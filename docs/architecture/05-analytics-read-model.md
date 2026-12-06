@@ -266,7 +266,7 @@ re-emit every other tile.
 **Simple analytics + More numbers (#1255).** Presentation only: `app_prefs.analytics_show_more`
 defaulted to false and fed `showMore` in the Analytics and Playbook ViewModels. Recap dropped its toggle in #1515;
 #1513 dropped the Plan tab's, then deleted the setting (`SimplePrefs`, the repository accessors) and the
-`MoreNumbersToggle` with its last reader (`MoreNumbersRetiredGuardTest`). The unused `is_pro_mode` API is retired
+`MoreNumbersToggle`; the guard that banned their names was removed as low-signal by the test audit (#1782). The unused `is_pro_mode` API is retired
 without migration.
 The hub starts with its hero and compact tiles: Earned, Car costs, Net/hr online and qualified Tips;
 Accept rate; Net/hr working and Typical gap. Needs-a-look stays visible whenever flags exist.

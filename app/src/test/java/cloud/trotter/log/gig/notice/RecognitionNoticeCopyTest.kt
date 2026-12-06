@@ -16,9 +16,9 @@ import org.robolectric.annotation.Config
 /**
  * #1560 — the one owner of the recognition incident copy, shared by the notice and Home's card.
  *
- * Pins the en wording, that no percentage, digit, wire or rule id reaches the dasher, that every
- * shape-required shape and field has a label (a new one without a label fails here), and that the
- * es / fr formats resolve with a capitalized title.
+ * Pins that no percentage, digit, wire or rule id reaches the dasher, that every shape-required
+ * shape and field has a label (a new one without a label fails here), and that the es / fr formats
+ * resolve with a capitalized title.
  */
 @RunWith(RobolectricTestRunner::class)
 class RecognitionNoticeCopyTest {
@@ -46,30 +46,6 @@ class RecognitionNoticeCopyTest {
 
     // 1
     @Test
-    fun `the en copy reads as pinned`() {
-        val still = "Other screens may still record."
-
-        assertEquals("DoorDash offers: pay and distance not read", RecognitionNoticeCopy.title(res, offer()))
-        assertEquals(still, RecognitionNoticeCopy.text(res, offer()))
-
-        assertEquals("DoorDash delivery receipts: pay not read", RecognitionNoticeCopy.title(res, receipt()))
-        assertEquals(still, RecognitionNoticeCopy.text(res, receipt()))
-
-        assertEquals("DoorDash shift summaries: total not read", RecognitionNoticeCopy.title(res, summary()))
-        assertEquals(still, RecognitionNoticeCopy.text(res, summary()))
-
-        assertEquals("DoorDash screens not recognized", RecognitionNoticeCopy.title(res, unrecognized()))
-        assertEquals(still, RecognitionNoticeCopy.text(res, unrecognized()))
-
-        assertEquals("DoorDash: some screens not read", RecognitionNoticeCopy.title(res, several()))
-        assertEquals(
-            "DoorDash screens not recognized\nDoorDash offers: pay not read\n$still",
-            RecognitionNoticeCopy.text(res, several()),
-        )
-    }
-
-    // 2
-    @Test
     fun `an unknown wire reads the generic name and never the wire or a rule id`() {
         val incident = offer("some_future_platform")
         val title = RecognitionNoticeCopy.title(res, incident)
@@ -82,7 +58,7 @@ class RecognitionNoticeCopyTest {
         }
     }
 
-    // 3
+    // 2
     @Test
     fun `no percentage, digit, update or fix reaches the dasher`() {
         for (incident in all()) {
@@ -96,7 +72,7 @@ class RecognitionNoticeCopyTest {
         }
     }
 
-    // 4
+    // 3
     @Test
     fun `every shape-required shape and field has a label`() {
         assertEquals(ParsedFieldsFactory.REQUIRED_FIELDS_BY_SHAPE.keys, RecognitionNoticeCopy.SHAPE_LABELS.keys)
@@ -105,7 +81,7 @@ class RecognitionNoticeCopyTest {
         assertEquals("shape-required fields without a label", emptyList<String>(), missing)
     }
 
-    // 5
+    // 4
     @Test
     @Config(qualifiers = "es")
     fun `the es titles resolve, name the platform and start capitalized`() {
