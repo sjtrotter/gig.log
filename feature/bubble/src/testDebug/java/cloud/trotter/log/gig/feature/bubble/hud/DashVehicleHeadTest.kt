@@ -9,11 +9,9 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /** Uses the HUD fixture's paused Compose clock and injected wall clock. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
 internal class DashVehicleHeadTest : HudScreenFixture() {
     private val vehicle = Vehicle("malibu", "Malibu", 0)
     private val chip = VehicleChipModel(vehicle, listOf(vehicle), vehicle.id, false)

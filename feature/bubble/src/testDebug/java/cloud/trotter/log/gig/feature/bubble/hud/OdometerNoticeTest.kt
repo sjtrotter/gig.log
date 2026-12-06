@@ -13,10 +13,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
 class OdometerNoticeTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private lateinit var originalLocale: Locale

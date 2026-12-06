@@ -29,7 +29,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
 class HudFontScaleTest {
     @get:Rule val compose = createComposeRule()
     private val clock = MutableClock(1_700_000_000_000L)
@@ -86,7 +85,7 @@ class HudFontScaleTest {
         compose.onNodeWithTag("hud.hero.compact").assertExists()
     }
     @Test
-    @Config(sdk = [35], qualifiers = "w390dp-h900dp")
+    @Config(qualifiers = "w390dp-h900dp")
     fun `top row figures fit at font scale 2_0 with driving glance`() {
         assertTopRowFits("1042.6", glance = 1.3f)
     }

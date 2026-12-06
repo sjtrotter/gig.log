@@ -37,7 +37,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.annotation.Config
 
 /**
  * The records states Recap and the Playbook share: REBUILDING holds every figure back, UPDATING is
@@ -45,7 +44,6 @@ import org.robolectric.annotation.Config
  * and holds still under reduced motion.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
 class RecordsStatusScreensTest {
     @get:Rule val compose = createComposeRule()
 

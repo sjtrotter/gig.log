@@ -39,7 +39,6 @@ import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.annotation.Config
 import cloud.trotter.log.gig.core.pipeline.PlatformAppVersions
 
 /**
@@ -52,7 +51,6 @@ import cloud.trotter.log.gig.core.pipeline.PlatformAppVersions
  */
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
 class NotificationPipelineSensitiveOrderingTest {
 
     private val censusSink: CensusSink = mock { on { isEnabled } doReturn true }

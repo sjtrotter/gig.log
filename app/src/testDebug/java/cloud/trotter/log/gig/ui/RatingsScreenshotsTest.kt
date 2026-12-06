@@ -23,7 +23,7 @@ import java.util.TimeZone
  * three weeks old with its date in the warning colour and the refresh hint (#1509), at 100 % and 200 % text.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = RobolectricDeviceQualifiers.Pixel7)
+@Config(qualifiers = RobolectricDeviceQualifiers.Pixel7)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @OptIn(ExperimentalRoborazziApi::class)
 class RatingsScreenshotsTest(private val theme: String) {

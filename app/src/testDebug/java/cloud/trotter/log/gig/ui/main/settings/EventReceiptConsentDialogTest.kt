@@ -35,7 +35,6 @@ import org.robolectric.shadows.ShadowDialog
  * switch shows the stored value. This runs in the debug variant, where turning it off asks first.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
 class EventReceiptConsentDialogTest {
     @get:Rule val compose = createComposeRule()
 

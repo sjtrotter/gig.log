@@ -77,7 +77,7 @@ import cloud.trotter.log.gig.feature.dashboard.R as DashboardR
  * the feature graphic is 1024 x 500 in the dark brand theme. Those two are the same picture in both themes.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w412dp-h732dp-420dpi")
+@Config(qualifiers = "w412dp-h732dp-420dpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PlayListingScreenshotsTest(private val theme: String) {
     @get:Rule val compose = createComposeRule()

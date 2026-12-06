@@ -41,7 +41,7 @@ import java.time.ZoneOffset
 
 @RunWith(RobolectricTestRunner::class)
 // A phone-height window: the sheet frame keeps its label row and field on screen for the clicks below.
-@Config(sdk = [35], qualifiers = "w411dp-h914dp")
+@Config(qualifiers = "w411dp-h914dp")
 class BubbleScreenTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)

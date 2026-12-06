@@ -30,7 +30,7 @@ import java.time.ZoneId
 
 /** The setup card's gas price line, rendered through the wizard host against a clock the test owns. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h1600dp")
+@Config(qualifiers = "w411dp-h1600dp")
 class GasPriceCardTest {
     @get:Rule val compose = createComposeRule()
     private val day = 24L * 60 * 60 * 1000

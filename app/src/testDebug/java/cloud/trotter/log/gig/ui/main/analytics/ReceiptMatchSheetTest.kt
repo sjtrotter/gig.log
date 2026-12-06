@@ -51,7 +51,7 @@ import java.util.TimeZone
  * the job sheet, and the sheet's semantics.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h2000dp-420dpi")
+@Config(qualifiers = "w411dp-h2000dp-420dpi")
 class ReceiptMatchSheetTest {
     @get:Rule val compose = createComposeRule()
 

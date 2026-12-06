@@ -60,7 +60,7 @@ import java.time.ZoneOffset
  * message after asking. Every value is fictional.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h2000dp-420dpi")
+@Config(qualifiers = "w411dp-h2000dp-420dpi")
 class ContributorReviewScreenTest {
     @get:Rule val compose = createComposeRule()
 

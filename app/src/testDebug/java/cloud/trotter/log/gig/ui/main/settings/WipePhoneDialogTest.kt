@@ -72,7 +72,7 @@ import org.robolectric.annotation.Config
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h2000dp")
+@Config(qualifiers = "w411dp-h2000dp")
 class WipePhoneDialogTest {
     @get:Rule val compose = createComposeRule()
 

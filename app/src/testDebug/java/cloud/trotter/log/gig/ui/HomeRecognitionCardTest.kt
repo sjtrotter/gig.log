@@ -14,7 +14,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -26,7 +25,6 @@ import java.time.ZoneOffset
  * hears about the incident), and its "For …" line counts up by the minute from the incident's anchor.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
 class HomeRecognitionCardTest {
     @get:Rule val compose = createComposeRule()
 

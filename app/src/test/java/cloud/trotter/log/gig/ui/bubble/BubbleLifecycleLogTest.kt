@@ -39,7 +39,6 @@ import org.mockito.kotlin.whenever
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.annotation.Config
 import timber.log.Timber
 import java.time.Clock
 import java.time.Instant
@@ -47,7 +46,6 @@ import java.time.ZoneOffset
 
 /** #916: shareable lifecycle diagnostics preserve notification behavior and exclude chat PII. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [30])
 class BubbleLifecycleLogTest {
     private val tree = RecordingTree()
     /** The OS gate the line reports; under Robolectric this is whatever the shadow answers — the test pins the LINE, not the answer. */

@@ -13,11 +13,9 @@ import org.junit.*
 import org.junit.Assert.*
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
 class UndoStripTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private val clock = MutableClock(1_700_000_000_000L)

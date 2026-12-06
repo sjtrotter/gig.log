@@ -12,7 +12,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "en")
+@Config(qualifiers = "en")
 class LogThinRowTest {
     @get:Rule val compose = createComposeRule()
 

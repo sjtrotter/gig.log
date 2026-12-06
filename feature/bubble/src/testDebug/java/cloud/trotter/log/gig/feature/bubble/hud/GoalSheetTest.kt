@@ -23,7 +23,7 @@ import org.robolectric.annotation.Config
 import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h900dp")
+@Config(qualifiers = "w411dp-h900dp")
 class GoalSheetTest {
     @get:Rule val compose = createComposeRule()
     private lateinit var locale: Locale

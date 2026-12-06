@@ -32,7 +32,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w400dp-h800dp") // tall host: no performScrollTo under the frozen clock (see build gotchas)
+@Config(qualifiers = "w400dp-h800dp") // tall host: no performScrollTo under the frozen clock (see build gotchas)
 class CashTipSheetTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private lateinit var locale: Locale

@@ -49,7 +49,7 @@ import org.robolectric.annotation.GraphicsMode
  * 600 dp height (`BubbleManager.BUBBLE_DESIRED_HEIGHT_DP`) at the Pixel 7's width and density.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h600dp-420dpi")
+@Config(qualifiers = "w411dp-h600dp-420dpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 internal class HudScreenshotsTest(theme: String) : HudShotFixture(theme) {
 

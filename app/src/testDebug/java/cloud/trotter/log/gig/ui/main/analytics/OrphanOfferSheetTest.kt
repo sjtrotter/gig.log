@@ -34,7 +34,7 @@ import java.util.TimeZone
  * the write each answer makes, and the card's text once each answer has folded.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h2000dp-420dpi")
+@Config(qualifiers = "w411dp-h2000dp-420dpi")
 class OrphanOfferSheetTest {
     @get:Rule val compose = createComposeRule()
 
@@ -180,7 +180,6 @@ class OrphanOfferSheetTest {
  * [SessionMilesDialogTest] drives a dialog with fields: frames advanced, no idle wait after a click.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
 class OfferAddDialogTest {
     @get:Rule val compose = createComposeRule()
 

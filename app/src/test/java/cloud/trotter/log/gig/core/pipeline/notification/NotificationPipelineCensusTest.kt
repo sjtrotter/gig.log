@@ -37,11 +37,9 @@ import org.junit.runner.RunWith
 import org.mockito.kotlin.*
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.annotation.Config
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
 class NotificationPipelineCensusTest {
     private class Harness(captureEnabled: Boolean = true, captureAccepted: Boolean = true, sinkEnabled: Boolean = true, sinkFailure: Throwable? = null) {
         val stats = PipelineStats()

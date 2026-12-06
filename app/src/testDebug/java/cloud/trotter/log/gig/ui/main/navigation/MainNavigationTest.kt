@@ -115,7 +115,6 @@ import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -129,7 +128,6 @@ import cloud.trotter.log.gig.feature.setup.R as SetupR
  * fresh one. Operations go through [MainNavActions] and [deliver], as production's do.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
 class MainNavigationTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
