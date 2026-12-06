@@ -50,12 +50,26 @@ tasks.register<FeedTestPins>("feedTestPins") {
     outDir.set(layout.buildDirectory.dir("feed-test-pins"))
 }
 
+// #1784: the modules whose unit tests may come from the build cache. Each one's tests read nothing off disk outside
+// Gradle's declared inputs (a temp folder or a classpath resource is fine; a source scan, the Room schemas, the census
+// conformance vectors or the generated rule assets are not). A module joins only after a grep of its test sources.
+val cacheableTestModules = setOf(
+    ":core:data", // temp folders and Robolectric's own app dirs only
+    ":core:datastore", // DataStore files in a TemporaryFolder only
+    ":core:designsystem", // no file access
+    ":core:location", // no file access
+    ":core:network", // no file access (MockWebServer and in-memory payloads)
+    ":feature:bubble", // no file access; the screenshot render, the one writer, already opts out of the cache
+    ":feature:setup", // no file access
+)
+
 // Warnings-as-errors gate (#841): every Kotlin compilation in every module fails on ANY
 // warning — hand-written or KSP-generated. A deliberate exception (e.g. the minSdk-30
 // areBubblesAllowed fallback) gets a site-local @Suppress with a justifying comment, never
 // a global opt-out. (The matchers included build has no Kotlin compilation; the census-contract
 // and feed-contract included builds gate themselves — see their build files.)
 subprojects {
+    val cacheableTests = path in cacheableTestModules
     tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask<*>>().configureEach {
         compilerOptions.allWarningsAsErrors.set(true)
     }
@@ -74,9 +88,9 @@ subprojects {
         // whole module fits deterministically; version-independent, so CI (JDK 21) gets
         // the same headroom.
         maxHeapSize = "2g"
-        // #1450: tests read the generated rule assets off disk without declaring them as inputs, so a
-        // cached result could pass a rule change its tests never ran against.
-        outputs.doNotCacheIf("reads the generated rule assets as an undeclared input") { true }
+        // #1450: tests read the generated rule assets and other repo files off disk without declaring them as inputs,
+        // so a cached result could pass a change its tests never ran against. Only `cacheableTestModules` opt back in.
+        if (!cacheableTests) outputs.doNotCacheIf("reads repo files off disk as undeclared inputs") { true }
         // #1515: on CI, one line per test class as it starts, so a hung test is the class with a START line and no
         // JUnit XML (the job timeout kills the task before it writes one; run 41345313754 hung ~48 min unnamed).
         if (System.getenv("CI") == "true") {

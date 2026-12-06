@@ -47,8 +47,8 @@ jobs:
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
       # #1547 — CI's Gradle flags, on every command line below and never in gradle.properties (the laptop keeps its
-      # own limits). The runner has 4 cores. Test tasks stay uncacheable (root build.gradle.kts), so the cache
-      # serves compile, resource and lint work only.
+      # own limits). The runner has 4 cores. The cache serves compile, resource and lint work, and the test tasks of
+      # the modules in the root build.gradle.kts's `cacheableTestModules` (#1784); every other test task always runs.
       GRADLE_CI_FLAGS: --parallel --max-workers=4 --build-cache
       # #1548 — false only for a draft PR's run (draft-check): it skips release lint and the screenshots.
       FULL_GATE: ${{ !github.event.pull_request.draft }}
