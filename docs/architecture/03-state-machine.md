@@ -894,6 +894,9 @@ activate blind first-open, so the money side treats the drop's reconciled STORE 
 consults the stamp only when no store resolved — see §5). #1776: on a TOTAL card the drop count is the larger of
 the order rows and the card's stated drops (`ParsedOffer.dropoffCount`, used only within 1..`MAX_ADDON_STOPS`), so a
 two-customer shop at one store (one row, two stops) gets two drops and its first delivery no longer closes the job.
+Residual (accepted in review): two customers in one batch whose names hash the same resume onto one drop task (the
+#498 name-hash resume), leaving the second placeholder open; the next STANDALONE accept's whole-job abandon or the
+shift end closes that job.
 Pickup/dropoff screens resolve onto them
 by hint/customer-hash keeping the offer-owned taskId; a stacked pickup displaces another without confirming
 it (`PICKUP_CONFIRMED` comes from the confirm sweep at the pickup→dropoff edge). #1331: when the active pickup holds its own visit and the screen store's
