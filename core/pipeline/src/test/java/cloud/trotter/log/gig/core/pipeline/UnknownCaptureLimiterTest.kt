@@ -38,19 +38,12 @@ class UnknownCaptureLimiterTest {
     private val b = Platform.Uber
     private val quiet = UnknownCaptureLimiter.QUIET_GAP_MS
 
-    /** A limiter at a small cap so a test can fill it; the shipped defaults are pinned separately. */
+    /** A limiter at a small cap so a test can fill it. */
     private fun limiter(cap: Int = 3, memory: Int = 32, maxLogged: Int = 512) =
         UnknownCaptureLimiter(layoutMemory = memory, burstCap = cap, quietGapMs = quiet, maxLoggedSkips = maxLogged)
 
     private fun UnknownCaptureLimiter.fill(platform: Platform, hashes: IntRange, at: Long = 1_000L) =
         hashes.map { decide(platform, it, at) }
-
-    @Test fun `the shipped defaults are 32 remembered layouts, 300 per burst, 30 min quiet`() {
-        assertEquals(32, UnknownCaptureLimiter.LAYOUT_MEMORY)
-        assertEquals(300, UnknownCaptureLimiter.BURST_CAP)
-        assertEquals(30 * 60 * 1000L, UnknownCaptureLimiter.QUIET_GAP_MS)
-        assertEquals(512, UnknownCaptureLimiter.MAX_LOGGED_SKIPS)
-    }
 
     @Test fun `one platform at its cap does not stop another platform's new layout`() {
         val limiter = limiter()

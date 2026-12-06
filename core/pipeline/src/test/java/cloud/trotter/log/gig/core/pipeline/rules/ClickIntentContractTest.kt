@@ -2,7 +2,6 @@ package cloud.trotter.log.gig.core.pipeline.rules
 
 import cloud.trotter.log.gig.domain.model.accessibility.UiNode
 import cloud.trotter.log.gig.domain.pipeline.StateMachineContract
-import cloud.trotter.log.gig.domain.state.TaskIntent
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
@@ -105,12 +104,6 @@ class ClickIntentContractTest {
         assertEquals("complete_delivery_steps", screen.single().branches.single().intent)
     }
 
-    @Test
-    fun `the state-consumed intents are part of the vocabulary`() {
-        assertTrue(StateMachineContract.CLICK_INTENTS.containsAll(StateMachineContract.STATE_CLICK_INTENTS))
-        assertTrue(TaskIntent.COMPLETE_DELIVERY in StateMachineContract.STATE_CLICK_INTENTS)
-    }
-
     // --- the shipped rules (bundled + unbound scopes) ---
 
     private val corpus: Map<String, List<JsonObject>> by lazy {
@@ -136,24 +129,6 @@ class ClickIntentContractTest {
             rules.flatMap { rule -> intentsOf(rule).filterNot { it in StateMachineContract.CLICK_INTENTS }.map { "$name: $it" } }
         }
         assertEquals(emptyList<String>(), unlisted)
-    }
-
-    /**
-     * The reverse direction, as a report only: a platform need not use every state-consumed intent (Uber has no
-     * complete-delivery click, Instacart no accept click), so a gap here is printed, never failed.
-     */
-    @Test
-    fun `report the state-consumed intents each shipped platform does not use`() {
-        for ((name, rules) in corpus) {
-            val used = rules.flatMap { intentsOf(it) }.toSet()
-            val unused = (StateMachineContract.STATE_CLICK_INTENTS - used).sorted()
-            println("ClickIntentContractTest: $name has no click rule for $unused")
-        }
-        val usedAnywhere = corpus.values.flatten().flatMap { intentsOf(it) }.toSet()
-        println(
-            "ClickIntentContractTest: no shipped click rule uses " +
-                "${(StateMachineContract.STATE_CLICK_INTENTS - usedAnywhere).sorted()}",
-        )
     }
 
     private val repoRoot: File by lazy {

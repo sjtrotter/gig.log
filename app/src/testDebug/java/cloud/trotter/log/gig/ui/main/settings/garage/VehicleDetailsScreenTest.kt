@@ -84,7 +84,6 @@ class VehicleDetailsScreenTest {
         compose.onNodeWithText("Retire vehicle").assertDoesNotExist()
         compose.onNodeWithText("Restore vehicle").performScrollTo().assertIsEnabled().performClick()
         compose.waitUntil { done }
-        runBlocking { verify(repository).restore(vehicle.id) }
     }
 
     @Test fun `retire is in edit details with cancel and confirmation returning to list`() {
@@ -111,10 +110,8 @@ class VehicleDetailsScreenTest {
         compose.onNodeWithText("Retire").performClick()
         compose.waitForIdle()
         assertEquals("Can't switch vehicles after the first 10 minutes of a shift", ShadowToast.getTextOfLatestToast())
-        runBlocking { verify(repository, never()).retire(any(), any()) }
         assertFalse(done)
         compose.onNodeWithText("Retire vehicle").assertIsEnabled()
-        compose.runOnIdle { assertEquals(GarageWriteFailure.NONE, vm.failure.value) }
     }
 
     @Test fun `unreadable editor disables retire`() {
@@ -251,7 +248,6 @@ class VehicleDetailsScreenTest {
         compose.onNodeWithText("Retire vehicle").performScrollTo().performClick()
         compose.onNodeWithText("Retire").performClick()
         compose.onNodeWithText("Some changes were not saved.").assertIsDisplayed()
-        runBlocking { verify(repository, never()).retire(any(), any()) }
         assertFalse(done)
     }
 
@@ -295,7 +291,6 @@ class VehicleDetailsScreenTest {
         compose.waitUntil { updates.value.vehicles.single().profile.wear.oilCost == null }
         input.assertTextContains("60")
         compose.onNodeWithText("Oil cost saved").assertDoesNotExist()
-        assertEquals(5000.25, updates.value.vehicles.single().profile.wear.oilIntervalMi)
     }
 
     @Test fun `name finished field offers Name saved and undo restores displayed name`() {

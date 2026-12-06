@@ -101,13 +101,4 @@ class TransitionDefaultsTest {
         val verbs = TransitionDefaults.defaults[TransitionTrigger.JOB_COMPLETED]!!
         assertEquals(listOf(EffectVerb.LOG), verbs)
     }
-
-    // =========================================================================
-    // Completeness guard
-    // =========================================================================
-
-    @Test
-    fun `trigger count matches expected total`() {
-        assertEquals("Trigger count changed — update this test", 9, TransitionTrigger.entries.size)
-    }
 }

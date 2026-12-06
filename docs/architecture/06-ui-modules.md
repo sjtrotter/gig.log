@@ -264,7 +264,7 @@ From `CLAUDE.md` Reactive UI rule 6 (moved by trim v4). A composable reads time 
 or `LocalNowProvider.current` (a one-off read), both `:core:designsystem`. Compose tests live in `src/testDebug` (the
 test host activity is a debug dependency), provide a clock they control, set `mainClock.autoAdvance = false`, move
 the clock and call `mainClock.advanceTimeBy(2_000)`: one tick of 1,000 ms rounds to whole frames and can miss the
-recomposition (see the `ComposeSmokeTest`s in `:feature:bubble` and `:app`). Motion runs on the Compose frame clock
+recomposition (see `:app`'s `ComposeSmokeTest`). Motion runs on the Compose frame clock
 (`mainClock.advanceTimeBy`), wall time on `LocalNowProvider`, and a one-time effect persists its mark at start, never
 at its end. `performScrollTo` animates, so on the frozen frame clock it never returns: switch `autoAdvance` on for the
 scroll only (`RecapDayTapTest.row`), or keep the node in view (#1515's first run hung until the job timeout).

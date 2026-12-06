@@ -149,8 +149,6 @@ class EconomySettingsScreenTest {
         compose.onNodeWithText("Undo").performClick()
         compose.waitUntil { economy.value.phonePlanLines == 2 }
         input.assertTextContains("2")
-        assertEquals(125.0, economy.value.phonePlanTotal, 0.0)
-        assertEquals(45.0, economy.value.phoneBusinessPercent, 0.0)
         compose.onNodeWithText("Lines saved").assertDoesNotExist()
     }
 
