@@ -268,6 +268,9 @@ android {
         val shotsDir = layout.buildDirectory.dir("outputs/screenshots").get().asFile
         unitTests.all { test ->
             test.jvmArgs("-XX:+EnableDynamicAgentLoading")
+            // #1784: two test JVMs on CI (4 cores, 16 GB) split the Robolectric-heavy suite; each fork keeps the root's 2g
+            // heap. CI only: the laptop's memory guard budgets one test JVM per Gradle run.
+            if (System.getenv("CI") == "true") test.maxParallelForks = 2
 
             test.systemProperty("giglog.screenshots.dir", shotsDir.absolutePath)
             test.systemProperty("roborazzi.test.record", screenShots.toString())
