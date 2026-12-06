@@ -1,11 +1,13 @@
 package cloud.trotter.log.gig.core.pipeline.rules
 
+import cloud.trotter.log.gig.core.pipeline.NightlyTiming
 import cloud.trotter.log.gig.core.pipeline.PropSeeds
 import io.kotest.property.Arb
 import io.kotest.property.arbitrary.element
 import io.kotest.property.arbitrary.list
 import io.kotest.property.checkAll
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -28,6 +30,12 @@ import org.junit.Test
  * **Determinism (#878).** The seed below pins PR CI, so a failure is a reproducible finding rather
  * than a dice roll; bump it **deliberately** to explore new samples. Unseeded breadth lives on the
  * `-Dgiglog.propExplore=true` path ([PropSeeds]).
+ *
+ * **Timing is nightly-only (#1783).** The millisecond budget is measured on every run and enforced
+ * only on that exploration path ([NightlyTiming]). PR CI asserts the structural facts: the pattern
+ * compiles through the rule seam onto RE2J, its measured program sits under
+ * [RegexSafety.MAX_PROGRAM_SIZE], and the match returns (a backtracking engine never would) with a
+ * consistent answer.
  */
 class RegexBudgetPropertyTest {
 
@@ -40,37 +48,57 @@ class RegexBudgetPropertyTest {
          * magnitude on these inputs, so this is a cushion for a cold JIT on shared CI, not a fit.
          * 50 ms flaked at 72 ms once CI ran four test JVMs on four cores (#1547's `--parallel`); a
          * backtracking engine on the 4 001-char pumping input takes seconds or never returns.
+         * Enforced in the nightly only (#1783).
          */
         const val BUDGET_MS = 500L
     }
 
-    private val catalog = listOf("(a|aa)+$", "(a?)*b", "(.*a){20}", "(a+)+$", "(\\d+\\s*)+")
+    /** Each shape with its `containsMatchIn` answer on [pumpingInput]. */
+    private val catalog = listOf(
+        "(a|aa)+$" to false,
+        "(a?)*b" to false,
+        "(.*a){20}" to true,
+        "(a+)+$" to false,
+        "(\\d+\\s*)+" to false,
+    )
 
     /** A pumping amplifier: a long run of the class + a non-matching tail. */
     private fun pumpingInput(): String = "a".repeat(4_000) + "!"
 
+    /** The match's answer and its elapsed milliseconds. */
+    private data class Timed(val matched: Boolean, val ms: Long)
+
     /**
-     * Match [regex] against [input] on THIS thread and return the elapsed milliseconds. No worker,
-     * no watchdog: a bound that needs a second thread to observe is exactly the bound #1053 found
-     * to be unenforceable where it mattered. If the engine could backtrack, this call would simply
-     * never return — which is a louder failure than a timeout, and an honest one.
+     * Match [regex] against [input] on THIS thread and time it. No worker, no watchdog: a bound
+     * that needs a second thread to observe is exactly the bound #1053 found to be unenforceable
+     * where it mattered. If the engine could backtrack, this call would simply never return —
+     * which is a louder failure than a timeout, and an honest one.
      */
-    private fun matchMillis(regex: BoundedRegex, input: CharSequence): Long {
+    private fun timedMatch(regex: BoundedRegex, input: CharSequence): Timed {
         regex.containsMatchIn("a") // warm the engine; measure the match, not class loading
         val start = System.nanoTime()
-        regex.containsMatchIn(input)
-        return (System.nanoTime() - start) / 1_000_000
+        val matched = regex.containsMatchIn(input)
+        return Timed(matched, (System.nanoTime() - start) / 1_000_000)
+    }
+
+    private fun assertUnderProgramCap(pattern: String, regex: BoundedRegex) {
+        val size = regex.programSize()
+        assertTrue(
+            "<$pattern> compiled to $size instructions, over MAX_PROGRAM_SIZE=${RegexSafety.MAX_PROGRAM_SIZE}",
+            size <= RegexSafety.MAX_PROGRAM_SIZE,
+        )
     }
 
     @Test
     fun `soundness catalog - every shape a heuristic cannot catch is provably bounded`() {
-        for (pattern in catalog) {
+        for ((pattern, expected) in catalog) {
             val bounded = RuleCompiler.compileRegex(pattern) // must COMPILE — nothing rejects these now
-            val ms = matchMillis(bounded, pumpingInput())
-            assertTrue(
-                "catalog pattern <$pattern> took ${ms}ms, over the ${BUDGET_MS}ms bound",
-                ms < BUDGET_MS,
-            )
+            assertUnderProgramCap(pattern, bounded)
+            val (matched, ms) = timedMatch(bounded, pumpingInput())
+            assertEquals("catalog pattern <$pattern> on the pumping input", expected, matched)
+            NightlyTiming.assertUnder(BUDGET_MS, ms) {
+                "catalog pattern <$pattern> took ${ms}ms, over the ${BUDGET_MS}ms bound"
+            }
         }
     }
 
@@ -115,8 +143,14 @@ class RegexBudgetPropertyTest {
                 )
             }
             accepted.incrementAndGet()
-            val ms = matchMillis(bounded, pumpingInput())
-            assertTrue("accepted pattern <$pat> took ${ms}ms, over the ${BUDGET_MS}ms bound", ms < BUDGET_MS)
+            assertUnderProgramCap(pat, bounded)
+            val input = pumpingInput()
+            val (matched, ms) = timedMatch(bounded, input)
+            // The match returned; its answer must agree with the seam's other entry point.
+            assertEquals("<$pat>: containsMatchIn and find disagree", matched, bounded.find(input) != null)
+            NightlyTiming.assertUnder(BUDGET_MS, ms) {
+                "accepted pattern <$pat> took ${ms}ms, over the ${BUDGET_MS}ms bound"
+            }
         }
         assertTrue(
             "the property measured ${accepted.get()} patterns — a run that measures nothing is a " +

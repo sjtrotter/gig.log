@@ -80,6 +80,12 @@ PR CI (`pr-check.yml`, job `build-and-test`) is the gate because the laptop cann
   pr=<pr>`).
 - A red "Schemas committed" step uploads the exported JSON as `room-schemas-<pr>`: download it, review it and commit
   it, with no laptop build.
+- A PR that touches `core/database/schemas/`, `GigLogDatabase.kt` or `core/database/src/androidTest/` also runs
+  `Migrations (emulator)` (`migrations-pr.yml`, #1783): the Room migration tests on an API 30 emulator. It reports
+  only (not a required check); its reports are `migration-test-reports-<pr>`. Every other PR leaves those tests to the
+  Tuesday/Friday `instrumented-nightly.yml`.
+- Millisecond budgets in `:core:pipeline` tests (`NightlyTiming`) are measured on every run and enforced only by the
+  nightly `prop-explore.yml` (`-Dgiglog.propExplore=true`); PR CI asserts their structural bounds.
 - CI runs Gradle with `--parallel --max-workers=4 --build-cache` (#1547, CI command lines only; the laptop keeps its own
   limits). Master pushes and PR runs write the Gradle cache, and a PR reads master's and its own earlier runs'. Test
   tasks and `:core:database`'s KSP tasks are never cached (undeclared inputs and outputs), so a cache hit can never

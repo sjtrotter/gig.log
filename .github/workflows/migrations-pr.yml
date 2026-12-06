@@ -1,0 +1,86 @@
+# #1783 — the Room migration tests on the PRs that can break them.
+#
+# The MigrationTestHelper cases under core/database/src/androidTest need an on-disk SQLite database through the
+# framework factory, so they run only on a device or emulator. Until this workflow they ran only in the Tuesday/Friday
+# instrumented nightly (instrumented-nightly.yml), which was red twice in November, so a schema change could merge
+# with its migration never executed. Developer decision: run them on a PR only when that PR touches the schema, the
+# database class or the migration tests themselves.
+#
+# Reporting only: this check is not required by branch protection (the developer's setting). The emulator setup is
+# the nightly's, cut to the one module.
+name: Migrations (emulator)
+
+on:
+  pull_request:
+    branches: [ master ]
+    paths:
+      - 'core/database/schemas/**'
+      - 'core/database/src/main/**/GigLogDatabase.kt'
+      - 'core/database/src/androidTest/**'
+      - '.github/workflows/migrations-pr.yml'
+
+# A new push supersedes the running check of the same PR.
+concurrency:
+  group: migrations-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  migrations:
+    name: Migrations (emulator)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Cache Gradle
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Enable KVM group perms
+        # Without it the emulator falls back to software rendering and times out (see instrumented-nightly.yml).
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run the migration tests (emulator)
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 30
+          arch: x86_64
+          disable-animations: true
+          # core/database's androidTest holds only the migration tests (the per-step AnalyticsMigrationNtoMTest and
+          # ChatMigration classes and the full-chain MigrationTest).
+          script: ./gradlew --max-workers=4 :core:database:connectedAndroidTest
+
+      - name: Upload migration test reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: migration-test-reports-${{ github.event.pull_request.number }}
+          path: |
+            core/database/build/reports/androidTests/
+            core/database/build/outputs/androidTest-results/
+          retention-days: 14

@@ -126,6 +126,8 @@ subprojects {
                 systemProperty("kotlinx.coroutines.test.default_timeout", "20m")
                 // Match PropSeeds' opt-in semantics. Include every checkAll owner, not
                 // just *PropertyTest; keep this list in sync when adding properties.
+                // #1783: also every class whose millisecond budget is nightly-only
+                // (`NightlyTiming`, :core:pipeline) — outside this list its timing never runs.
                 if (explore.isNotEmpty() && explore.lowercase() !in listOf("false", "0")) {
                     filter {
                         listOf(
@@ -139,6 +141,13 @@ subprojects {
                             "SkeletonCorpusTest",
                             "ClassifyGateCaptureFuzzTest",
                             "SnapshotSecurityScannerParityTest",
+                            "ReviewWordCoverPropertyTest",
+                            "SkeletonShapePropertyTest",
+                            "FrameWindowsPledgePropertyTest",
+                            // Nightly-only wall-clock budgets (NightlyTiming).
+                            "RegexReDoSTest",
+                            "RuleCorpusCompileBudgetTest",
+                            "ShadowWorkerTest",
                         ).forEach { includeTestsMatching("*.$it") }
                     }
                 }

@@ -75,4 +75,8 @@ jobs:
             echo "that property's SEED const (PropSeeds) so the finding becomes a"
             echo "deterministic regression test — the #878 doctrine. Never bump a seed to"
             echo "turn a red run green."
+            echo
+            echo "A failure that names a millisecond budget has no seed: it is a nightly-only"
+            echo "wall-clock check (NightlyTiming, #1783). Re-run once; a second red is a real"
+            echo "slowdown in that test's code path."
           } >> "$GITHUB_STEP_SUMMARY"
