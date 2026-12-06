@@ -342,7 +342,12 @@ too: both backstops now run on every click, recognized included (a click can be 
 the #1104 stale-screen window on a DasherDirect sheet whose Compose button reads "Transfer $… to
 bank" in its action label). A recognized SCREEN is still not dropped on that scan. Both decisions
 have one owner each in `CaptureWriter` (`droppedOnSensitiveMarker`, `scrubCustomerPii`, review Z3);
-their WARNs (tag `Pipeline`) carry the marker's `MarkerLogId` + the rule id only. **The click label is a bind label (review W3):** `UiLabelNode` and
+their WARNs (tag `Pipeline`) carry the marker's `MarkerLogId` + the rule id only. **The sensitive-drop WARN is one
+per run, not per frame (#1778; a banking screen left open 78 minutes wrote 1,681):** `SensitiveDropRun` keys a run by
+(`what`, marker id, rule id), WARNs its first drop (`… — entering a drop run`) and every 100th, logs the rest at DEBUG,
+and ends it with one INFO (`Capture drop run ended: <what>, marker id '<id>', N frames over S s`, observation
+timestamps) on a different-key drop or a clean call for the same `what` (a recognized screen passes the screen
+checks). Every frame is still dropped and counted. **The click label is a bind label (review W3):** `UiLabelNode` and
 the fire-time `ownLabelsOf` both add it (one live read, `NodeClick.clickActionLabelOrNull`, no IPC).
 The corpus-wide additive claim is pinned by `CorpusNodeFieldsAdditiveTest` (X4). The TalkBack receipt the fields rest on: **no hidden Compose identifier
 exists** — TalkBack has no `AndroidComposeView`/`testTag` handling; the best anchors for an id-less

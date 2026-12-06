@@ -48,6 +48,9 @@ class CaptureWriter internal constructor(
      */
     val isEnabled: Boolean get() = captureBus.isEnabled
 
+    /** #1778: one WARN per run of sensitive drops, not one per frame. */
+    private val dropRun = SensitiveDropRun()
+
     /** A screen `FrameGate` admitted: captured as before #1722, census envelope hold included. */
     fun captureScreen(
         obs: Observation.Screen,
@@ -86,9 +89,15 @@ class CaptureWriter internal constructor(
         // screen classifies UNKNOWN and would be captured verbatim for triage
         // — scan its text and drop the capture on any sensitive marker. The
         // observation still flows (it dies at the UNKNOWN gate downstream);
-        // only the disk write is suppressed.
-        if (obs.target == UNKNOWN_TARGET &&
-            droppedOnSensitiveMarker(SensitiveTextMarkers.findMarker(event.tree), "UNKNOWN screen", ruleId = null)
+        // only the disk write is suppressed. A recognized frame skips the scan and passes, which ends an open drop
+        // run (#1778): the sensitive screen is gone.
+        val isUnknown = obs.target == UNKNOWN_TARGET
+        if (droppedOnSensitiveMarker(
+                if (isUnknown) SensitiveTextMarkers.findMarker(event.tree) else null,
+                "UNKNOWN screen",
+                ruleId = null,
+                timestampMs = obs.timestamp,
+            )
         ) return obs
         // #1148 (review rounds 1-2): the window TITLE is app-controlled text (`Activity.setTitle` /
         // `Dialog.setTitle` → `AccessibilityWindowInfo.title`) that sits OUTSIDE the tree, so no
@@ -99,11 +108,11 @@ class CaptureWriter internal constructor(
         // carries a sensitive marker (a title-only banking dialog) is dropped like a tree hit. A
         // RECOGNIZED frame is not dropped on its title — the rule vetted the tree, and dropping
         // every frame of a surface on a constant title would erase it from the corpus.
-        if (obs.target == UNKNOWN_TARGET &&
-            droppedOnSensitiveMarker(
-                event.snapshot.windowContext?.windowTitle?.let(SensitiveTextMarkers::findMarker),
+        if (droppedOnSensitiveMarker(
+                event.snapshot.windowContext?.windowTitle?.takeIf { isUnknown }?.let(SensitiveTextMarkers::findMarker),
                 "UNKNOWN screen's window title",
                 ruleId = null,
+                timestampMs = obs.timestamp,
             )
         ) return obs
         val platformId = Platform.fromPackage(event.packageName)
@@ -111,7 +120,6 @@ class CaptureWriter internal constructor(
         // #1722: the per-platform UNKNOWN capture limit, AFTER the sensitive vetoes (a dropped frame spends no slot)
         // and before the envelope build (a skipped frame costs no build). Only a frame FrameGate refused is decided
         // here; an admitted one is recorded after its offer (below), never refused, so its census hold is unchanged.
-        val isUnknown = obs.target == UNKNOWN_TARGET
         if (isUnknown && !gateAdmitted) {
             when (unknownLimiter.decide(platformId, event.tree.stableHash, obs.timestamp)) {
                 UnknownCaptureLimiter.Decision.SKIP_DUPLICATE -> {
@@ -237,7 +245,8 @@ class CaptureWriter internal constructor(
         // observation still flows; only the disk write is suppressed. (A recognized SCREEN is still
         // not dropped on this scan — its rule vetted the whole tree; a click rule vets one label.)
         val clickKind = if (obs.target == UNKNOWN_TARGET) "UNKNOWN click" else "recognized click"
-        if (droppedOnSensitiveMarker(SensitiveTextMarkers.findMarker(event.node), clickKind, obs.ruleId)) return obs
+        val clickMarker = SensitiveTextMarkers.findMarker(event.node)
+        if (droppedOnSensitiveMarker(clickMarker, clickKind, obs.ruleId, obs.timestamp)) return obs
         // #910: the click envelope INHERITS the redact of the rule that recognized the
         // screen the tap landed on. A tapped node is serialized in ISOLATION — the
         // fielded leak was a `customer_name` row on a recognized `pickup_post_arrival_multi`
@@ -303,17 +312,18 @@ class CaptureWriter internal constructor(
     // The UNKNOWN-envelope customer scrub itself is [scrubUnknownTree] below (three scans since #919, plus the #1116 address-block backstop).
     /**
      * #1147 review Z1/Z3 — THE dasher-sensitive drop decision shared by the screen tree, the screen's
-     * window title and every click: on a [marker] hit, count it, WARN (tag `Pipeline`, the marker's
-     * log-safe id + the rule id only — #862, never the value or the marker verbatim) and return true
-     * so the caller suppresses the envelope. The observation itself always flows.
+     * window title and every click: on a [marker] hit, count it and return true so the caller
+     * suppresses the envelope. The observation itself always flows. The log goes through [dropRun]
+     * (#1778): one WARN per run of drops (tag `Pipeline`, the marker's log-safe id + the rule id only —
+     * #862, never the value or the marker verbatim), and a clean call ends the run with one INFO.
      */
-    private fun droppedOnSensitiveMarker(marker: String?, what: String, ruleId: String?): Boolean {
-        if (marker == null) return false
+    private fun droppedOnSensitiveMarker(marker: String?, what: String, ruleId: String?, timestampMs: Long): Boolean {
+        if (marker == null) {
+            dropRun.onPass(what, timestampMs)
+            return false
+        }
         stats.onScrubbedUnknownCapture()
-        Timber.tag("Pipeline").w(
-            "Capture scrubbed: %s hit sensitive marker id '%s' (ruleId=%s)",
-            what, MarkerLogId.of(marker), ruleId ?: "-",
-        )
+        dropRun.onDrop(what, MarkerLogId.of(marker), ruleId, timestampMs)
         return true
     }
 
