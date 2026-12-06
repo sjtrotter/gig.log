@@ -35,7 +35,7 @@ import java.util.Locale
  * #503 slice 3b: pre-create one customer-TBD dropoff placeholder per order an accepted offer
  * covers, so a Job owns ordered dropoffs for a stack (not just a single drop). Each dropoff
  * screen later RESOLVES its customer onto the next open placeholder by name (slice 3 + 3b-2).
- * The count comes from the offer's parsed order list (fallback 1 when the offer wasn't parsed);
+ * The count is [AcceptInputs.dropoffCount] (order rows, or a TOTAL card's stated drops when larger, #1776);
  * ids are minted at [startOffset]..[startOffset]+count-1 off the region's mint counter, which the
  * caller advances past in the same copy().
  *
@@ -75,10 +75,15 @@ internal data class AcceptInputs(
     /** Raw per-order store hints (`orders.map { storeName }`); empty when the offer wasn't parsed. */
     val storeHints: List<String>,
     /**
-     * One dropoff placeholder per listed order (the FRESH-mint count, also for an INCREMENTAL card
-     * reaching `mintFreshJobFromAccept` with no active job — there the card's whole-route listing IS
-     * the job, so one drop per row is right); fallback 1 when the offer wasn't parsed.
-     * `appendAddOn` derives its own count from [stopCount] instead (#1304).
+     * The dropoff placeholders this accept mints: the larger of the listed order rows and, on a TOTAL card only,
+     * the card's own stated drop count (`ParsedOffer.dropoffCount`, #1776: `Shop for 2 orders` at one store is one
+     * row but two drops), floored at 1; fallback 1 when the offer wasn't parsed. A stated count outside
+     * 1..[AddOnStops.MAX_ADDON_STOPS] is ignored. The larger value wins so a one-customer two-store card (one drop
+     * stated, two rows) keeps its per-row placeholders, which the #749 coverage arm pairs with its pickups. This is
+     * the FRESH-mint count, also for an INCREMENTAL card reaching `mintFreshJobFromAccept` with no active job (there
+     * the card's whole-route listing IS the job, so one drop per row is right; its stated count is never read, since
+     * an INCREMENTAL card describes the route with the owned order included). `appendAddOn` derives an INCREMENTAL
+     * add-on's count from [stopCount] instead (#1304).
      */
     val dropoffCount: Int,
     /** #1304: the INCREMENTAL card's `+N stops` — pickups + dropoffs added; null when unparsed. */
@@ -105,6 +110,10 @@ internal fun PlatformRegionStepper.acceptInputsFromPending(pending: PendingOffer
     // before `payKnown` existed (a recovered pending or pooled offer), and the #691 offer-pay estimate never stamps $0.
     val scoredEval = totalEval?.takeIf { it.hasDistanceMetrics }
     val storeHints = parsedOffer?.orders?.map { it.storeName } ?: emptyList()
+    // #1776: the card's stated drop stops, TOTAL only (an INCREMENTAL card counts the owned order too) and only within
+    // a real route's range; untrusted card text outside it is treated as unparsed.
+    val cardDrops = parsedOffer?.dropoffCount
+        ?.takeIf { basis == OfferQuoteBasis.TOTAL && it in 1..AddOnStops.MAX_ADDON_STOPS }
     return AcceptInputs(
         offerHash = pending?.offerHash,
         economics = AcceptedOfferEconomics(
@@ -139,7 +148,7 @@ internal fun PlatformRegionStepper.acceptInputsFromPending(pending: PendingOffer
             offerInstanceId = pending?.instanceKey,
         ),
         storeHints = storeHints,
-        dropoffCount = storeHints.size.takeIf { it > 0 } ?: 1,
+        dropoffCount = maxOf(storeHints.size, cardDrops ?: 0).coerceAtLeast(1),
         stopCount = parsedOffer?.stopCount,
         offerScope = parsedOffer?.effectiveScope,
     )
@@ -319,7 +328,7 @@ internal fun PlatformRegionStepper.appendAddOn(
     val newStoreHints = newStores(ownedStoreKeys(existing.tasks), hints)
     val addOnPickupHints = hints.filter { it.lowercase(Locale.ROOT) !in openPickupHints }
     // #1304: an INCREMENTAL card lists the OWNED order beside the new one, so `orders.size` over-mints.
-    // +N stops minus stores new to the route gives added drops; TOTAL keeps its per-order count.
+    // +N stops minus stores new to the route gives added drops; TOTAL keeps its own count (rows or stated drops).
     // A null `stopCount` (a route with 3+ digits the bounded regex refuses, or a journal row replayed
     // from before #1304) → ONE drop, never `orders.size`.
     // Floored at ONE, never zero (review of PR #1305): an add-on is by definition at least one new order,

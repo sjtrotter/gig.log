@@ -72,6 +72,7 @@ Five items the dev confirmed on 2026-10-07. Each full item appears once, with it
 - [An offer card with no store address line is recognized (#1734)](checklist/open/1734-offer-card-no-address-recognized.md)
 - [The going-to-store sheet's store name is the store (#1396)](checklist/open/1396-going-to-store-sheet-store-name.md)
 - [A two-order shop offer reads as a shop (#1528)](checklist/open/1528-two-order-shop-offer-reads-as-a-shop.md)
+- [A two-order shop stays one job until both customers are delivered (#1776)](checklist/open/1776-two-order-shop-drop-count.md)
 - [The Play build's screen reading card (#170, #1413)](checklist/open/170-play-build-screen-reading-card.md)
 - [The Play build does not read an Uber offer pop-up (#1413)](checklist/open/1413-play-build-uber-offer-not-read.md)
 - [A recognition incident posts one notice and shows on Home (#1560)](checklist/open/1560-recognition-incident-notice.md)
