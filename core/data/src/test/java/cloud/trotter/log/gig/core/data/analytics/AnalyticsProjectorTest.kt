@@ -771,7 +771,7 @@ class AnalyticsProjectorTest {
             watermarkSequenceId = analyticsDao.getWatermark()!!.watermarkSequenceId, projectorVersion = 15))
         projector().catchUp()
         assertEquals(row, analyticsDao.deliveryRecord(seq))
-        assertEquals(21, analyticsDao.getWatermark()!!.projectorVersion)
+        assertEquals(22, analyticsDao.getWatermark()!!.projectorVersion)
     }
 
     @Test
@@ -913,7 +913,7 @@ class AnalyticsProjectorTest {
         analyticsDao.upsertDelivery(initial.copy(netProfit = null))
         analyticsDao.setWatermark(AnalyticsProjectionStateEntity(watermarkSequenceId = seq, projectorVersion = 11))
         projector().catchUp()
-        assertEquals(21, analyticsDao.getWatermark()!!.projectorVersion)
+        assertEquals(22, analyticsDao.getWatermark()!!.projectorVersion)
         assertEquals(initial, analyticsDao.deliveryRecord(seq))
 
         insert(
@@ -1471,7 +1471,7 @@ class AnalyticsProjectorTest {
         assertEquals("SUSPECT_FULL_RECEIPT", repaired.payBasis)
         assertNull("the blocked correction stamps no ownership", repaired.driverAdjustedAt)
         assertEquals(suspect, repaired)
-        assertEquals(21, analyticsDao.getWatermark()!!.projectorVersion)
+        assertEquals(22, analyticsDao.getWatermark()!!.projectorVersion)
     }
 
     /** A prior identity-bearing drop of J1, then an identity-less whole-receipt drop → SUSPECT_FULL_RECEIPT. */
@@ -2097,7 +2097,7 @@ class AnalyticsProjectorTest {
         projector().catchUp()
         assertEquals(rows, dao.observations(AppEventType.OFFER_ACCEPTED.name).first())
         assertEquals(learned, TimeConstantRepository(dao).learnedTimeConstants.first())
-        assertEquals(21, analyticsDao.getWatermark()!!.projectorVersion)
+        assertEquals(22, analyticsDao.getWatermark()!!.projectorVersion)
     }
 
     @Test
