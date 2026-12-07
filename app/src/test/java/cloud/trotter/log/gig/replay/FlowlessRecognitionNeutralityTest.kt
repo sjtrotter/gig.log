@@ -140,6 +140,21 @@ class FlowlessRecognitionNeutralityTest {
     }
 
     /**
+     * #1726 — Uber's Trip Details page and Earnings Activity feed, recognized so their captures mask the drop-off
+     * street and the map's coordinates. Trip Details shows a trip's real pay, and placing it on a delivery is #1726's
+     * second step; these pin that recognizing the pages placed nothing.
+     */
+    @Test
+    fun `the Uber Trip Details frames recognize, carry no flow, and leave PlatformRegion untouched (#1726)`() {
+        assertFlowlessAndNeutral("snapshots/trip_details", "uber.screen.trip_details")
+    }
+
+    @Test
+    fun `the Uber Activity Feed frames recognize, carry no flow, and leave PlatformRegion untouched (#1726)`() {
+        assertFlowlessAndNeutral("snapshots/activity_feed", "uber.screen.activity_feed")
+    }
+
+    /**
      * #1079 — two more recognize-only surfaces from DoorDash 8.95.6: the alcohol-flow warning
      * sheet and the mid-render going-to-store sheet (the latter recognized so its `Delivery for`
      * customer row is masked by a rule rather than only by the UNKNOWN-path backstop). Whether

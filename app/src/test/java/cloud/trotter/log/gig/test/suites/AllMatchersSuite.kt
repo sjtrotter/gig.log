@@ -15,6 +15,8 @@ import cloud.trotter.log.gig.core.pipeline.rules.CaptureRedactionCorpusTest
 import cloud.trotter.log.gig.core.pipeline.rules.InstacartBatchOfferRecognitionTest
 import cloud.trotter.log.gig.core.pipeline.rules.InstacartOnlineOfflineRecognitionTest
 import cloud.trotter.log.gig.core.pipeline.rules.OfferTimeDeclarationGuardTest
+import cloud.trotter.log.gig.core.pipeline.rules.UberTripBeltRedactTest
+import cloud.trotter.log.gig.core.pipeline.rules.UberTripDetailsRecognitionTest
 import cloud.trotter.log.gig.core.pipeline.rules.UberTripRadarBoardRedactTest
 import cloud.trotter.log.gig.core.pipeline.rules.CurrencyShapePinTest
 import cloud.trotter.log.gig.core.pipeline.rules.DashSummaryReanchorTest
@@ -246,5 +248,7 @@ import org.junit.runners.Suite
     PickupInstructionBodyRedactTest::class,
     DoorDashHome8107ReanchorTest::class,
     EarningsCatchallParityTest::class,
+    UberTripBeltRedactTest::class,
+    UberTripDetailsRecognitionTest::class,
 )
 class AllMatchersSuite

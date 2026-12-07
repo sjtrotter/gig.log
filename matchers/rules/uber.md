@@ -25,8 +25,11 @@ recognition strategy below doesn't decompose cleanly into separable screen famil
 | `shop_and_pay_*` | Shop-and-deliver order list + checkout |
 | `post_trip` / `session_summary` | End-of-trip and end-of-session summaries |
 | `earnings_activity` | Earnings/activity screen |
+| `trip_details` / `activity_feed` | The Earnings tab's Trip Details page and Activity Feed web views: recognize-and-redact only, nothing read (#1726) |
 | `active_trip` / `awaiting_offer` / `idle_map` / `home_dashboard` | The online/offline + trip-active state surfaces (see below) |
 | `notifications.*` | System notifications, incl. the persistent "you're online" push and per-leg trip pushes |
+
+**The trip belt (#1727, #1726).** Every non-sensitive screen rule carries the same six `redact` entries, the two plain masks first and the rest last (see `uber.screen.active_trip`'s comment): the Trip Details map URL, `Customer note: `, the navigation line, the current street, and the cross-street and `, <City>` drop-off entries. The trip view, the Earnings pages and the idle map share one window, so any rule can win a frame carrying another surface's nodes. A new screen rule copies the belt; `UberTripBeltRedactTest` fails until it does.
 
 ## Recognition strategy: affordance-set matching, not exact tree match
 

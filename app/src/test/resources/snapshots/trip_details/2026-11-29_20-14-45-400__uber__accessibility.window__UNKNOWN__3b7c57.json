@@ -1,0 +1,2024 @@
+{
+  "captureId": "00000000-0000-4000-8000-000000000000",
+  "pipelineId": "accessibility.window",
+  "schemaId": "uinode.v1",
+  "timestamp": 1796004885387,
+  "platform": "uber",
+  "ruleId": null,
+  "classificationName": "UNKNOWN",
+  "metadata": {
+    "engineVersion": 1,
+    "rulesetFormatVersion": 2,
+    "rulesetReleaseTag": "dev",
+    "pipelineVersions": {
+      "accessibility": 1,
+      "accessibility.window": 1,
+      "accessibility.click": 1,
+      "accessibility.long_click": 1,
+      "accessibility.scroll": 1,
+      "accessibility.focus": 1,
+      "notification": 1
+    },
+    "stateMachineApiVersion": "1.0",
+    "appVersion": "0.233.1+c6dd0b74",
+    "deviceFingerprint": "vendor/device/device:16/BUILD.000000.000/1:user/release-keys",
+    "platformAppVersion": "4.607.10000"
+  },
+  "payload": {
+    "class": "android.widget.FrameLayout",
+    "isEnabled": true,
+    "bounds": {
+      "left": 0,
+      "top": 0,
+      "right": 1080,
+      "bottom": 2400
+    },
+    "children": [
+      {
+        "class": "android.widget.LinearLayout",
+        "isEnabled": true,
+        "bounds": {
+          "left": 0,
+          "top": 0,
+          "right": 1080,
+          "bottom": 2400
+        },
+        "children": [
+          {
+            "class": "android.widget.FrameLayout",
+            "isEnabled": true,
+            "bounds": {
+              "left": 0,
+              "top": 0,
+              "right": 1080,
+              "bottom": 2400
+            },
+            "children": [
+              {
+                "id": "com.ubercab.driver:id/action_bar_root",
+                "class": "android.widget.LinearLayout",
+                "isEnabled": true,
+                "bounds": {
+                  "left": 0,
+                  "top": 0,
+                  "right": 1080,
+                  "bottom": 2400
+                },
+                "children": [
+                  {
+                    "id": "android:id/content",
+                    "class": "android.widget.FrameLayout",
+                    "isEnabled": true,
+                    "bounds": {
+                      "left": 0,
+                      "top": 0,
+                      "right": 1080,
+                      "bottom": 2400
+                    },
+                    "children": [
+                      {
+                        "id": "com.ubercab.driver:id/rootView",
+                        "class": "android.widget.FrameLayout",
+                        "isEnabled": true,
+                        "bounds": {
+                          "left": 0,
+                          "top": 0,
+                          "right": 1080,
+                          "bottom": 2400
+                        },
+                        "children": [
+                          {
+                            "class": "android.view.ViewGroup",
+                            "isEnabled": true,
+                            "bounds": {
+                              "left": 0,
+                              "top": 0,
+                              "right": 1080,
+                              "bottom": 2400
+                            },
+                            "children": [
+                              {
+                                "class": "android.widget.FrameLayout",
+                                "isEnabled": true,
+                                "bounds": {
+                                  "left": 0,
+                                  "top": 0,
+                                  "right": 1080,
+                                  "bottom": 2400
+                                },
+                                "children": [
+                                  {
+                                    "class": "android.widget.FrameLayout",
+                                    "isEnabled": true,
+                                    "bounds": {
+                                      "left": 0,
+                                      "top": 0,
+                                      "right": 1080,
+                                      "bottom": 2400
+                                    },
+                                    "children": [
+                                      {
+                                        "id": "com.ubercab.driver:id/online_view_container",
+                                        "class": "android.view.ViewGroup",
+                                        "isEnabled": true,
+                                        "bounds": {
+                                          "left": 0,
+                                          "top": 0,
+                                          "right": 1080,
+                                          "bottom": 2400
+                                        }
+                                      },
+                                      {
+                                        "class": "android.widget.LinearLayout",
+                                        "isEnabled": true,
+                                        "bounds": {
+                                          "left": 0,
+                                          "top": 0,
+                                          "right": 1080,
+                                          "bottom": 2400
+                                        },
+                                        "children": [
+                                          {
+                                            "id": "com.ubercab.driver:id/system_banner_container",
+                                            "class": "android.widget.FrameLayout",
+                                            "isEnabled": true,
+                                            "visible": false,
+                                            "bounds": {
+                                              "left": 0,
+                                              "top": 0,
+                                              "right": 1080,
+                                              "bottom": 0
+                                            }
+                                          },
+                                          {
+                                            "id": "com.ubercab.driver:id/glide_container",
+                                            "class": "android.widget.FrameLayout",
+                                            "isEnabled": true,
+                                            "bounds": {
+                                              "left": 0,
+                                              "top": 0,
+                                              "right": 1080,
+                                              "bottom": 2400
+                                            },
+                                            "children": [
+                                              {
+                                                "id": "com.ubercab.driver:id/glide_background_container",
+                                                "class": "android.widget.FrameLayout",
+                                                "isEnabled": true,
+                                                "bounds": {
+                                                  "left": 0,
+                                                  "top": 0,
+                                                  "right": 1080,
+                                                  "bottom": 2400
+                                                },
+                                                "children": [
+                                                  {
+                                                    "id": "com.ubercab.driver:id/rxmap",
+                                                    "class": "android.view.ViewGroup",
+                                                    "isEnabled": true,
+                                                    "bounds": {
+                                                      "left": 0,
+                                                      "top": 0,
+                                                      "right": 1080,
+                                                      "bottom": 2400
+                                                    },
+                                                    "children": [
+                                                      {
+                                                        "id": "com.ubercab.driver:id/annotations",
+                                                        "class": "android.view.ViewGroup",
+                                                        "isEnabled": true,
+                                                        "bounds": {
+                                                          "left": 0,
+                                                          "top": 0,
+                                                          "right": 1080,
+                                                          "bottom": 2400
+                                                        }
+                                                      },
+                                                      {
+                                                        "id": "com.ubercab.driver:id/map",
+                                                        "class": "android.widget.FrameLayout",
+                                                        "isEnabled": true,
+                                                        "bounds": {
+                                                          "left": 0,
+                                                          "top": 0,
+                                                          "right": 1080,
+                                                          "bottom": 2400
+                                                        },
+                                                        "children": [
+                                                          {
+                                                            "class": "android.widget.FrameLayout",
+                                                            "isClickable": true,
+                                                            "isEnabled": true,
+                                                            "clickAction": true,
+                                                            "focusable": true,
+                                                            "bounds": {
+                                                              "left": 0,
+                                                              "top": 0,
+                                                              "right": 1080,
+                                                              "bottom": 2400
+                                                            },
+                                                            "children": [
+                                                              {
+                                                                "class": "android.view.TextureView",
+                                                                "isEnabled": true,
+                                                                "bounds": {
+                                                                  "left": 0,
+                                                                  "top": 0,
+                                                                  "right": 1080,
+                                                                  "bottom": 2400
+                                                                }
+                                                              },
+                                                              {
+                                                                "class": "android.widget.FrameLayout",
+                                                                "isEnabled": true,
+                                                                "bounds": {
+                                                                  "left": 0,
+                                                                  "top": 0,
+                                                                  "right": 1080,
+                                                                  "bottom": 2400
+                                                                },
+                                                                "children": [
+                                                                  {
+                                                                    "id": "com.ubercab.driver:id/map_marker",
+                                                                    "class": "android.view.ViewGroup",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "visible": false,
+                                                                    "focusable": true,
+                                                                    "srFocusable": true,
+                                                                    "bounds": {
+                                                                      "left": 1088,
+                                                                      "top": 2286,
+                                                                      "right": 1080,
+                                                                      "bottom": 2339
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_pin_head",
+                                                                        "class": "android.view.ViewGroup",
+                                                                        "isEnabled": true,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "left": 1088,
+                                                                          "top": 2286,
+                                                                          "right": 1080,
+                                                                          "bottom": 2339
+                                                                        },
+                                                                        "children": [
+                                                                          {
+                                                                            "id": "com.ubercab.driver:id/leading_icon",
+                                                                            "class": "android.widget.ImageView",
+                                                                            "isEnabled": true,
+                                                                            "visible": false,
+                                                                            "bounds": {
+                                                                              "left": 1101,
+                                                                              "top": 2299,
+                                                                              "right": 1080,
+                                                                              "bottom": 2326
+                                                                            }
+                                                                          }
+                                                                        ]
+                                                                      },
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_needle_view",
+                                                                        "class": "android.view.View",
+                                                                        "isEnabled": true,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "left": 1110,
+                                                                          "top": 2336,
+                                                                          "right": 1080,
+                                                                          "bottom": 2336
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "com.ubercab.driver:id/map_marker",
+                                                                    "class": "android.view.ViewGroup",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "visible": false,
+                                                                    "focusable": true,
+                                                                    "srFocusable": true,
+                                                                    "bounds": {
+                                                                      "left": 1153,
+                                                                      "top": 2046,
+                                                                      "right": 1080,
+                                                                      "bottom": 2099
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_pin_head",
+                                                                        "class": "android.view.ViewGroup",
+                                                                        "isEnabled": true,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "left": 1153,
+                                                                          "top": 2046,
+                                                                          "right": 1080,
+                                                                          "bottom": 2099
+                                                                        },
+                                                                        "children": [
+                                                                          {
+                                                                            "id": "com.ubercab.driver:id/leading_icon",
+                                                                            "class": "android.widget.ImageView",
+                                                                            "isEnabled": true,
+                                                                            "visible": false,
+                                                                            "bounds": {
+                                                                              "left": 1166,
+                                                                              "top": 2059,
+                                                                              "right": 1080,
+                                                                              "bottom": 2086
+                                                                            }
+                                                                          }
+                                                                        ]
+                                                                      },
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_needle_view",
+                                                                        "class": "android.view.View",
+                                                                        "isEnabled": true,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "left": 1175,
+                                                                          "top": 2096,
+                                                                          "right": 1080,
+                                                                          "bottom": 2096
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "com.ubercab.driver:id/map_marker",
+                                                                    "class": "android.view.ViewGroup",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "focusable": true,
+                                                                    "srFocusable": true,
+                                                                    "bounds": {
+                                                                      "left": 242,
+                                                                      "top": 1543,
+                                                                      "right": 295,
+                                                                      "bottom": 1596
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_pin_head",
+                                                                        "class": "android.view.ViewGroup",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                          "left": 242,
+                                                                          "top": 1543,
+                                                                          "right": 295,
+                                                                          "bottom": 1596
+                                                                        },
+                                                                        "children": [
+                                                                          {
+                                                                            "id": "com.ubercab.driver:id/leading_icon",
+                                                                            "class": "android.widget.ImageView",
+                                                                            "isEnabled": true,
+                                                                            "bounds": {
+                                                                              "left": 255,
+                                                                              "top": 1556,
+                                                                              "right": 282,
+                                                                              "bottom": 1583
+                                                                            }
+                                                                          }
+                                                                        ]
+                                                                      },
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_needle_view",
+                                                                        "class": "android.view.View",
+                                                                        "isEnabled": true,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "left": 264,
+                                                                          "top": 1593,
+                                                                          "right": 273,
+                                                                          "bottom": 1593
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "com.ubercab.driver:id/map_marker",
+                                                                    "class": "android.view.ViewGroup",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "visible": false,
+                                                                    "focusable": true,
+                                                                    "srFocusable": true,
+                                                                    "bounds": {
+                                                                      "left": 0,
+                                                                      "top": 449,
+                                                                      "right": -17,
+                                                                      "bottom": 502
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_pin_head",
+                                                                        "class": "android.view.ViewGroup",
+                                                                        "isEnabled": true,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "left": 0,
+                                                                          "top": 449,
+                                                                          "right": -17,
+                                                                          "bottom": 502
+                                                                        },
+                                                                        "children": [
+                                                                          {
+                                                                            "id": "com.ubercab.driver:id/leading_icon",
+                                                                            "class": "android.widget.ImageView",
+                                                                            "isEnabled": true,
+                                                                            "visible": false,
+                                                                            "bounds": {
+                                                                              "left": 0,
+                                                                              "top": 462,
+                                                                              "right": -30,
+                                                                              "bottom": 489
+                                                                            }
+                                                                          }
+                                                                        ]
+                                                                      },
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_needle_view",
+                                                                        "class": "android.view.View",
+                                                                        "isEnabled": true,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "left": 0,
+                                                                          "top": 499,
+                                                                          "right": -39,
+                                                                          "bottom": 499
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "com.ubercab.driver:id/map_marker",
+                                                                    "class": "android.view.ViewGroup",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "visible": false,
+                                                                    "focusable": true,
+                                                                    "srFocusable": true,
+                                                                    "bounds": {
+                                                                      "left": 0,
+                                                                      "top": 2429,
+                                                                      "right": -3,
+                                                                      "bottom": 2400
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_pin_head",
+                                                                        "class": "android.view.ViewGroup",
+                                                                        "isEnabled": true,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "left": 0,
+                                                                          "top": 2429,
+                                                                          "right": -3,
+                                                                          "bottom": 2400
+                                                                        },
+                                                                        "children": [
+                                                                          {
+                                                                            "id": "com.ubercab.driver:id/leading_icon",
+                                                                            "class": "android.widget.ImageView",
+                                                                            "isEnabled": true,
+                                                                            "visible": false,
+                                                                            "bounds": {
+                                                                              "left": 0,
+                                                                              "top": 2442,
+                                                                              "right": -16,
+                                                                              "bottom": 2400
+                                                                            }
+                                                                          }
+                                                                        ]
+                                                                      },
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_needle_view",
+                                                                        "class": "android.view.View",
+                                                                        "isEnabled": true,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "left": 0,
+                                                                          "top": 2479,
+                                                                          "right": -25,
+                                                                          "bottom": 2400
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "com.ubercab.driver:id/map_marker",
+                                                                    "class": "android.view.ViewGroup",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "focusable": true,
+                                                                    "srFocusable": true,
+                                                                    "bounds": {
+                                                                      "left": 270,
+                                                                      "top": 1175,
+                                                                      "right": 323,
+                                                                      "bottom": 1228
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_pin_head",
+                                                                        "class": "android.view.ViewGroup",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                          "left": 270,
+                                                                          "top": 1175,
+                                                                          "right": 323,
+                                                                          "bottom": 1228
+                                                                        },
+                                                                        "children": [
+                                                                          {
+                                                                            "id": "com.ubercab.driver:id/leading_icon",
+                                                                            "class": "android.widget.ImageView",
+                                                                            "isEnabled": true,
+                                                                            "bounds": {
+                                                                              "left": 283,
+                                                                              "top": 1188,
+                                                                              "right": 310,
+                                                                              "bottom": 1215
+                                                                            }
+                                                                          }
+                                                                        ]
+                                                                      },
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_needle_view",
+                                                                        "class": "android.view.View",
+                                                                        "isEnabled": true,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "left": 292,
+                                                                          "top": 1225,
+                                                                          "right": 301,
+                                                                          "bottom": 1225
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "com.ubercab.driver:id/map_marker",
+                                                                    "class": "android.view.ViewGroup",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "focusable": true,
+                                                                    "srFocusable": true,
+                                                                    "bounds": {
+                                                                      "left": 13,
+                                                                      "top": 927,
+                                                                      "right": 66,
+                                                                      "bottom": 980
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_pin_head",
+                                                                        "class": "android.view.ViewGroup",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                          "left": 13,
+                                                                          "top": 927,
+                                                                          "right": 66,
+                                                                          "bottom": 980
+                                                                        },
+                                                                        "children": [
+                                                                          {
+                                                                            "id": "com.ubercab.driver:id/leading_icon",
+                                                                            "class": "android.widget.ImageView",
+                                                                            "isEnabled": true,
+                                                                            "bounds": {
+                                                                              "left": 26,
+                                                                              "top": 940,
+                                                                              "right": 53,
+                                                                              "bottom": 967
+                                                                            }
+                                                                          }
+                                                                        ]
+                                                                      },
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_needle_view",
+                                                                        "class": "android.view.View",
+                                                                        "isEnabled": true,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "left": 35,
+                                                                          "top": 977,
+                                                                          "right": 44,
+                                                                          "bottom": 977
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "com.ubercab.driver:id/map_marker",
+                                                                    "class": "android.view.ViewGroup",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "focusable": true,
+                                                                    "srFocusable": true,
+                                                                    "bounds": {
+                                                                      "left": 842,
+                                                                      "top": 2321,
+                                                                      "right": 895,
+                                                                      "bottom": 2374
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_pin_head",
+                                                                        "class": "android.view.ViewGroup",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                          "left": 842,
+                                                                          "top": 2321,
+                                                                          "right": 895,
+                                                                          "bottom": 2374
+                                                                        },
+                                                                        "children": [
+                                                                          {
+                                                                            "id": "com.ubercab.driver:id/leading_icon",
+                                                                            "class": "android.widget.ImageView",
+                                                                            "isEnabled": true,
+                                                                            "bounds": {
+                                                                              "left": 855,
+                                                                              "top": 2334,
+                                                                              "right": 882,
+                                                                              "bottom": 2361
+                                                                            }
+                                                                          }
+                                                                        ]
+                                                                      },
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_needle_view",
+                                                                        "class": "android.view.View",
+                                                                        "isEnabled": true,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "left": 864,
+                                                                          "top": 2371,
+                                                                          "right": 873,
+                                                                          "bottom": 2371
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "com.ubercab.driver:id/map_marker",
+                                                                    "class": "android.view.ViewGroup",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "focusable": true,
+                                                                    "srFocusable": true,
+                                                                    "bounds": {
+                                                                      "left": 380,
+                                                                      "top": 2065,
+                                                                      "right": 433,
+                                                                      "bottom": 2118
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_pin_head",
+                                                                        "class": "android.view.ViewGroup",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                          "left": 380,
+                                                                          "top": 2065,
+                                                                          "right": 433,
+                                                                          "bottom": 2118
+                                                                        },
+                                                                        "children": [
+                                                                          {
+                                                                            "id": "com.ubercab.driver:id/leading_icon",
+                                                                            "class": "android.widget.ImageView",
+                                                                            "isEnabled": true,
+                                                                            "bounds": {
+                                                                              "left": 393,
+                                                                              "top": 2078,
+                                                                              "right": 420,
+                                                                              "bottom": 2105
+                                                                            }
+                                                                          }
+                                                                        ]
+                                                                      },
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_needle_view",
+                                                                        "class": "android.view.View",
+                                                                        "isEnabled": true,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "left": 402,
+                                                                          "top": 2115,
+                                                                          "right": 411,
+                                                                          "bottom": 2115
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "com.ubercab.driver:id/map_marker",
+                                                                    "class": "android.view.ViewGroup",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "focusable": true,
+                                                                    "srFocusable": true,
+                                                                    "bounds": {
+                                                                      "left": 61,
+                                                                      "top": 706,
+                                                                      "right": 114,
+                                                                      "bottom": 759
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_pin_head",
+                                                                        "class": "android.view.ViewGroup",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                          "left": 61,
+                                                                          "top": 706,
+                                                                          "right": 114,
+                                                                          "bottom": 759
+                                                                        },
+                                                                        "children": [
+                                                                          {
+                                                                            "id": "com.ubercab.driver:id/leading_icon",
+                                                                            "class": "android.widget.ImageView",
+                                                                            "isEnabled": true,
+                                                                            "bounds": {
+                                                                              "left": 74,
+                                                                              "top": 719,
+                                                                              "right": 101,
+                                                                              "bottom": 746
+                                                                            }
+                                                                          }
+                                                                        ]
+                                                                      },
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_needle_view",
+                                                                        "class": "android.view.View",
+                                                                        "isEnabled": true,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "left": 83,
+                                                                          "top": 756,
+                                                                          "right": 92,
+                                                                          "bottom": 756
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "com.ubercab.driver:id/map_marker",
+                                                                    "class": "android.view.ViewGroup",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "focusable": true,
+                                                                    "srFocusable": true,
+                                                                    "bounds": {
+                                                                      "left": 410,
+                                                                      "top": 1235,
+                                                                      "right": 463,
+                                                                      "bottom": 1288
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_pin_head",
+                                                                        "class": "android.view.ViewGroup",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                          "left": 410,
+                                                                          "top": 1235,
+                                                                          "right": 463,
+                                                                          "bottom": 1288
+                                                                        },
+                                                                        "children": [
+                                                                          {
+                                                                            "id": "com.ubercab.driver:id/leading_icon",
+                                                                            "class": "android.widget.ImageView",
+                                                                            "isEnabled": true,
+                                                                            "bounds": {
+                                                                              "left": 423,
+                                                                              "top": 1248,
+                                                                              "right": 450,
+                                                                              "bottom": 1275
+                                                                            }
+                                                                          }
+                                                                        ]
+                                                                      },
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_needle_view",
+                                                                        "class": "android.view.View",
+                                                                        "isEnabled": true,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "left": 432,
+                                                                          "top": 1285,
+                                                                          "right": 441,
+                                                                          "bottom": 1285
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "com.ubercab.driver:id/map_marker",
+                                                                    "class": "android.view.ViewGroup",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "focusable": true,
+                                                                    "srFocusable": true,
+                                                                    "bounds": {
+                                                                      "left": 847,
+                                                                      "top": 1819,
+                                                                      "right": 900,
+                                                                      "bottom": 1872
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_pin_head",
+                                                                        "class": "android.view.ViewGroup",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                          "left": 847,
+                                                                          "top": 1819,
+                                                                          "right": 900,
+                                                                          "bottom": 1872
+                                                                        },
+                                                                        "children": [
+                                                                          {
+                                                                            "id": "com.ubercab.driver:id/leading_icon",
+                                                                            "class": "android.widget.ImageView",
+                                                                            "isEnabled": true,
+                                                                            "bounds": {
+                                                                              "left": 860,
+                                                                              "top": 1832,
+                                                                              "right": 887,
+                                                                              "bottom": 1859
+                                                                            }
+                                                                          }
+                                                                        ]
+                                                                      },
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_needle_view",
+                                                                        "class": "android.view.View",
+                                                                        "isEnabled": true,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "left": 869,
+                                                                          "top": 1869,
+                                                                          "right": 878,
+                                                                          "bottom": 1869
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "com.ubercab.driver:id/map_marker",
+                                                                    "class": "android.view.ViewGroup",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "focusable": true,
+                                                                    "srFocusable": true,
+                                                                    "bounds": {
+                                                                      "left": 671,
+                                                                      "top": 1656,
+                                                                      "right": 724,
+                                                                      "bottom": 1709
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_pin_head",
+                                                                        "class": "android.view.ViewGroup",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                          "left": 671,
+                                                                          "top": 1656,
+                                                                          "right": 724,
+                                                                          "bottom": 1709
+                                                                        },
+                                                                        "children": [
+                                                                          {
+                                                                            "id": "com.ubercab.driver:id/leading_icon",
+                                                                            "class": "android.widget.ImageView",
+                                                                            "isEnabled": true,
+                                                                            "bounds": {
+                                                                              "left": 684,
+                                                                              "top": 1669,
+                                                                              "right": 711,
+                                                                              "bottom": 1696
+                                                                            }
+                                                                          }
+                                                                        ]
+                                                                      },
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_needle_view",
+                                                                        "class": "android.view.View",
+                                                                        "isEnabled": true,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "left": 693,
+                                                                          "top": 1706,
+                                                                          "right": 702,
+                                                                          "bottom": 1706
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "com.ubercab.driver:id/map_marker",
+                                                                    "class": "android.view.ViewGroup",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "visible": false,
+                                                                    "focusable": true,
+                                                                    "srFocusable": true,
+                                                                    "bounds": {
+                                                                      "left": 532,
+                                                                      "top": 0,
+                                                                      "right": 585,
+                                                                      "bottom": 2
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_pin_head",
+                                                                        "class": "android.view.ViewGroup",
+                                                                        "isEnabled": true,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "left": 532,
+                                                                          "top": 0,
+                                                                          "right": 585,
+                                                                          "bottom": 2
+                                                                        },
+                                                                        "children": [
+                                                                          {
+                                                                            "id": "com.ubercab.driver:id/leading_icon",
+                                                                            "class": "android.widget.ImageView",
+                                                                            "isEnabled": true,
+                                                                            "visible": false,
+                                                                            "bounds": {
+                                                                              "left": 545,
+                                                                              "top": 0,
+                                                                              "right": 572,
+                                                                              "bottom": -11
+                                                                            }
+                                                                          }
+                                                                        ]
+                                                                      },
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_needle_view",
+                                                                        "class": "android.view.View",
+                                                                        "isEnabled": true,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "left": 554,
+                                                                          "top": 0,
+                                                                          "right": 563,
+                                                                          "bottom": -1
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "com.ubercab.driver:id/map_marker",
+                                                                    "class": "android.view.ViewGroup",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "visible": false,
+                                                                    "focusable": true,
+                                                                    "srFocusable": true,
+                                                                    "bounds": {
+                                                                      "left": 263,
+                                                                      "top": 69,
+                                                                      "right": 316,
+                                                                      "bottom": 122
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_pin_head",
+                                                                        "class": "android.view.ViewGroup",
+                                                                        "isEnabled": true,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "left": 263,
+                                                                          "top": 69,
+                                                                          "right": 316,
+                                                                          "bottom": 122
+                                                                        },
+                                                                        "children": [
+                                                                          {
+                                                                            "id": "com.ubercab.driver:id/leading_icon",
+                                                                            "class": "android.widget.ImageView",
+                                                                            "isEnabled": true,
+                                                                            "visible": false,
+                                                                            "bounds": {
+                                                                              "left": 276,
+                                                                              "top": 82,
+                                                                              "right": 303,
+                                                                              "bottom": 109
+                                                                            }
+                                                                          }
+                                                                        ]
+                                                                      },
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_needle_view",
+                                                                        "class": "android.view.View",
+                                                                        "isEnabled": true,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "left": 285,
+                                                                          "top": 119,
+                                                                          "right": 294,
+                                                                          "bottom": 119
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "com.ubercab.driver:id/map_marker",
+                                                                    "class": "android.view.ViewGroup",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "focusable": true,
+                                                                    "srFocusable": true,
+                                                                    "bounds": {
+                                                                      "left": 899,
+                                                                      "top": 608,
+                                                                      "right": 952,
+                                                                      "bottom": 661
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_pin_head",
+                                                                        "class": "android.view.ViewGroup",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                          "left": 899,
+                                                                          "top": 608,
+                                                                          "right": 952,
+                                                                          "bottom": 661
+                                                                        },
+                                                                        "children": [
+                                                                          {
+                                                                            "id": "com.ubercab.driver:id/leading_icon",
+                                                                            "class": "android.widget.ImageView",
+                                                                            "isEnabled": true,
+                                                                            "bounds": {
+                                                                              "left": 912,
+                                                                              "top": 621,
+                                                                              "right": 939,
+                                                                              "bottom": 648
+                                                                            }
+                                                                          }
+                                                                        ]
+                                                                      },
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_needle_view",
+                                                                        "class": "android.view.View",
+                                                                        "isEnabled": true,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "left": 921,
+                                                                          "top": 658,
+                                                                          "right": 930,
+                                                                          "bottom": 658
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "com.ubercab.driver:id/map_marker",
+                                                                    "class": "android.view.ViewGroup",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "focusable": true,
+                                                                    "srFocusable": true,
+                                                                    "bounds": {
+                                                                      "left": 677,
+                                                                      "top": 1281,
+                                                                      "right": 730,
+                                                                      "bottom": 1334
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_pin_head",
+                                                                        "class": "android.view.ViewGroup",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                          "left": 677,
+                                                                          "top": 1281,
+                                                                          "right": 730,
+                                                                          "bottom": 1334
+                                                                        },
+                                                                        "children": [
+                                                                          {
+                                                                            "id": "com.ubercab.driver:id/leading_icon",
+                                                                            "class": "android.widget.ImageView",
+                                                                            "isEnabled": true,
+                                                                            "bounds": {
+                                                                              "left": 690,
+                                                                              "top": 1294,
+                                                                              "right": 717,
+                                                                              "bottom": 1321
+                                                                            }
+                                                                          }
+                                                                        ]
+                                                                      },
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_needle_view",
+                                                                        "class": "android.view.View",
+                                                                        "isEnabled": true,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "left": 699,
+                                                                          "top": 1331,
+                                                                          "right": 708,
+                                                                          "bottom": 1331
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "com.ubercab.driver:id/map_marker",
+                                                                    "class": "android.view.ViewGroup",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "visible": false,
+                                                                    "focusable": true,
+                                                                    "srFocusable": true,
+                                                                    "bounds": {
+                                                                      "left": 1153,
+                                                                      "top": 447,
+                                                                      "right": 1080,
+                                                                      "bottom": 500
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_pin_head",
+                                                                        "class": "android.view.ViewGroup",
+                                                                        "isEnabled": true,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "left": 1153,
+                                                                          "top": 447,
+                                                                          "right": 1080,
+                                                                          "bottom": 500
+                                                                        },
+                                                                        "children": [
+                                                                          {
+                                                                            "id": "com.ubercab.driver:id/leading_icon",
+                                                                            "class": "android.widget.ImageView",
+                                                                            "isEnabled": true,
+                                                                            "visible": false,
+                                                                            "bounds": {
+                                                                              "left": 1166,
+                                                                              "top": 460,
+                                                                              "right": 1080,
+                                                                              "bottom": 487
+                                                                            }
+                                                                          }
+                                                                        ]
+                                                                      },
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_needle_view",
+                                                                        "class": "android.view.View",
+                                                                        "isEnabled": true,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "left": 1175,
+                                                                          "top": 497,
+                                                                          "right": 1080,
+                                                                          "bottom": 497
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "class": "android.widget.LinearLayout",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "focusable": true,
+                                                                    "srFocusable": true,
+                                                                    "bounds": {
+                                                                      "left": 314,
+                                                                      "top": 1543,
+                                                                      "right": 713,
+                                                                      "bottom": 1595
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "text": "Willie's Grill & Icehouse",
+                                                                        "id": "com.ubercab.driver:id/map_marker_title",
+                                                                        "class": "android.widget.TextView",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                          "left": 314,
+                                                                          "top": 1543,
+                                                                          "right": 713,
+                                                                          "bottom": 1595
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "class": "android.widget.LinearLayout",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "focusable": true,
+                                                                    "srFocusable": true,
+                                                                    "bounds": {
+                                                                      "left": 452,
+                                                                      "top": 2065,
+                                                                      "right": 851,
+                                                                      "bottom": 2117
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "text": "Leiah Venezuelan Food",
+                                                                        "id": "com.ubercab.driver:id/map_marker_title",
+                                                                        "class": "android.widget.TextView",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                          "left": 452,
+                                                                          "top": 2065,
+                                                                          "right": 851,
+                                                                          "bottom": 2117
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "class": "android.widget.LinearLayout",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "focusable": true,
+                                                                    "srFocusable": true,
+                                                                    "bounds": {
+                                                                      "left": 751,
+                                                                      "top": 447,
+                                                                      "right": 1080,
+                                                                      "bottom": 499
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "text": "Ravello Italian Cuisine",
+                                                                        "id": "com.ubercab.driver:id/map_marker_title",
+                                                                        "class": "android.widget.TextView",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                          "left": 751,
+                                                                          "top": 447,
+                                                                          "right": 1080,
+                                                                          "bottom": 499
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "class": "android.widget.LinearLayout",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "focusable": true,
+                                                                    "srFocusable": true,
+                                                                    "bounds": {
+                                                                      "left": 342,
+                                                                      "top": 1175,
+                                                                      "right": 693,
+                                                                      "bottom": 1227
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "text": "Five Guys  TX - 1098",
+                                                                        "id": "com.ubercab.driver:id/map_marker_title",
+                                                                        "class": "android.widget.TextView",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                          "left": 342,
+                                                                          "top": 1175,
+                                                                          "right": 693,
+                                                                          "bottom": 1227
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "class": "android.widget.LinearLayout",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "focusable": true,
+                                                                    "srFocusable": true,
+                                                                    "bounds": {
+                                                                      "left": 85,
+                                                                      "top": 927,
+                                                                      "right": 357,
+                                                                      "bottom": 979
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "text": "India Taj Palace",
+                                                                        "id": "com.ubercab.driver:id/map_marker_title",
+                                                                        "class": "android.widget.TextView",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                          "left": 85,
+                                                                          "top": 927,
+                                                                          "right": 357,
+                                                                          "bottom": 979
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "class": "android.widget.LinearLayout",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "focusable": true,
+                                                                    "srFocusable": true,
+                                                                    "bounds": {
+                                                                      "left": 571,
+                                                                      "top": 2321,
+                                                                      "right": 822,
+                                                                      "bottom": 2373
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "text": "Dollar General",
+                                                                        "id": "com.ubercab.driver:id/map_marker_title",
+                                                                        "class": "android.widget.TextView",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                          "left": 571,
+                                                                          "top": 2321,
+                                                                          "right": 822,
+                                                                          "bottom": 2373
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "class": "android.widget.LinearLayout",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "focusable": true,
+                                                                    "srFocusable": true,
+                                                                    "bounds": {
+                                                                      "left": 576,
+                                                                      "top": 1819,
+                                                                      "right": 827,
+                                                                      "bottom": 1871
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "text": "Dollar General",
+                                                                        "id": "com.ubercab.driver:id/map_marker_title",
+                                                                        "class": "android.widget.TextView",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                          "left": 576,
+                                                                          "top": 1819,
+                                                                          "right": 827,
+                                                                          "bottom": 1871
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "class": "android.widget.LinearLayout",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "visible": false,
+                                                                    "focusable": true,
+                                                                    "srFocusable": true,
+                                                                    "bounds": {
+                                                                      "left": 335,
+                                                                      "top": 69,
+                                                                      "right": 584,
+                                                                      "bottom": 121
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "text": "Sonic Drive-In",
+                                                                        "id": "com.ubercab.driver:id/map_marker_title",
+                                                                        "class": "android.widget.TextView",
+                                                                        "isEnabled": true,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "left": 335,
+                                                                          "top": 69,
+                                                                          "right": 584,
+                                                                          "bottom": 121
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "class": "android.widget.LinearLayout",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "visible": false,
+                                                                    "focusable": true,
+                                                                    "srFocusable": true,
+                                                                    "bounds": {
+                                                                      "left": 1225,
+                                                                      "top": 2046,
+                                                                      "right": 1080,
+                                                                      "bottom": 2098
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "text": "Whataburger",
+                                                                        "id": "com.ubercab.driver:id/map_marker_title",
+                                                                        "class": "android.widget.TextView",
+                                                                        "isEnabled": true,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "left": 1225,
+                                                                          "top": 2046,
+                                                                          "right": 1080,
+                                                                          "bottom": 2098
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "class": "android.widget.LinearLayout",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "focusable": true,
+                                                                    "srFocusable": true,
+                                                                    "bounds": {
+                                                                      "left": 2,
+                                                                      "top": 449,
+                                                                      "right": 237,
+                                                                      "bottom": 501
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "text": "Whataburger",
+                                                                        "id": "com.ubercab.driver:id/map_marker_title",
+                                                                        "class": "android.widget.TextView",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                          "left": 2,
+                                                                          "top": 449,
+                                                                          "right": 237,
+                                                                          "bottom": 501
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "class": "android.widget.LinearLayout",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "visible": false,
+                                                                    "focusable": true,
+                                                                    "srFocusable": true,
+                                                                    "bounds": {
+                                                                      "left": 1160,
+                                                                      "top": 2286,
+                                                                      "right": 1080,
+                                                                      "bottom": 2338
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "text": "Lee's Kitchen",
+                                                                        "id": "com.ubercab.driver:id/map_marker_title",
+                                                                        "class": "android.widget.TextView",
+                                                                        "isEnabled": true,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "left": 1160,
+                                                                          "top": 2286,
+                                                                          "right": 1080,
+                                                                          "bottom": 2338
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "class": "android.widget.LinearLayout",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "focusable": true,
+                                                                    "srFocusable": true,
+                                                                    "bounds": {
+                                                                      "left": 133,
+                                                                      "top": 706,
+                                                                      "right": 356,
+                                                                      "bottom": 758
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "text": "McDonald's®",
+                                                                        "id": "com.ubercab.driver:id/map_marker_title",
+                                                                        "class": "android.widget.TextView",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                          "left": 133,
+                                                                          "top": 706,
+                                                                          "right": 356,
+                                                                          "bottom": 758
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "class": "android.widget.LinearLayout",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "visible": false,
+                                                                    "focusable": true,
+                                                                    "srFocusable": true,
+                                                                    "bounds": {
+                                                                      "left": 447,
+                                                                      "top": 29,
+                                                                      "right": 670,
+                                                                      "bottom": 81
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "text": "McDonald's®",
+                                                                        "id": "com.ubercab.driver:id/map_marker_title",
+                                                                        "class": "android.widget.TextView",
+                                                                        "isEnabled": true,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "left": 447,
+                                                                          "top": 29,
+                                                                          "right": 670,
+                                                                          "bottom": 81
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "class": "android.widget.LinearLayout",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "focusable": true,
+                                                                    "srFocusable": true,
+                                                                    "bounds": {
+                                                                      "left": 593,
+                                                                      "top": 1576,
+                                                                      "right": 801,
+                                                                      "bottom": 1628
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "text": "Las Palapas",
+                                                                        "id": "com.ubercab.driver:id/map_marker_title",
+                                                                        "class": "android.widget.TextView",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                          "left": 593,
+                                                                          "top": 1576,
+                                                                          "right": 801,
+                                                                          "bottom": 1628
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "class": "android.widget.LinearLayout",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "focusable": true,
+                                                                    "srFocusable": true,
+                                                                    "bounds": {
+                                                                      "left": 467,
+                                                                      "top": 1281,
+                                                                      "right": 656,
+                                                                      "bottom": 1333
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "text": "Cheba Hut",
+                                                                        "id": "com.ubercab.driver:id/map_marker_title",
+                                                                        "class": "android.widget.TextView",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                          "left": 467,
+                                                                          "top": 1281,
+                                                                          "right": 656,
+                                                                          "bottom": 1333
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "class": "android.widget.LinearLayout",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "focusable": true,
+                                                                    "srFocusable": true,
+                                                                    "bounds": {
+                                                                      "left": 848,
+                                                                      "top": 528,
+                                                                      "right": 1003,
+                                                                      "bottom": 580
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "text": "Thai Hut",
+                                                                        "id": "com.ubercab.driver:id/map_marker_title",
+                                                                        "class": "android.widget.TextView",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                          "left": 848,
+                                                                          "top": 528,
+                                                                          "right": 1003,
+                                                                          "bottom": 580
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "class": "android.widget.LinearLayout",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "focusable": true,
+                                                                    "srFocusable": true,
+                                                                    "bounds": {
+                                                                      "left": 254,
+                                                                      "top": 1235,
+                                                                      "right": 388,
+                                                                      "bottom": 1287
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "text": "Pei Wei",
+                                                                        "id": "com.ubercab.driver:id/map_marker_title",
+                                                                        "class": "android.widget.TextView",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                          "left": 254,
+                                                                          "top": 1235,
+                                                                          "right": 388,
+                                                                          "bottom": 1287
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "class": "android.widget.LinearLayout",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "visible": false,
+                                                                    "focusable": true,
+                                                                    "srFocusable": true,
+                                                                    "bounds": {
+                                                                      "left": 0,
+                                                                      "top": 2429,
+                                                                      "right": -78,
+                                                                      "bottom": 2400
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "text": "Arby's",
+                                                                        "id": "com.ubercab.driver:id/map_marker_title",
+                                                                        "class": "android.widget.TextView",
+                                                                        "isEnabled": true,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "left": 0,
+                                                                          "top": 2429,
+                                                                          "right": -78,
+                                                                          "bottom": 2400
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "class": "android.view.View",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "focusable": true,
+                                                                    "bounds": {
+                                                                      "left": 349,
+                                                                      "top": 1321,
+                                                                      "right": 385,
+                                                                      "bottom": 1357
+                                                                    }
+                                                                  },
+                                                                  {
+                                                                    "class": "android.view.View",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "focusable": true,
+                                                                    "bounds": {
+                                                                      "left": 729,
+                                                                      "top": 1716,
+                                                                      "right": 765,
+                                                                      "bottom": 1752
+                                                                    }
+                                                                  },
+                                                                  {
+                                                                    "class": "android.view.View",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "focusable": true,
+                                                                    "bounds": {
+                                                                      "left": 646,
+                                                                      "top": 545,
+                                                                      "right": 682,
+                                                                      "bottom": 581
+                                                                    }
+                                                                  },
+                                                                  {
+                                                                    "class": "android.view.View",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "focusable": true,
+                                                                    "bounds": {
+                                                                      "left": 528,
+                                                                      "top": 800,
+                                                                      "right": 564,
+                                                                      "bottom": 836
+                                                                    }
+                                                                  },
+                                                                  {
+                                                                    "class": "android.view.View",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "focusable": true,
+                                                                    "bounds": {
+                                                                      "left": 917,
+                                                                      "top": 653,
+                                                                      "right": 953,
+                                                                      "bottom": 689
+                                                                    }
+                                                                  }
+                                                                ]
+                                                              }
+                                                            ]
+                                                          }
+                                                        ]
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              },
+                                              {
+                                                "class": "android.view.ViewGroup",
+                                                "isEnabled": true,
+                                                "bounds": {
+                                                  "left": 0,
+                                                  "top": 0,
+                                                  "right": 1080,
+                                                  "bottom": 2400
+                                                },
+                                                "children": [
+                                                  {
+                                                    "class": "android.widget.LinearLayout",
+                                                    "isEnabled": true,
+                                                    "bounds": {
+                                                      "left": 0,
+                                                      "top": 136,
+                                                      "right": 1080,
+                                                      "bottom": 2347
+                                                    },
+                                                    "children": [
+                                                      {
+                                                        "id": "com.ubercab.driver:id/appbar",
+                                                        "class": "android.widget.LinearLayout",
+                                                        "isEnabled": true,
+                                                        "bounds": {
+                                                          "left": 0,
+                                                          "top": 136,
+                                                          "right": 1080,
+                                                          "bottom": 278
+                                                        },
+                                                        "children": [
+                                                          {
+                                                            "id": "com.ubercab.driver:id/toolbar",
+                                                            "class": "android.view.ViewGroup",
+                                                            "isEnabled": true,
+                                                            "bounds": {
+                                                              "left": 0,
+                                                              "top": 136,
+                                                              "right": 1080,
+                                                              "bottom": 278
+                                                            },
+                                                            "children": [
+                                                              {
+                                                                "desc": "Back",
+                                                                "tooltip": "Back",
+                                                                "class": "android.widget.ImageButton",
+                                                                "isClickable": true,
+                                                                "isEnabled": true,
+                                                                "clickAction": true,
+                                                                "focusable": true,
+                                                                "bounds": {
+                                                                  "left": 0,
+                                                                  "top": 144,
+                                                                  "right": 125,
+                                                                  "bottom": 269
+                                                                }
+                                                              },
+                                                              {
+                                                                "text": "Trip Details",
+                                                                "desc": "Trip Details Header",
+                                                                "class": "android.widget.TextView",
+                                                                "isEnabled": true,
+                                                                "bounds": {
+                                                                  "left": 133,
+                                                                  "top": 172,
+                                                                  "right": 424,
+                                                                  "bottom": 242
+                                                                }
+                                                              },
+                                                              {
+                                                                "class": "android.widget.FrameLayout",
+                                                                "isEnabled": true,
+                                                                "visible": false,
+                                                                "bounds": {
+                                                                  "left": 1044,
+                                                                  "top": 207,
+                                                                  "right": 1080,
+                                                                  "bottom": 207
+                                                                }
+                                                              }
+                                                            ]
+                                                          }
+                                                        ]
+                                                      },
+                                                      {
+                                                        "id": "com.ubercab.driver:id/trip_details_container",
+                                                        "class": "android.widget.FrameLayout",
+                                                        "isEnabled": true,
+                                                        "bounds": {
+                                                          "left": 0,
+                                                          "top": 278,
+                                                          "right": 1080,
+                                                          "bottom": 2347
+                                                        },
+                                                        "children": [
+                                                          {
+                                                            "class": "android.widget.LinearLayout",
+                                                            "isEnabled": true,
+                                                            "bounds": {
+                                                              "left": 0,
+                                                              "top": 278,
+                                                              "right": 1080,
+                                                              "bottom": 2347
+                                                            },
+                                                            "children": [
+                                                              {
+                                                                "id": "com.ubercab.driver:id/browser",
+                                                                "class": "android.widget.FrameLayout",
+                                                                "isEnabled": true,
+                                                                "bounds": {
+                                                                  "left": 0,
+                                                                  "top": 278,
+                                                                  "right": 1080,
+                                                                  "bottom": 2347
+                                                                },
+                                                                "children": [
+                                                                  {
+                                                                    "id": "com.ubercab.driver:id/webview_root_layout",
+                                                                    "class": "android.view.ViewGroup",
+                                                                    "isEnabled": true,
+                                                                    "bounds": {
+                                                                      "left": 0,
+                                                                      "top": 278,
+                                                                      "right": 1080,
+                                                                      "bottom": 2347
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/webview_frame",
+                                                                        "class": "android.widget.FrameLayout",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                          "left": 0,
+                                                                          "top": 278,
+                                                                          "right": 1080,
+                                                                          "bottom": 2347
+                                                                        },
+                                                                        "children": [
+                                                                          {
+                                                                            "id": "com.ubercab.driver:id/webview_loading_animation",
+                                                                            "class": "android.widget.ImageView",
+                                                                            "isEnabled": true,
+                                                                            "bounds": {
+                                                                              "left": 0,
+                                                                              "top": 278,
+                                                                              "right": 1080,
+                                                                              "bottom": 2347
+                                                                            }
+                                                                          },
+                                                                          {
+                                                                            "id": "com.ubercab.driver:id/swipe_refresh",
+                                                                            "class": "android.view.ViewGroup",
+                                                                            "isEnabled": true,
+                                                                            "bounds": {
+                                                                              "left": 0,
+                                                                              "top": 278,
+                                                                              "right": 1080,
+                                                                              "bottom": 2347
+                                                                            },
+                                                                            "children": [
+                                                                              {
+                                                                                "class": "android.webkit.WebView",
+                                                                                "isClickable": true,
+                                                                                "isEnabled": true,
+                                                                                "clickAction": true,
+                                                                                "focusable": true,
+                                                                                "bounds": {
+                                                                                  "left": 0,
+                                                                                  "top": 278,
+                                                                                  "right": 1080,
+                                                                                  "bottom": 2347
+                                                                                }
+                                                                              }
+                                                                            ]
+                                                                          }
+                                                                        ]
+                                                                      }
+                                                                    ]
+                                                                  }
+                                                                ]
+                                                              }
+                                                            ]
+                                                          }
+                                                        ]
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "windowContext": {
+    "windowId": 35060,
+    "windowType": 1,
+    "windowLayer": 0,
+    "isActive": true,
+    "isFocused": true,
+    "totalWindowCount": 4
+  }
+}

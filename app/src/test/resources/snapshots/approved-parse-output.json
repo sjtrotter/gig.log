@@ -41,6 +41,36 @@
         "shape": null,
         "fields": {}
     },
+    "active_trip/2026-11-29_19-32-24-181__uber__accessibility.window__active_trip__91d7ce.json": {
+        "ruleId": "uber.screen.active_trip",
+        "intent": "active_trip",
+        "shape": null,
+        "fields": {}
+    },
+    "active_trip/2026-11-29_20-01-34-925__uber__accessibility.window__active_trip__c0110e.json": {
+        "ruleId": "uber.screen.active_trip",
+        "intent": "active_trip",
+        "shape": null,
+        "fields": {}
+    },
+    "active_trip/2026-11-29_20-05-02-484__uber__accessibility.window__active_trip__f267b2.json": {
+        "ruleId": "uber.screen.active_trip",
+        "intent": "active_trip",
+        "shape": null,
+        "fields": {}
+    },
+    "activity_feed/2026-11-29_20-14-38-733__uber__accessibility.window__UNKNOWN__2df45a.json": {
+        "ruleId": "uber.screen.activity_feed",
+        "intent": "activity_feed",
+        "shape": null,
+        "fields": {}
+    },
+    "activity_feed/2026-11-29_20-14-39-267__uber__accessibility.window__UNKNOWN__98edf6.json": {
+        "ruleId": "uber.screen.activity_feed",
+        "intent": "activity_feed",
+        "shape": null,
+        "fields": {}
+    },
     "alcohol_id_check/2026-09-21_12-53-44-102__doordash__accessibility.window__alcohol_id_check__007cce.json": {
         "ruleId": "doordash.screen.alcohol_id_check",
         "intent": "alcohol_id_check",
@@ -8282,6 +8312,18 @@
     "timeline_task_detail/2026-07-30_19-40-07-170__doordash__accessibility.window__UNKNOWN__f7dd84.json": {
         "ruleId": "doordash.screen.timeline_task_detail",
         "intent": "timeline_task_detail",
+        "shape": null,
+        "fields": {}
+    },
+    "trip_details/2026-11-29_20-14-45-400__uber__accessibility.window__UNKNOWN__3b7c57.json": {
+        "ruleId": "uber.screen.trip_details",
+        "intent": "trip_details",
+        "shape": null,
+        "fields": {}
+    },
+    "trip_details/2026-11-29_20-14-48-000__uber__accessibility.window__UNKNOWN__127dcc.json": {
+        "ruleId": "uber.screen.trip_details",
+        "intent": "trip_details",
         "shape": null,
         "fields": {}
     },
