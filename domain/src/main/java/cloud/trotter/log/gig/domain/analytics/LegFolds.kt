@@ -222,13 +222,15 @@ internal fun SessionFoldContext.measureSession(odo: Double?): SessionFoldContext
  * #1708: measure a session at its `DASH_STOP`. A confirmed end measures nothing more; a real stop measures through an
  * inferred close. With a [cutoff], readings past it that end-time events already measured (an offer outcome stamped at
  * the late offline frame) come back out of the session budget, never below what minted rows already allocated, so a
- * close-out completion cannot spend the silence's miles. A cutoff with no reading takes nothing back: how far past it
- * the earlier readings went is unknown.
+ * close-out completion cannot spend the silence's miles. A cutoff with no reading cannot say how far past it the
+ * earlier readings went, so it withholds the rest of the budget ([LegState.sessionBudgetWithheld]): later completions
+ * fold UNKNOWN miles.
  */
 internal fun SessionFoldContext.measureStop(cutoff: OdometerWitness?, odo: Double?): SessionFoldContext {
     if (endConfirmed) return this
     if (cutoff == null) return measureOpen(odo)
-    val total = cutoff.totalMiles?.takeIf { it.isFinite() } ?: return this
+    val total = cutoff.totalMiles?.takeIf { it.isFinite() }
+        ?: return copy(legState = legState.copy(sessionBudgetWithheld = true))
     val anchor = lastOdometer ?: startOdometer ?: total
     if (total >= anchor) return measureOpen(total)
     val measured = (legState.sessionMeasured - (anchor - total)).coerceAtLeast(legState.sessionAllocated)

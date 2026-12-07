@@ -1225,7 +1225,9 @@ time and odometer total, read at admission and journaled, never a location). Fol
 - **The budget stops at the cutoff too.** An offer outcome logged at the late end is stamped with the late odometer
   and measured before the stop. `LegFolds.measureStop` takes the readings past the cutoff (the rolling anchor minus the
   cutoff) back out of `sessionMeasured`, never below `sessionAllocated`, so a close-out completion folded after the
-  stop cannot spend the silence's miles; rows already minted keep theirs. A cutoff with no reading takes nothing back.
+  stop cannot spend the silence's miles; rows already minted keep theirs. A cutoff with no reading withholds the rest
+  of the budget (`LegState.sessionBudgetWithheld`, in `legStateJson`): a later completion folds UNKNOWN (null) miles,
+  never the silence's miles and never a fabricated 0.0.
 - **An ended shift's endpoint never advances.** `SessionContextFolds.endpointAfter` keeps `lastOdometer` once the
   context has `endedAt` (a stop or an inferred close), for `advance`, both `foldDashStart` arms and the completion fold.
   `measureSession` measures nothing for an ended shift, so a completion folded after the stop can spend only the miles
@@ -1239,7 +1241,8 @@ time and odometer total, read at admission and journaled, never a location). Fol
 
 `SessionMileageCutoffProjectorTest` (10 measured miles paged, in one batch and after a rebuild; no growth from a
 post-stop event; correction precedence; frozen delivery economics; a historical stop; a missing reading; an end-time
-outcome past the cutoff and a close-out completion; a real stop after an inferred close).
+outcome past the cutoff and a close-out completion, with a reading and without; a real stop after an inferred
+close).
 
 **A non-summary running total is floored at recorded pay (#1459).** A shift ended without its summary screen
 (`early_offline`, or no `DASH_STOP` at all) keeps the app's last running total, which can lag the deliveries

@@ -162,7 +162,7 @@ internal object DeliveryFolds {
         val jobAllocation = remaining?.takeUnless { !budget.anchored && budget.measured == 0.0 }
             ?.let { if (legSum != null) minOf(legSum, it) else it }
         val sessionRemaining = (legState.sessionMeasured - legState.sessionAllocated).coerceAtLeast(0.0)
-        val realizedMiles = jobAllocation?.let { minOf(it, sessionRemaining) }
+        val realizedMiles = jobAllocation?.takeUnless { legState.sessionBudgetWithheld }?.let { minOf(it, sessionRemaining) }
         val milesBasis = when {
             realizedMiles == null -> MilesBasis.UNKNOWN
             legSum == null -> MilesBasis.LEGACY_SPAN

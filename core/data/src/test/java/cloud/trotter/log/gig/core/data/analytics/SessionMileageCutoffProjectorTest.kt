@@ -8,6 +8,7 @@ import cloud.trotter.log.gig.core.database.analytics.AnalyticsDao
 import cloud.trotter.log.gig.core.database.analytics.AnalyticsProjectionStateEntity
 import cloud.trotter.log.gig.core.database.event.AppEventDao
 import cloud.trotter.log.gig.core.database.event.AppEventEntity
+import cloud.trotter.log.gig.domain.analytics.MilesBasis
 import cloud.trotter.log.gig.domain.evaluation.UserEconomy
 import cloud.trotter.log.gig.domain.model.event.AppEventCodec
 import cloud.trotter.log.gig.domain.model.event.AppEventType
@@ -195,6 +196,29 @@ class SessionMileageCutoffProjectorTest {
         projector.catchUp()
         assertEquals("a rebuild in one batch mints the same row", paged, economics(closeOut))
         assertEquals(10.0, machineMiles(CLOSE_OUT)!!, 1e-9)
+    }
+
+    @Test
+    fun `with no reading at the cutoff, a close-out completion after an end-time outcome folds UNKNOWN miles`() = runBlocking {
+        start(CLOSE_OUT, Platform.Uber, 1_000, 100.0)
+        insert(AppEventType.OFFER_NOT_TAKEN, CLOSE_OUT, 49_000, notTaken(49_000, "late"), 122.93)
+        stop(CLOSE_OUT, Platform.Uber, 50_000, 122.93, OdometerWitness(at = 4_000, totalMiles = null))
+        val closeOut = insert(AppEventType.DELIVERY_COMPLETED, CLOSE_OUT, 50_500,
+            DeliveryPayload(jobId = "J9", taskId = "D9", customerHash = "c9", phaseStartedAt = 2_000,
+                completedAt = 50_500, totalPay = 5.0), 123.0)
+        val projector = projector()
+        while (projector.processBatch(1) != null) Unit // a page boundary before every event
+
+        val paged = analyticsDao.deliveryRecord(closeOut)!!
+        assertNull("the silence's miles are not spent, and no 0.0 is made up", paged.realizedMiles)
+        assertEquals(MilesBasis.UNKNOWN.name, paged.milesBasis)
+        assertNull("the shift's miles are unknown too", machineMiles(CLOSE_OUT))
+        val pagedEconomics = economics(closeOut)
+
+        analyticsDao.setWatermark(AnalyticsProjectionStateEntity(watermarkSequenceId = 99, projectorVersion = 0))
+        projector.catchUp()
+        assertEquals("a rebuild in one batch mints the same row", pagedEconomics, economics(closeOut))
+        assertEquals(MilesBasis.UNKNOWN.name, analyticsDao.deliveryRecord(closeOut)!!.milesBasis)
     }
 
     @Test
