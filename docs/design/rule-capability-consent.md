@@ -31,7 +31,7 @@ checked by whom. The answer is a strict split:
 │  fires. EffectMap owns the expand decision (collapsed summary +      │
 │  bound target → settle → act). Rules can never reach in here.        │
 └───────────────────────────────────────────────────────────────────────┘
-              │ AppEffect.PerformRuleAction(action, platform, target, ruleId)
+              │ AppEffect.PerformRuleAction(action, platform, target, ruleId, offer)
               ▼
 ┌─ ACTUATION ───────────── the executor (app-owned, verified) ─────────┐
 │  RuleAction registry = the app-owned vocabulary (#425):              │
@@ -164,6 +164,11 @@ re-checks the *live* resolution against anchors the ruleset cannot influence:
    footer, and verification ran on *this* node's subtree.
 4. **App-owned throttle** — `RULE_ACTION_THROTTLE_MS` per (action, platform)
    in the engine; ruleset content cannot loosen it.
+5. **Offer binding (#1239)** — an automated tap on an offer control carries the
+   offer it was armed for and is refused unless that offer is still the
+   platform's presented offer in the state read at dispatch
+   (`docs/architecture/04-side-effect-engine.md`). A dasher's press is not
+   gated on it.
 
 Any check failing skips the tap and logs; the user acts manually. This
 restores — in stronger, app-authored form — the runtime grounding the original

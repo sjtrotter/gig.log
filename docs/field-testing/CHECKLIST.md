@@ -109,6 +109,7 @@ Five items the dev confirmed on 2026-10-07. Each full item appears once, with it
 - [Instacart order screens: pay/receipt screens never captured; order screens captured masked (debug build, #1730)](checklist/open/1730-instacart-order-screens-privacy.md)
 - [An add-on card read while shopping keeps the pickup open (#1777)](checklist/open/1777-addon-card-keeps-pickup-open.md)
 - [Merged mode's log names each card's app (#1760)](checklist/open/1760-merged-mode-log-platform-chips.md)
+- [An automatic confirm-decline tap is for the offer it was armed for (#1239)](checklist/open/1239-automated-offer-tap-bound-to-its-offer.md)
 
 - [🆕 NEW — after a GPS dash, the delivery drill-down's rows carry an arrival odometer and…](checklist/open/1310-after-a-gps-dash-the-delivery-drill-down-s-rows.md)
 - [🆕 NEW — a 2-drop job's rows never exceed its odometer span and never show negative…](checklist/open/1108-a-2-drop-job-s-rows-never-exceed-its-odometer-span.md)
