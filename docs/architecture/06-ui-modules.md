@@ -165,10 +165,14 @@ route changes animate through `ScreenTransitions` (fade through between tabs, sh
 reduced motion, #1524).
 Tab switches, parking (`popBackStack(root, inclusive, saveState)`) and fresh clears start only at a tab root and
 fail closed (WARN) elsewhere, so a parked tab is one lone root and no editor or draft is ever popped; a deep link off
-a root only pushes. A screen's exits carry its own back-stack entry id (`MainNavActions.back(origin)`,
-`backToRecap(origin)`) and run only while that entry is the current one and RESUMED, else they are dropped (WARN): a
-save that finishes after a deep link pushed over its screen, or during a predictive-back gesture, never closes another
-screen, and its write stays written; never match an exit by route, since one route can sit on the stack twice. An
+a root only pushes. A screen's exits carry its own back-stack entry id: a Back tap (`MainNavActions.back(origin)`)
+pops only while that entry is the current one, in any lifecycle state, so it works during the enter animation; a move
+a screen runs after an awaited write (`afterWrite(origin) { … }`: Add vehicle's Done, a vehicle's retire and restore,
+setup's finish, leaving Costs or a vehicle's page and their Garage, vehicle and Add vehicle links, and
+`backToRecap(origin)`) runs only while that entry is the current one and RESUMED. Any other move is dropped (WARN), so a
+save that finishes after a deep link pushed over its screen, or during a predictive-back gesture, never closes or
+covers another screen, and its write stays written; never match an exit by route, since one route can sit on the stack
+twice. An
 external link waits in `MainShellViewModel`'s pending slot until the current entry is RESUMED (`PendingRouteEffect`),
 because a transition or a gesture holds the entry at STARTED and a gesture's commit pops everything above the entry it
 captured; `routeTarget` then places it against the settled stack (#1494). Dashboard is never a saved-state key; never

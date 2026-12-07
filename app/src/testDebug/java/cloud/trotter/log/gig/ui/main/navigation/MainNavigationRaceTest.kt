@@ -12,7 +12,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -20,6 +23,7 @@ import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.rememberNavController
+import cloud.trotter.log.gig.R
 import cloud.trotter.log.gig.core.data.analytics.RecapRepository
 import cloud.trotter.log.gig.core.data.analytics.RecordsStatusRepository
 import cloud.trotter.log.gig.core.data.location.OdometerRepository
@@ -192,7 +196,7 @@ class MainNavigationRaceTest {
                     Clock.fixed(Instant.ofEpochMilli(1234), ZoneOffset.UTC), lock, dashVehicles, readings, odometer)
                     .also { created += it }
             }
-            VehicleDetailsScreen(onDone = { actions.back(entry.id) }, onAddVehicle = {}, viewModel = vm)
+            VehicleDetailsScreen(onDone = { actions.afterWrite(entry.id) { actions.back(entry.id) } }, onAddVehicle = {}, viewModel = vm)
         })
         show()
         ui { actions.openVehicle(stored.id) }
@@ -214,14 +218,14 @@ class MainNavigationRaceTest {
             val vm = viewModel {
                 VehicleAddViewModel(garage, mock<VehicleRepository>(), preferences, Clock.systemUTC()).also { created += it }
             }
-            VehicleAddScreen(onDone = { actions.back(entry.id) }, viewModel = vm)
+            VehicleAddScreen(onDone = { actions.afterWrite(entry.id) { actions.back(entry.id) } }, viewModel = vm)
         })
         show()
         ui { actions.open(Screen.VehicleAdd.route) }
         compose.waitUntil { created.isNotEmpty() && created[0].loaded.value && !created[0].busy.value }
         val vm = created.single()
         val origin = currentId()
-        ui { vm.save { actions.back(origin) } }
+        ui { vm.save { actions.afterWrite(origin) { actions.back(origin) } } }
 
         assertLinkSurvives(linkThenFinishWrite(), under = Screen.VehicleAdd.route)
         runBlocking { verify(garage).addVehicle(anyOrNull(), any(), any(), any()) }
@@ -235,7 +239,7 @@ class MainNavigationRaceTest {
         vehicleDetails(vehicle, garage, created)
         val vm = created.single()
         val origin = currentId()
-        ui { vm.retire { actions.back(origin) } }
+        ui { vm.retire { actions.afterWrite(origin) { actions.back(origin) } } }
 
         assertLinkSurvives(linkThenFinishWrite(), under = Screen.VehicleEdit.route)
         runBlocking { verify(garage).retire(eq(vehicle.id), any()) }
@@ -250,7 +254,7 @@ class MainNavigationRaceTest {
         val vm = created.single()
         compose.waitUntil { vm.retired.value }
         val origin = currentId()
-        ui { vm.restore { actions.back(origin) } }
+        ui { vm.restore { actions.afterWrite(origin) { actions.back(origin) } } }
 
         assertLinkSurvives(linkThenFinishWrite(), under = Screen.VehicleEdit.route)
         runBlocking { verify(garage).restore(retired.id) }
@@ -262,46 +266,74 @@ class MainNavigationRaceTest {
         val created = mutableListOf<WizardViewModel>()
         realScreens = mapOf(Screen.Wizard.route to { entry ->
             val vm = viewModel { wizardViewModelForTest(appState).also { created += it } }
-            WizardScreen(viewModel = vm, onComplete = { actions.back(entry.id) }, onExit = { actions.back(entry.id) })
+            WizardScreen(
+                viewModel = vm,
+                onComplete = { actions.afterWrite(entry.id) { actions.back(entry.id) } },
+                onExit = { actions.back(entry.id) },
+            )
         })
         show()
         ui { actions.openWizard() }
         val origin = currentId()
-        ui { created.single().skipAndFinish { actions.back(origin) } }
+        ui { created.single().skipAndFinish { actions.afterWrite(origin) { actions.back(origin) } } }
 
         assertLinkSurvives(linkThenFinishWrite(), under = Screen.Wizard.route)
         runBlocking { verify(appState).setFirstRunComplete() }
     }
 
-    @Test fun `leaving Costs with a write still running, then a link, leaves the link open`() {
+    private val costsPreferences: AppPreferencesRepository = mock {
+        on { userEconomy } doReturn flowOf(UserEconomy())
+        on { isGasPriceAuto } doReturn flowOf(true)
+    }
+
+    /** Costs with no vehicle, exits wired as MainNavHost wires them, and a phone-lines write held at [gate]. */
+    private fun costsWithHeldWrite(): EconomySettingsViewModel {
         val garage: GarageRepository = mock { on { garage } doReturn flowOf(Garage(emptyList(), null, true)) }
-        val preferences: AppPreferencesRepository = mock {
-            on { userEconomy } doReturn flowOf(UserEconomy())
-            on { isGasPriceAuto } doReturn flowOf(true)
-        }
         runBlocking {
             doSuspendableAnswer { gate.await(); StoredPreference(3, true) }
-                .whenever(preferences).updatePhoneLines(any(), anyOrNull())
+                .whenever(costsPreferences).updatePhoneLines(any(), anyOrNull())
         }
         val strategy: StrategyRepository = mock { on { evaluationConfig } doReturn MutableStateFlow(null) }
         val created = mutableListOf<EconomySettingsViewModel>()
         realScreens = mapOf(Screen.EconomySettings.route to { entry ->
             val vm = viewModel {
-                EconomySettingsViewModel(preferences.stubFuelPrice(), strategy, garage, fuelPricesStub()).also { created += it }
+                EconomySettingsViewModel(costsPreferences.stubFuelPrice(), strategy, garage, fuelPricesStub())
+                    .also { created += it }
             }
-            EconomySettingsScreen(onBack = { actions.back(entry.id) }, onOpenGarage = {}, onOpenVehicle = {}, viewModel = vm)
+            EconomySettingsScreen(
+                onBack = { actions.afterWrite(entry.id) { actions.back(entry.id) } },
+                onOpenGarage = { actions.afterWrite(entry.id) { actions.open(Screen.Garage.route) } },
+                onOpenVehicle = {},
+                viewModel = vm,
+            )
         })
         show()
         ui { actions.open(Screen.EconomySettings.route) }
         compose.waitUntil { created.isNotEmpty() }
         val vm = created.single()
         ui { vm.setPhoneLines(3) }
+        return vm
+    }
+
+    @Test fun `leaving Costs with a write still running, then a link, leaves the link open`() {
+        val vm = costsWithHeldWrite()
         // Back waits for the running write before it leaves.
         back()
         assertEquals(Screen.EconomySettings.route, nav.currentDestination?.route)
 
         assertLinkSurvives(linkThenFinishWrite(), under = Screen.EconomySettings.route)
-        runBlocking { verify(preferences).updatePhoneLines(eq(3), anyOrNull()) }
+        runBlocking { verify(costsPreferences).updatePhoneLines(eq(3), anyOrNull()) }
+        assertEquals(GarageWriteFailure.NONE, vm.failure.value)
+    }
+
+    @Test fun `Costs' Garage link that waits on a write does not push over a deep link`() {
+        val vm = costsWithHeldWrite()
+        // The vehicle row waits for the running write before it opens the Garage.
+        compose.onNodeWithText(compose.activity.getString(R.string.economy_settings_vehicle_empty)).performClick()
+        compose.waitForIdle()
+        assertEquals(Screen.EconomySettings.route, nav.currentDestination?.route)
+
+        assertLinkSurvives(linkThenFinishWrite(), under = Screen.EconomySettings.route)
         assertEquals(GarageWriteFailure.NONE, vm.failure.value)
     }
 
@@ -380,16 +412,30 @@ class MainNavigationRaceTest {
 
     private fun link(route: String) = ui { shell.offer(route) }
 
-    @Test fun `an exit during a predictive-back gesture is dropped, and runs once the gesture is cancelled`() {
+    @Test fun `a move after a write is dropped during a predictive-back gesture, and runs once it is cancelled`() {
         show()
         ui { actions.openRatings() }
         val origin = currentId()
         startGesture()
-        ui { actions.back(origin) }
+        ui { actions.afterWrite(origin) { actions.back(origin) } }
         assertEquals(stackOf(dashboard, ratings), stack())
 
         cancelGesture()
-        ui { actions.back(origin) }
+        ui { actions.afterWrite(origin) { actions.back(origin) } }
+        assertEquals(stackOf(dashboard), stack())
+    }
+
+    @Test fun `a Back tap during the enter animation pops the screen`() {
+        show()
+        compose.mainClock.autoAdvance = false
+        ui { actions.openRatings() }
+        compose.mainClock.advanceTimeByFrame()
+        val entering = nav.currentBackStackEntry!!
+        assertNotEquals(Lifecycle.State.RESUMED, entering.lifecycle.currentState)
+
+        ui { actions.back(entering.id) }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
         assertEquals(stackOf(dashboard), stack())
     }
 

@@ -528,7 +528,7 @@ class MainNavigationTest {
                     Clock.fixed(Instant.ofEpochMilli(1234), ZoneOffset.UTC), lock, dashVehicles, readings, odometer)
                     .also { created += it }
             }
-            VehicleDetailsScreen(onDone = { actions.back(entry.id) }, onAddVehicle = {}, viewModel = vm)
+            VehicleDetailsScreen(onDone = { actions.afterWrite(entry.id) { actions.back(entry.id) } }, onAddVehicle = {}, viewModel = vm)
         })
         show()
         ui { actions.openVehicle(vehicle.id) }
@@ -569,7 +569,10 @@ class MainNavigationTest {
             val vm = viewModel {
                 EconomySettingsViewModel(preferences.stubFuelPrice(), strategy, garage, fuelPricesStub()).also { created += it }
             }
-            EconomySettingsScreen(onBack = { actions.back(entry.id) }, onOpenGarage = {}, onOpenVehicle = {}, viewModel = vm)
+            EconomySettingsScreen(
+                onBack = { actions.afterWrite(entry.id) { actions.back(entry.id) } }, onOpenGarage = {}, onOpenVehicle = {},
+                viewModel = vm,
+            )
         })
         show()
         ui { actions.open(Screen.EconomySettings.route) }
@@ -600,7 +603,11 @@ class MainNavigationTest {
         val created = mutableListOf<WizardViewModel>()
         realScreens = mapOf(Screen.Wizard.route to { entry ->
             val vm = viewModel { wizardViewModelForTest().also { created += it } }
-            WizardScreen(viewModel = vm, onComplete = { actions.back(entry.id) }, onExit = { actions.back(entry.id) })
+            WizardScreen(
+                viewModel = vm,
+                onComplete = { actions.afterWrite(entry.id) { actions.back(entry.id) } },
+                onExit = { actions.back(entry.id) },
+            )
         })
         show()
         ui { actions.openWizard() }

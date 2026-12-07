@@ -75,6 +75,8 @@ fun MainNavHost(navController: NavHostController, actions: MainNavActions, modif
 @Composable
 private fun MainScreen(route: String, entry: NavBackStackEntry, actions: MainNavActions) {
     val back: () -> Unit = { actions.back(entry.id) }
+    // For a callback a screen can run after an awaited write.
+    val afterWrite: (() -> Unit) -> () -> Unit = { move -> { actions.afterWrite(entry.id, move) } }
     when (route) {
         // --- The three tabs ---
         Screen.Dashboard.route -> DashboardScreen(
@@ -119,7 +121,7 @@ private fun MainScreen(route: String, entry: NavBackStackEntry, actions: MainNav
         )
         Screen.Search.route -> SearchScreen(onBack = back, onOpenSession = actions::openSession)
         Screen.Month.route -> MonthScreen(onBack = back, onOpenRecapWeek = { actions.backToRecap(entry.id) })
-        Screen.Wizard.route -> WizardScreen(onComplete = back, onExit = back)
+        Screen.Wizard.route -> WizardScreen(onComplete = afterWrite(back), onExit = back)
 
         // --- Settings ---
         Screen.SettingsHome.route -> SettingsHomeScreen(onNavigate = actions::open, onBack = back)
@@ -144,19 +146,19 @@ private fun MainScreen(route: String, entry: NavBackStackEntry, actions: MainNav
             onOpenPrivacy = actions::openPrivacy,
         )
         Screen.EconomySettings.route -> EconomySettingsScreen(
-            onBack = back,
-            onOpenGarage = { actions.open(Screen.Garage.route) },
-            onOpenVehicle = actions::openVehicle,
+            onBack = afterWrite(back),
+            onOpenGarage = afterWrite { actions.open(Screen.Garage.route) },
+            onOpenVehicle = { id -> actions.afterWrite(entry.id) { actions.openVehicle(id) } },
         )
         Screen.Garage.route -> GarageScreen(
             onBack = back,
             onAdd = { actions.open(Screen.VehicleAdd.route) },
             onEdit = actions::openVehicle,
         )
-        Screen.VehicleAdd.route -> VehicleAddScreen(onDone = back)
+        Screen.VehicleAdd.route -> VehicleAddScreen(onDone = afterWrite(back))
         Screen.VehicleEdit.route -> VehicleDetailsScreen(
-            onDone = back,
-            onAddVehicle = { actions.open(Screen.VehicleAdd.route) },
+            onDone = afterWrite(back),
+            onAddVehicle = afterWrite { actions.open(Screen.VehicleAdd.route) },
         )
         Screen.GeneralSettings.route -> GeneralSettingsScreen(onBack = back)
         Screen.DeveloperSettings.route -> DeveloperSettingsScreen(onBack = back)
