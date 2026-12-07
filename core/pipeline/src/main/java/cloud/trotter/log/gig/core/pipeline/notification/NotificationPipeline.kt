@@ -1,6 +1,7 @@
 package cloud.trotter.log.gig.core.pipeline.notification
 
 import cloud.trotter.log.gig.domain.settings.PlatformPreferences
+import cloud.trotter.log.gig.domain.model.notification.RawNotificationData
 import cloud.trotter.log.gig.domain.pipeline.Observation
 import cloud.trotter.log.gig.domain.pipeline.identity
 import cloud.trotter.log.gig.domain.state.ParsedFields
@@ -45,19 +46,22 @@ class NotificationPipeline @Inject constructor(
     /** Identity dedup + content-bearing UNKNOWN suppression (#360). */
     private val frameGate = FrameGate()
 
+    /** A mapped notification and whether it was read from the active set (`NotificationPost.alreadyShowing`). */
+    private class Read(val raw: RawNotificationData, val alreadyShowing: Boolean)
+
     fun output(): Flow<Observation.Notification> = source.events
-        .mapNotNull { sbn -> sbn.toDomain() }
+        .mapNotNull { post -> post.sbn.toDomain()?.let { Read(it, post.alreadyShowing) } }
         // Gate: drop everything until rulesets load (#432) — symmetric with
         // the accessibility pipeline.
-        .filter { raw ->
+        .filter {
             val ready = classifier.isReady
             if (!ready) stats.onDroppedAwaitingRules()
             ready
         }
-        .filter { raw -> filter.isRelevant(raw) }
-        .map { raw ->
-            val event = PipelineEvent.Notification(raw.postTime, raw)
-            classifier.classifyFrame(event) to raw
+        .filter { read -> filter.isRelevant(read.raw) }
+        .map { read ->
+            val event = PipelineEvent.Notification(read.raw.postTime, read.raw)
+            classifier.classifyFrame(event) to read
         }
         // Gate: drop sensitive/noise observations (pledge: never store or
         // forward) — the shared content gate, symmetric with the
@@ -69,8 +73,8 @@ class NotificationPipeline @Inject constructor(
             passes
         }
         // Gate: drop observations from disabled platforms (defense-in-depth)
-        .filter { (_, raw) ->
-            val platform = Platform.fromPackage(raw.packageName)
+        .filter { (_, read) ->
+            val platform = Platform.fromPackage(read.raw.packageName)
             val allowed = platform == Platform.Unknown ||
                 platform in platformPreferences.enabledPlatforms.value
             if (!allowed) stats.onDisabledPlatformDrop()
@@ -88,9 +92,14 @@ class NotificationPipeline @Inject constructor(
         // spam, so it keeps the old pure-identity dedup instead. This does
         // NOT affect UNKNOWN suppression, which always reads `raw.contentHash`
         // directly regardless of `isOngoing`.
-        .mapNotNull { (classified, raw) ->
+        // An already-showing notification neither reads nor moves the gate (#1714): it is never relayed, so it must
+        // not suppress the next live post; NotificationIntake reads each version from the active set once.
+        .mapNotNull { (classified, read) ->
             val obs = classified.observation
-            if (!frameGate.admit(obs, raw.contentHash, mixNotificationContent = !raw.isOngoing)) {
+            val raw = read.raw
+            if (!read.alreadyShowing &&
+                !frameGate.admit(obs, raw.contentHash, mixNotificationContent = !raw.isOngoing)
+            ) {
                 stats.onDuplicateSuppressed()
                 return@mapNotNull null
             }
@@ -100,16 +109,26 @@ class NotificationPipeline @Inject constructor(
             obs.parseShortfalls.forEach { stats.onParseShortfall(it) }
             val captured = captureWriter.captureNotification(obs, raw, classified.redaction)
             skeletonPublisher.publish(captured, raw)
-            captured
+            captured to read.alreadyShowing
         }
         // Gate: don't forward UNKNOWN to state machine
-        .filter { obs ->
+        .filter { (obs, _) ->
             val isUnknown = obs.target == UNKNOWN_TARGET
             if (isUnknown) {
                 stats.onUnknownDropped()
                 Timber.v("Notification: captured but not forwarding UNKNOWN")
             }
             !isUnknown
+        }
+        // Gate (#1714): a notification already showing when the listener connected is recognized, never relayed. It
+        // can be an old offer push; only a live post may change the lifecycle or fire an effect.
+        .mapNotNull { (obs, alreadyShowing) ->
+            if (alreadyShowing) {
+                Timber.tag("Pipeline").d("Notification already showing: recognized %s, not relayed", obs.target)
+                null
+            } else {
+                obs
+            }
         }
         .onEach { stats.onForwarded() }
 }

@@ -18,6 +18,7 @@ import cloud.trotter.log.gig.core.pipeline.rules.ParsedFieldsFactory
 import cloud.trotter.log.gig.core.pipeline.rules.RuleGeneration
 import cloud.trotter.log.gig.core.pipeline.rules.ScreenRedactionSource
 import cloud.trotter.log.gig.core.pipeline.rules.TransformRegistry
+import kotlinx.coroutines.flow.first
 import timber.log.Timber
 import java.time.Clock
 import java.util.concurrent.ConcurrentHashMap
@@ -117,6 +118,10 @@ class ObservationClassifier @Inject constructor(
     /** True once rulesets are published — pipelines drop frames until then (#432). */
     val isReady: Boolean get() = interpreter.isLoaded
 
+    /** Suspends until rulesets are published ([isReady]). */
+    suspend fun awaitReady() {
+        interpreter.loaded.first { it }
+    }
 
 
     // Typed entry points (#361): each event subtype returns its observation
