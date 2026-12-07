@@ -140,13 +140,13 @@ class OdometerRepositoryPerSessionTest {
         repo.startTracking()
 
         // Session A anchors at 0.
-        repo.startSessionTracking("A")
+        repo.anchorSession("A")
         drive(0.000, 0.001, 0.002) // two accrued deltas
         val milesAtB = repo.getCurrentMiles()
         assertTrue("some miles accrued before B", milesAtB > 0.0)
 
         // Session B starts mid-A. Its anchor is the CURRENT total — it must NOT move A's anchor (0).
-        repo.startSessionTracking("B")
+        repo.anchorSession("B")
         assertEquals("B starts at ~0 miles", 0.0, repo.getCurrentSessionMiles("B"), 1e-6)
 
         // Drive further: both sessions accrue the SAME new delta.
@@ -172,13 +172,13 @@ class OdometerRepositoryPerSessionTest {
         val repo = repo(dispatcher)
         repo.startTracking()
 
-        repo.startSessionTracking("A")
+        repo.anchorSession("A")
         drive(0.000, 0.001, 0.002)
         val before = repo.getCurrentSessionMiles("A")
 
         // A grace-resume re-arm of the SAME session must be a no-op on the anchor (moving it would
         // zero the session's accrued miles — the exact concurrency bug the per-session anchor fixes).
-        repo.startSessionTracking("A")
+        repo.anchorSession("A")
         assertEquals("anchor unchanged on re-arm", before, repo.getCurrentSessionMiles("A"), 1e-6)
     }
 

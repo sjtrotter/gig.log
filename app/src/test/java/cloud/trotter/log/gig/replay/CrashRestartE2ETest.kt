@@ -379,11 +379,12 @@ class CrashRestartE2ETest {
                 restarted.executor.trace.none { it.recovering && it.effect is AppEffect.PerformRuleAction },
             )
 
-            // The odometer: re-established for the live dash after the restore, shut down at its end.
-            assertTrue(
-                "the first live observation after the restore restarted GPS for the live dash",
-                restarted.executor.trace.any { !it.recovering && it.effect is AppEffect.StartOdometer },
-            )
+            // The odometer (#917): driven by the restored state itself, never by the replayed history, and shut down at
+            // the dash's end.
+            val restored = restarted.odometerInstalls.filter { (_, isRestore) -> isRestore }
+            assertEquals("the odometer saw the restored state once and no replayed step", 1, restored.size)
+            assertTrue("…first, before any live observation", restarted.odometerInstalls.first().second)
+            assertTrue("…with the live dash in it", restored.single().first.liveSessionIds.isNotEmpty())
             assertTrue("GPS produced fixes after the restart", restarted.location.fixesEmitted > 0)
             assertEquals("…and nothing collects GPS after the dash ended", 0, restarted.location.activeCollectors)
 

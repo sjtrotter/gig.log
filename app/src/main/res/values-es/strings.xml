@@ -61,6 +61,14 @@
     <!-- copy-audit: retranslated es -->
     <string name="tts_health_notice_text">El motor de texto a voz del teléfono dejó de responder. gig.log lo vuelve a intentar con cada oferta nueva. Si las ofertas siguen sin voz, abre Ajustes de Android &gt; Aplicaciones &gt; gig.log, toca Forzar detención y vuelve a abrir gig.log. Las ofertas siguen apareciendo en pantalla.</string>
 
+    <!-- #917 recorder alarm and the HUD's error state. -->
+    <string name="recorder_alarm_channel_name">Alertas de registro</string>
+    <string name="recorder_alarm_channel_description">Cuando gig.log deja de guardar tu turno</string>
+    <string name="recorder_alarm_title">gig.log dejó de registrar</string>
+    <string name="recorder_alarm_text">Los turnos y los pagos no se están guardando. Toca para reiniciar gig.log.</string>
+    <string name="recorder_stopped_body">Los turnos y los pagos no se están guardando.</string>
+    <string name="recorder_restart">Reiniciar la app</string>
+
     <!-- #254: local per-platform time learning and independent global overrides. -->
     <string name="economy_time_title">Estimaciones de tiempo</string>
     <!-- copy-audit: retranslated es -->

@@ -76,6 +76,8 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import cloud.trotter.log.gig.state.vehicle.VehicleSwapLock
+import cloud.trotter.log.gig.state.effects.EngineHealth
+import cloud.trotter.log.gig.state.health.RecorderHealth
 import cloud.trotter.log.gig.feature.bubble.hud.vehicle.*
 import javax.inject.Inject
 
@@ -99,7 +101,16 @@ class BubbleViewModel @Inject constructor(
     dashVehicleRepository: DashVehicleRepository,
     private val clock: Clock,
     private val vehicleSwapLock: VehicleSwapLock,
+    private val recorderHealth: RecorderHealth = RecorderHealth.RECORDING,
 ) : ViewModel() {
+
+    /** #917: true while the effect engine is stalled or stopped; read straight from the engine, never via its queue. */
+    val recorderStopped: StateFlow<Boolean> = recorderHealth.health
+        .map { it != EngineHealth.HEALTHY }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), recorderHealth.health.value != EngineHealth.HEALTHY)
+
+    /** #917: the HUD's Restart app. */
+    fun restartApp() = recorderHealth.restart()
 
     internal val expenseActions = ExpenseActions(viewModelScope, ledgerRepository, clock)
     internal val goalActions = GoalActions(viewModelScope, appPreferencesRepository)

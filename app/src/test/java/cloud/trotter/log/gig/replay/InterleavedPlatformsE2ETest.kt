@@ -168,12 +168,7 @@ class InterleavedPlatformsE2ETest {
             assertTrue("no offer banner outlives the run", replay.activeNotificationIds().none { it in bannerIds })
 
             // ── Odometer: one GPS feed, independent per-session anchors ─────────────────────────
-            assertEquals(
-                "one GPS start for the 0→1 live-session crossing — Uber's start does not restart it",
-                1, effects.count { it is AppEffect.StartOdometer },
-            )
-            assertEquals("DoorDash's end does not stop GPS while Uber is still online", 0, effects.count { it is AppEffect.StopOdometer })
-            assertTrue("…so it still collects", replay.location.activeCollectors > 0)
+            assertTrue("DoorDash's end does not stop GPS while Uber is still online", replay.location.activeCollectors > 0)
             val ddMiles = replay.odometer.getCurrentSessionMiles(ddSession)
             val uberMiles = replay.odometer.getCurrentSessionMiles(uberSession)
             assertTrue("DoorDash had driven before Uber came on", cp.doorDashMilesBeforeUber > 0.0)

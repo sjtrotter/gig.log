@@ -43,6 +43,16 @@
             android:allowEmbedded="true"
             android:documentLaunchMode="always" />
 
+        <!-- #917: the restart control's own private process; the application skips its runtime start there. -->
+        <activity
+            android:name=".restart.RestartActivity"
+            android:exported="false"
+            android:process=":restart"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:launchMode="singleInstance"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <activity
             android:name=".ui.main.MainActivity"
             android:exported="true">

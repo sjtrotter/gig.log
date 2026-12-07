@@ -6,6 +6,7 @@ import cloud.trotter.log.gig.domain.location.OdometerFixPolicy
 import cloud.trotter.log.gig.domain.location.StoreLeg
 import cloud.trotter.log.gig.domain.location.StoreLegFix
 import cloud.trotter.log.gig.domain.model.location.Coordinates
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
@@ -47,6 +48,9 @@ class OdometerRepository @Inject constructor(
      */
     private val _meters = MutableStateFlow(0.0)
     private val totalLoaded = MutableStateFlow(false)
+
+    /** #917: completes once the persisted total and the current session's anchor are in memory. */
+    private val loaded = CompletableDeferred<Unit>()
 
     /**
      * #1333: the fill-up stamp. gig.log's GPS odometer total (it runs only while a dash is
@@ -98,6 +102,9 @@ class OdometerRepository @Inject constructor(
     @Volatile
     private var trackingRunCount = 0L
 
+    /** #917: the run whose fixes are taken; null while stopped. */
+    private var activeRun: Long? = null
+
     /** The current tracking run while the GPS collection runs (a shift is live and not paused); null otherwise. */
     val trackingRun: Long? get() = trackingRunCount.takeIf { trackingJob?.isActive == true }
 
@@ -143,30 +150,58 @@ class OdometerRepository @Inject constructor(
         // single source of truth after startup; saves flow one-way to disk.
         scope.launch {
             _meters.value = odometerLocalDataSource.totalMetersFlow.first()
-            totalLoaded.value = true
-            // #438 B5: restore the current session's anchor so HUD miles survive a crash.
+            // #438 B5: restore the current session's anchor so HUD miles survive a crash. #917: before the total
+            // reads as loaded, so nothing that waits on [awaitLoaded] sees a total without its anchor.
             val currentId = odometerLocalDataSource.currentSessionIdFlow.first()
             if (currentId != null) {
                 _currentSessionId.value = currentId
                 val anchor = odometerLocalDataSource.sessionAnchorFlow(currentId).first()
-                if (anchor != null) _anchors.value = mapOf(currentId to anchor)
+                if (anchor != null) _anchors.value = _anchors.value + (currentId to anchor)
             }
+            totalLoaded.value = true
+            loaded.complete(Unit)
         }
     }
 
+    /** #917: suspend until the persisted total (and the current session's anchor) are loaded. */
+    suspend fun awaitLoaded() = loaded.await()
+
     /**
-     * #438 B5: anchor [sessionId] to the current cumulative total the first time it starts, and mark
-     * it the current session. **Idempotent** — a grace-resume that re-arms the session MUST NOT move
-     * an existing anchor (that would zero the session's accrued miles, the exact concurrency bug this
-     * replaces). Replaces the old global `resetSession()`.
+     * #438 B5 / #917: anchor a session that has just started to the current cumulative total, and mark it the
+     * current session. **Never replaces an anchor**: one already in memory or already persisted for [sessionId]
+     * (a grace-resume, a relaunch) stands, since moving it would zero the session's accrued miles. Waits for the
+     * persisted total first, so a start during loading can never anchor at zero.
+     *
+     * @return the session's anchor in meters.
      */
-    fun startSessionTracking(sessionId: String) {
+    suspend fun anchorSession(sessionId: String): Double {
+        awaitLoaded()
         _currentSessionId.value = sessionId
-        if (_anchors.value.containsKey(sessionId)) return
-        val anchor = _meters.value
+        val anchor = sessionAnchorMeters(sessionId)
+            ?: odometerLocalDataSource.sessionAnchorFlow(sessionId).first()
+            ?: _meters.value.also { odometerLocalDataSource.saveSessionAnchor(sessionId, it) }
         _anchors.value = _anchors.value + (sessionId to anchor)
-        scope.launch { odometerLocalDataSource.saveSessionAnchor(sessionId, anchor) }
+        return anchor
     }
+
+    /**
+     * #917: bring back the anchor of a session that started in an earlier process. A session with no saved anchor
+     * stays without one and returns null: its start total is unknown, and anchoring it now would report a part of
+     * the shift as the whole of it.
+     */
+    suspend fun restoreSessionAnchor(sessionId: String): Double? {
+        awaitLoaded()
+        sessionAnchorMeters(sessionId)?.let { return it }
+        val saved = odometerLocalDataSource.sessionAnchorFlow(sessionId).first() ?: return null
+        _anchors.value = _anchors.value + (sessionId to saved)
+        return saved
+    }
+
+    /** #917: [sessionId]'s anchor in meters, null when it has none in memory. */
+    fun sessionAnchorMeters(sessionId: String): Double? = _anchors.value[sessionId]
+
+    /** #917: the cumulative total in meters, null until loaded. */
+    fun totalMeters(): Double? = _meters.value.takeIf { totalLoaded.value }
 
     /**
      * #438 B5: per-session miles — session A and B accrue independently. A session with no anchor yet
@@ -179,27 +214,47 @@ class OdometerRepository @Inject constructor(
             milesFromMeters((total - anchor).coerceAtLeast(0.0))
         }
 
+    /**
+     * Start GPS collection. #917: start, stop and every fix are serialized on this repository, and a fix is taken
+     * only by the run that collected it, so a fix still in flight from a stopped run can never land in the next.
+     */
+    @Synchronized
     fun startTracking() {
         if (trackingJob?.isActive == true) return
         Timber.tag(TAG).i("Starting GPS Tracking...")
-        trackingRunCount++
+        val run = ++trackingRunCount
+        resetRun()
+        activeRun = run
         trackingJob = scope.launch {
-            locationDataSource.locationUpdates.collect { processLocation(it) }
+            locationDataSource.locationUpdates.collect { takeFix(run, it) }
         }
     }
 
+    @Synchronized
     fun stopTracking() {
         if (trackingJob?.isActive == true) {
             Timber.tag(TAG).i("Stopping GPS Tracking.")
             trackingJob?.cancel()
             trackingJob = null
-            lastAccepted = null
-            // An open rejection episode ends with the tracking run, not with a recovery — clear it
-            // silently so the next run's first reject opens a fresh episode rather than logging a
-            // "recovered" line for reception that never came back.
-            streakReason = null
-            streakLength = 0L
+            activeRun = null
+            resetRun()
         }
+    }
+
+    /**
+     * A tracking run's reference and rejection episode end with it. An open episode is cleared silently so the next
+     * run's first reject opens a fresh episode rather than logging a "recovered" line for reception that never came
+     * back.
+     */
+    private fun resetRun() {
+        lastAccepted = null
+        streakReason = null
+        streakLength = 0L
+    }
+
+    @Synchronized
+    private fun takeFix(run: Long, coords: Coordinates) {
+        if (run == activeRun) processLocation(coords)
     }
 
     /**

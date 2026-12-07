@@ -36,6 +36,7 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -52,7 +53,6 @@ import cloud.trotter.log.gig.domain.pipeline.ObservationPayload
 @Singleton
 class SideEffectEngine @Inject constructor(
     private val appEventRepo: AppEventRepo,
-    private val odometerEffectHandler: OdometerEffectHandler,
     private val tipEffectHandler: TipEffectHandler,
     private val bubbleManager: BubbleManager,
     private val offerEvaluator: cloud.trotter.log.gig.domain.evaluation.OfferEvaluator,
@@ -178,6 +178,9 @@ class SideEffectEngine @Inject constructor(
 
     /** The serialized drain (#351/#909) and its barriers (#1271 scenario 4) — [SerializedEffectQueue]. */
     private val queue = SerializedEffectQueue(engineScope, ::execute)
+
+    /** #917: whether the drain is keeping up — the recorder alarm's input. Never routed through the queue. */
+    val health: StateFlow<EngineHealth> get() = queue.health
 
     init {
         // Startup prune (#364): effects_fired gained a row per logged event and
@@ -316,19 +319,10 @@ class SideEffectEngine @Inject constructor(
             is AppEffect.SpeakOffer -> ttsEffectHandler.speakOffer(OfferStories.build(effect.pending, effect.job,
                 strategyRepository.evaluationConfig.value, effect.platform).forPresentation(devSettingsRepository.addOnSpeech.value))
 
-            is AppEffect.StartSession -> {
-                bubbleManager.startSession(effect.sessionId, effect.platformName)
-                // #438 B5: anchor THIS session's odometer miles (per-session anchor). External
-                // effect → suppressed on recovery, which is correct: the anchor persisted across
-                // the crash, so recovery reconciliation re-establishes tracking without re-anchoring.
-                odometerEffectHandler.onSessionStarted(effect.sessionId)
-            }
+            // #917: the session's odometer anchor is not an effect; `OdometerRecorder` sets it from the state.
+            is AppEffect.StartSession -> bubbleManager.startSession(effect.sessionId, effect.platformName)
             is AppEffect.EndSession -> bubbleManager.endSession(effect.platformName, effect.sessionId)
             is AppEffect.ReadmitScreen -> screenReadmission.readmit(effect.platform, effect.after)
-            is AppEffect.StartOdometer -> odometerEffectHandler.startUp()
-            is AppEffect.StopOdometer -> odometerEffectHandler.shutDown()
-            is AppEffect.PauseOdometer -> odometerEffectHandler.pause()
-            is AppEffect.ResumeOdometer -> odometerEffectHandler.resume()
 
             is AppEffect.RecordShopRate -> {
                 // #556/#588: learn the dasher's shopping pace for THIS platform.
@@ -731,10 +725,6 @@ class SideEffectEngine @Inject constructor(
         is AppEffect.CaptureScreenshot,
         is AppEffect.PerformRuleAction,
         is AppEffect.RequestEffect,
-        is AppEffect.StartOdometer,
-        is AppEffect.StopOdometer,
-        is AppEffect.PauseOdometer,
-        is AppEffect.ResumeOdometer,
         is AppEffect.RecordShopRate,
         is AppEffect.RecordItemsPerUnitRatio,
         is AppEffect.StartSession,

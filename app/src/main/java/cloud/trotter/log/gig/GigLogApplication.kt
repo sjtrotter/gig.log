@@ -1,5 +1,6 @@
 package cloud.trotter.log.gig
 
+import android.annotation.SuppressLint
 import android.app.Application
 import android.content.Context
 import androidx.hilt.work.HiltWorkerFactory
@@ -14,6 +15,7 @@ import cloud.trotter.log.gig.core.data.log.LogRepository
 import cloud.trotter.log.gig.core.data.settings.DevSettingsRepository
 import cloud.trotter.log.gig.domain.model.event.EventMetadata
 import cloud.trotter.log.gig.log.StateAwareTree
+import cloud.trotter.log.gig.restart.RestartActivity
 import cloud.trotter.log.gig.core.pipeline.rules.JsonRuleInterpreter
 import cloud.trotter.log.gig.core.state.StateManagerV2
 import cloud.trotter.log.gig.core.data.census.CensusDataDeletion
@@ -112,6 +114,9 @@ class GigLogApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var chatPruner: cloud.trotter.log.gig.core.data.chat.ChatPruner
 
+    @Inject
+    lateinit var recorderHealthMonitor: cloud.trotter.log.gig.state.health.RecorderHealthMonitor
+
     // Global Context Accessor (Still useful for Utils, but avoid if possible)
     companion object {
         /** Stable Timber tag for the build-identity startup line (PR #1066, principle 7). */
@@ -150,7 +155,10 @@ class GigLogApplication : Application(), Configuration.Provider {
         }
     }
 
+    // #917: the restart process returns before super.onCreate(), so Hilt injects nothing there and no runtime starts.
+    @SuppressLint("MissingSuperCall")
     override fun onCreate() {
+        if (RestartActivity.isRestartProcess(Application.getProcessName())) return
         // Planted before super.onCreate() so injection-time code (DatabaseBackup #690, which runs
         // during Hilt field injection inside super.onCreate()) can log. The plain DebugTree needs no
         // injected dependencies; the StateAwareTree below does, so it stays planted after super.
@@ -260,6 +268,9 @@ class GigLogApplication : Application(), Configuration.Provider {
         }
         // The automatic fuel price area (#1687): the odometer's accepted GPS fixes pick the area on the phone.
         fuelAreaDetector.start(applicationScope)
+
+        // #917: the recorder alarm watches the effect engine from the application scope, never through its queue.
+        recorderHealthMonitor.start(applicationScope)
 
         // 3. Initialize State
         stateManagerV2.initialize()

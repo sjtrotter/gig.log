@@ -669,15 +669,13 @@ class EffectMapTest {
     // =========================================================================
 
     @Test
-    fun `session start emits DASH_START, StartOdometer, StartSession`() {
+    fun `session start emits DASH_START, StartSession`() {
         val (platform, _) = stateWithPlatform(mode = Mode.Offline, sessionId = null)
         val prev = AppState(regions = Regions(
             platforms = mapOf(platform to PlatformRegion(platform, mode = Mode.Offline)),
         ))
 
         val newSession = Session("sess-new", startedAt = 1000L)
-        // #438 B5: StartOdometer now fires from the cross-platform activeSessionCount 0→1 crossing —
-        // the StateMachine derives this region; the test sets it to exercise the arbitration.
         val next = AppState(regions = Regions(
             crossPlatform = CrossPlatformRegion(activeSessionCount = 1),
             platforms = mapOf(platform to PlatformRegion(platform, mode = Mode.Online, session = newSession)),
@@ -686,19 +684,17 @@ class EffectMapTest {
         val effects = effectMap.diff(prev, next, screenObs())
 
         assertTrue("Should emit DASH_START", effects.logEventTypes().contains(AppEventType.DASH_START))
-        assertTrue("Should emit StartOdometer", effects.any { it is AppEffect.StartOdometer })
         assertTrue("Should emit StartSession", effects.any { it is AppEffect.StartSession })
     }
 
     @Test
-    fun `session end emits DASH_STOP, StopOdometer, EndSession`() {
+    fun `session end emits DASH_STOP, EndSession`() {
         val (platform, onlineRegion) = stateWithPlatform(mode = Mode.Online, sessionId = "sess-1")
         val prev = AppState(regions = Regions(
             crossPlatform = CrossPlatformRegion(activeSessionCount = 1),
             platforms = mapOf(platform to onlineRegion),
         ))
 
-        // #438 B5: StopOdometer now fires from the cross-platform activeSessionCount 1→0 crossing.
         val next = AppState(regions = Regions(
             crossPlatform = CrossPlatformRegion(activeSessionCount = 0),
             platforms = mapOf(platform to PlatformRegion(platform, mode = Mode.Offline)),
@@ -710,7 +706,6 @@ class EffectMapTest {
         ))
 
         assertTrue("Should emit DASH_STOP", effects.logEventTypes().contains(AppEventType.DASH_STOP))
-        assertTrue("Should emit StopOdometer", effects.any { it is AppEffect.StopOdometer })
         assertTrue("Should emit EndSession", effects.any { it is AppEffect.EndSession })
         // #606: the dash_summary RULE effect (deduped + throttled, fires on
         // recognition) already owns the DashSummary screenshot. EffectMap's
@@ -1444,8 +1439,6 @@ class EffectMapTest {
 
         val effects = effectMap.diff(prev, next, screenObs(flow = Flow.TaskPickupArrived, parsed = ParsedFields.TaskFields(storeName = "Chipotle", phase = TaskPhase.PICKUP, subFlow = TaskSubFlow.ARRIVED)))
 
-        // #438 B5: PauseOdometer is cross-platform arbitrated (all-live-stationary crossing) — see
-        // OdometerArbitrationTest, not this per-edge diff.
         assertTrue("Should emit PICKUP_ARRIVED", effects.logEventTypes().contains(AppEventType.PICKUP_ARRIVED))
     }
 
@@ -1467,7 +1460,6 @@ class EffectMapTest {
 
         val effects = effectMap.diff(prev, next, screenObs(flow = Flow.TaskDropoffArrived, parsed = ParsedFields.TaskFields(phase = TaskPhase.DROPOFF, subFlow = TaskSubFlow.ARRIVED)))
 
-        // #438 B5: PauseOdometer is cross-platform arbitrated — see OdometerArbitrationTest.
         assertTrue("Should emit DELIVERY_ARRIVED", effects.logEventTypes().contains(AppEventType.DELIVERY_ARRIVED))
     }
 
@@ -2216,8 +2208,6 @@ class EffectMapTest {
 
         val effects = effectMap.diff(state, state, screenObs())
 
-        assertTrue("No StartOdometer", effects.none { it is AppEffect.StartOdometer })
-        assertTrue("No StopOdometer", effects.none { it is AppEffect.StopOdometer })
         assertTrue("No StartSession", effects.none { it is AppEffect.StartSession })
         assertTrue("No EndSession", effects.none { it is AppEffect.EndSession })
     }
@@ -2276,7 +2266,6 @@ class EffectMapTest {
         assertEquals(EffectVerb.LOG, requestEffects[1].effect.verb)
 
         // Default effects should NOT be present
-        assertTrue("No StartOdometer", effects.none { it is AppEffect.StartOdometer })
         assertTrue("No StartSession", effects.none { it is AppEffect.StartSession })
     }
 
@@ -2333,7 +2322,6 @@ class EffectMapTest {
         assertEquals(EffectVerb.SESSION_END, requestEffects[0].effect.verb)
 
         // Defaults suppressed
-        assertTrue("No StopOdometer", effects.none { it is AppEffect.StopOdometer })
         assertTrue("No EndSession", effects.none { it is AppEffect.EndSession })
     }
 
@@ -2399,7 +2387,6 @@ class EffectMapTest {
         assertEquals(EffectVerb.BUBBLE, requestEffects[1].effect.verb)
 
         // Defaults suppressed
-        assertTrue("No default ResumeOdometer", effects.none { it is AppEffect.ResumeOdometer })
         assertTrue("No default UpdateBubble", effects.none { it is AppEffect.UpdateBubble })
     }
 
@@ -2433,9 +2420,6 @@ class EffectMapTest {
         val requestEffects = effects.filterIsInstance<AppEffect.RequestEffect>()
         assertEquals(1, requestEffects.size)
         assertEquals(EffectVerb.ODOMETER_PAUSE, requestEffects[0].effect.verb)
-
-        // Default PauseOdometer suppressed
-        assertTrue("No default PauseOdometer", effects.none { it is AppEffect.PauseOdometer })
     }
 
     @Test
@@ -2461,7 +2445,6 @@ class EffectMapTest {
         val effects = effectMap.diff(prev, next, screenObsWithOverrides(overrides))
 
         // Defaults should fire since MODE_TO_ONLINE has no override
-        assertTrue("Should emit StartOdometer", effects.any { it is AppEffect.StartOdometer })
         assertTrue("Should emit StartSession", effects.any { it is AppEffect.StartSession })
         assertTrue("Should emit DASH_START", effects.logEventTypes().contains(AppEventType.DASH_START))
     }

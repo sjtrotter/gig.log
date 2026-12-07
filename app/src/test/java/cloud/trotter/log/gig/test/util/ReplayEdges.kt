@@ -96,7 +96,7 @@ object ReplayEdges {
     }
 
     /**
-     * GPS. While the odometer collects (it collects only between Start/Resume and Stop/Pause, exactly
+     * GPS. While the odometer collects (it collects only while a live shift is moving, exactly
      * as the fused provider is only active while collected), a fix is emitted every [intervalMs] of
      * virtual time along a straight line at [speedMps] — synthetic, timestamped, well inside every
      * [cloud.trotter.log.gig.domain.location.OdometerFixPolicy] bound, so the REAL policy accrues

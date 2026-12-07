@@ -7,6 +7,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import timber.log.Timber
@@ -40,12 +43,27 @@ internal class SerializedEffectQueue(
     private val drained = AtomicLong()
     private val inFlight = AtomicReference<String?>(null)
     private val watchdogRunning = AtomicBoolean()
+    private val closed = AtomicBoolean()
+
+    private val _health = MutableStateFlow(EngineHealth.HEALTHY)
+
+    /**
+     * #917: [EngineHealth.STALLED] from the stall warning until the backlog has drained, [EngineHealth.STOPPED] for
+     * good when the worker ends without [close]. The supervisor's restarts stay unlimited; a worker that keeps dying
+     * drains nothing, so it shows up here as a stall.
+     */
+    val health: StateFlow<EngineHealth> = _health.asStateFlow()
 
     /** [awaitProcessed] callers still waiting — released by [close] so none hangs on a dead queue. */
     private val waiters = ConcurrentHashMap.newKeySet<CompletableDeferred<Unit>>()
 
     init {
-        scope.launch { superviseDrainWorker() }
+        scope.launch { superviseDrainWorker() }.invokeOnCompletion {
+            if (!closed.get()) {
+                _health.value = EngineHealth.STOPPED
+                Timber.tag("Effects").e("Effect drain worker stopped without the engine closing — nothing drains")
+            }
+        }
     }
 
     fun enqueue(effect: AppEffect, recovering: Boolean, correlationVersion: Long) {
@@ -76,6 +94,7 @@ internal class SerializedEffectQueue(
 
     /** Stop accepting items and release every [awaitProcessed] waiter; the caller cancels the worker's scope. */
     fun close() {
+        closed.set(true)
         channel.close()
         waiters.forEach { it.cancel(CancellationException("effect queue closed")) }
     }
@@ -112,6 +131,7 @@ internal class SerializedEffectQueue(
             val nowPending = pending.get()
             val nowDrained = drained.get()
             if (nowDrained != lastDrained) {
+                if (nowPending == 0) _health.compareAndSet(EngineHealth.STALLED, EngineHealth.HEALTHY)
                 if (warned) {
                     Timber.tag("Effects").i(
                         "Effect worker resumed after ~%ds (%d drained)",
@@ -131,6 +151,7 @@ internal class SerializedEffectQueue(
                         inFlight.get(),
                     )
                     warned = true
+                    _health.compareAndSet(EngineHealth.HEALTHY, EngineHealth.STALLED)
                 }
             }
             lastDrained = nowDrained
@@ -212,7 +233,7 @@ internal class SerializedEffectQueue(
             } finally {
                 inFlight.set(null)
                 drained.incrementAndGet()
-                pending.decrementAndGet()
+                if (pending.decrementAndGet() == 0) _health.compareAndSet(EngineHealth.STALLED, EngineHealth.HEALTHY)
             }
         }
     }

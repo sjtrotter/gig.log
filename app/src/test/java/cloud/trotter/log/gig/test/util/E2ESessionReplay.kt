@@ -41,6 +41,8 @@ import cloud.trotter.log.gig.core.state.FlowRegionStepper
 import cloud.trotter.log.gig.core.state.LiveAppState
 import cloud.trotter.log.gig.core.state.MetadataProvider
 import cloud.trotter.log.gig.core.state.ObservationJournal
+import cloud.trotter.log.gig.core.state.OdometerControl
+import cloud.trotter.log.gig.core.state.OdometerDemand
 import cloud.trotter.log.gig.core.state.PlatformRegionStepper
 import cloud.trotter.log.gig.core.state.SnapshotStore
 import cloud.trotter.log.gig.core.state.StateMachine
@@ -54,6 +56,7 @@ import cloud.trotter.log.gig.domain.model.accessibility.UiNode
 import cloud.trotter.log.gig.domain.model.event.EventMetadata
 import cloud.trotter.log.gig.domain.model.state.StateEvent
 import cloud.trotter.log.gig.domain.pipeline.Observation
+import cloud.trotter.log.gig.domain.pipeline.PermissionTier
 import cloud.trotter.log.gig.domain.pipeline.ScreenReadmission
 import cloud.trotter.log.gig.domain.pipeline.UNKNOWN_TARGET
 import cloud.trotter.log.gig.domain.state.AppState
@@ -61,7 +64,6 @@ import cloud.trotter.log.gig.domain.state.ParsedFields
 import cloud.trotter.log.gig.domain.state.Platform
 import cloud.trotter.log.gig.domain.time.ElapsedRealtime
 import cloud.trotter.log.gig.notice.TtsHealthNotifier
-import cloud.trotter.log.gig.state.effects.OdometerEffectHandler
 import cloud.trotter.log.gig.state.effects.OfferActionReceiver
 import cloud.trotter.log.gig.state.effects.OfferDistance
 import cloud.trotter.log.gig.state.effects.PermissionTierChecker
@@ -71,6 +73,8 @@ import cloud.trotter.log.gig.state.effects.StoreLegEvaluations
 import cloud.trotter.log.gig.state.effects.TipEffectHandler
 import cloud.trotter.log.gig.state.effects.TtsEffectHandler
 import cloud.trotter.log.gig.state.effects.UiInteractionHandler
+import cloud.trotter.log.gig.state.odometer.OdometerGps
+import cloud.trotter.log.gig.state.odometer.OdometerRecorder
 import cloud.trotter.log.gig.ui.bubble.BubbleManager
 import com.google.gson.Gson
 import kotlinx.coroutines.CoroutineScope
@@ -211,6 +215,18 @@ class E2ESessionReplay(
         clock,
     )
 
+    // ── Odometer (#917: driven by the manager's installed states, apart from the engine) ─────────
+    /** Every demand the manager handed the odometer, and whether it was the restored state's. */
+    val odometerInstalls = mutableListOf<Pair<OdometerDemand, Boolean>>()
+    val recorder = OdometerRecorder(
+        // Location granted; the GPS edge is the fake [location].
+        OdometerGps(app, odometer, notifications, mock<PermissionTierChecker> {
+            on { isGranted(PermissionTier.LOCATION) } doReturn true
+        }),
+        odometer,
+        appScope,
+    )
+
     // ── Effects + state ────────────────────────────────────────────────────────────────────────
     val engine: SideEffectEngine
     val executor: RecordingExecutor
@@ -234,7 +250,6 @@ class E2ESessionReplay(
         }
         engine = SideEffectEngine(
             appEventRepo = appEventRepo,
-            odometerEffectHandler = OdometerEffectHandler(app, odometer, notifications),
             tipEffectHandler = TipEffectHandler(bubble.manager, app, dispatcher),
             bubbleManager = bubble.manager,
             offerEvaluator = OfferEvaluator(),
@@ -275,6 +290,10 @@ class E2ESessionReplay(
             defaultDispatcher = dispatcher,
             ioDispatcher = dispatcher,
             clock = clock,
+            odometerControl = OdometerControl { demand, restored ->
+                odometerInstalls += demand to restored
+                recorder.onStateInstalled(demand, restored)
+            },
         )
         app.component = ReplayApplication.Component(manager, clock)
     }
