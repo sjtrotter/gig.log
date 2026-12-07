@@ -13,6 +13,7 @@ import cloud.trotter.log.gig.domain.analytics.ReceiptRepriceFold
 import cloud.trotter.log.gig.domain.analytics.DeliveryFold
 import cloud.trotter.log.gig.domain.analytics.ExpenseLoggedFold
 import cloud.trotter.log.gig.domain.analytics.FuelFillupFold
+import cloud.trotter.log.gig.domain.analytics.LegState
 import cloud.trotter.log.gig.domain.analytics.LegStateCodec
 import cloud.trotter.log.gig.domain.analytics.LedgerVoidFold
 import cloud.trotter.log.gig.domain.analytics.ManualDeliveryRemoveFold
@@ -548,17 +549,25 @@ class AnalyticsProjector @Inject constructor(
      * The one restart-correct context for a stored session row: the row plus the sets and anchors the folds read
      * (delivered and receipted job ids, the last drop's odometer, the last offer's frozen cost basis). Every DB load
      * goes through here, the inferred close included (#1517), so a fold sees the same context whichever path loaded it.
+     *
+     * A lost or corrupt `legStateJson` decodes to an empty [LegState]: pending legs and job budgets are gone, so miles
+     * recover only from readings seen after the loss. The minutes high-water is restored from the machine rows, so time
+     * a stored completion already received is never allocated again.
      */
     private suspend fun hydrate(session: SessionRecordEntity): SessionFoldContext {
         val sessionId = session.sessionId
-        val lastDelivery = analyticsDao.lastDeliveryInSession(sessionId)
+        val decoded = LegStateCodec.decode(session.legStateJson)
+        val legState = if (decoded.completionHighWater != null) decoded else {
+            decoded.copy(completionHighWater = analyticsDao.machineCompletionHighWaterInSession(sessionId))
+        }
         return session.toContext(
             deliveredJobIds = analyticsDao.deliveredJobIdsInSession(sessionId).toSet(),
             receiptedJobIds = analyticsDao.receiptedJobIdsInSession(sessionId).toSet(),
-            prevDropOdometer = lastDelivery?.odometerAtCompletion,
+            prevDropOdometer = analyticsDao.lastMachineCompletionOdometerInSession(sessionId),
             lastEvaluatedCostPerMile = analyticsDao.lastOfferCostPerMileInSession(sessionId),
             lastEvaluatedFuelPerMile = analyticsDao.lastOfferFuelPerMileInSession(sessionId),
             lastEvaluatedNonFuelPerMile = analyticsDao.lastOfferNonFuelPerMileInSession(sessionId),
+            legState = legState,
         )
     }
 
@@ -647,6 +656,7 @@ class AnalyticsProjector @Inject constructor(
         lastEvaluatedCostPerMile: Double?,
         lastEvaluatedFuelPerMile: Double?,
         lastEvaluatedNonFuelPerMile: Double?,
+        legState: LegState,
     ) = SessionFoldContext(
         sessionId = sessionId,
         platform = Platform.fromWire(platform) ?: Platform.Unknown,
@@ -681,8 +691,7 @@ class AnalyticsProjector @Inject constructor(
         // DASH_START that lands in a later batch upgrades it with the real platform/startedAt (F1).
         started = startSource != null,
         startSource = startSource,
-        // #688 phase B: rehydrate the per-leg accumulator; fail-closed to empty on a garbage/null blob.
-        legState = LegStateCodec.decode(legStateJson),
+        legState = legState,
     )
 
     private companion object {
@@ -784,6 +793,7 @@ class AnalyticsProjector @Inject constructor(
         // 19: #1517: offer_records.unassignedAt from TASK_UNASSIGNED and delivery_records.sourceOfferSeq from MANUAL_DELIVERY
         // 20: #1733 — an offer whose pay never parsed folds unscored (null est pay figures and score, UNKNOWN quality)
         // 21: #1428 — a legacy PAY_ADJUSTMENT no longer puts pay back onto a SUSPECT_FULL_RECEIPT row
-        private const val PROJECTOR_VERSION = 21
+        // 22: #1330 — an unanchored job budget that measured nothing folds UNKNOWN; a float-noise shortfall stays LEG_SUM
+        private const val PROJECTOR_VERSION = 22
     }
 }

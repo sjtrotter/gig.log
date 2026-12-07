@@ -614,8 +614,9 @@ its last reading from `prevDropOdometer ?: startOdometer`: inbound anchor = prev
 independent of leg arrivals/confirmations. With no anchor it seeds from the event's reading and marks
 `anchored = false`.
 Every job reading adds max(odo − lastOdometer, 0) to measured, then replaces lastOdometer, so a reset
-re-anchors and subsequent travel counts. An unanchored, zero-measured completion without a leg sum
-stays UNKNOWN/null; an anchored zero-mile completion stays 0.0 LEGACY_SPAN.
+re-anchors and subsequent travel counts. An unanchored budget that has measured nothing folds UNKNOWN/null
+miles, with or without a measured leg (#1330: a leg of 10 against that budget once folded a false 0.0
+BUDGET_CAPPED); travel it measures after its seed still counts. An anchored zero-mile completion stays 0.0.
 
 The session likewise adds positive deltas from its rolling `lastOdometer` (initial anchor:
 `startOdometer`) to serialized `LegState.sessionMeasured` before each event is folded.
@@ -633,6 +634,21 @@ and the session cap leaves 0 for J1.
 budget whose job is in `deliveredJobIds` before inserting a new job; refuse with UNKNOWN only when
 all tracked jobs are live. All allocation state survives `legStateJson` boundaries.
 `MilesBasis` is a domain enum; Room stores its name, and the mapper reads unknown strings as UNKNOWN.
+A row is BUDGET_CAPPED only when its allocation falls more than 1e-6 mi below its leg sum: the job and
+session budgets sum the same travel in different steps, so an uncapped row can land an ulp short. The
+tolerance picks the label only; the allocation stays exactly capped.
+
+**Restart and lost state (#1330, `PROJECTOR_VERSION` 21→22).** `hydrate()` seeds `prevDropOdometer` from
+the latest non-null machine completion odometer by sequence, so a null-odometer drop keeps the inbound
+anchor exactly as the live fold does. Both restart selectors read machine rows only: MANUAL rows and
+driver-assigned orphans (`sessionAssigned = 1`) are excluded, and a driver-corrected machine row counts
+through its `originalPayBasis`. A null, blank or corrupt `legStateJson` decodes to an empty `LegState`:
+pending legs, job budgets and the session's measured and allocated miles are gone, and recovery does not
+recreate them. A later drop can spend only travel read after the loss (the projector test: 2.6 mi
+LEGACY_SPAN where the intact state gives 2.9 mi LEG_SUM). The completion high-water is not lost: when the
+decoded state has none, `hydrate()` restores it from the maximum `completedAt` of the session's machine
+rows, falling back to the session start when there are none, so time a stored completion already received
+is never allocated again. The bump refolds history under the UNKNOWN and tolerance rules.
 Net uses allocated miles and frozen cpm. (The old delivery drill-down disclosed BUDGET_CAPPED and LEGACY_SPAN
 beside each row; the shift page that replaced it (#1516) shows no per-delivery mileage.)
 
@@ -655,7 +671,8 @@ completedAt folded so far, persisted in `legStateJson`. Allocate max(0, complete
 max(startedAt, prior high-water)), then advance the high-water. These are disjoint allocations of
 session time, not each drop's duration; for in-session completions their sum cannot exceed the session
 span. B→A allocates 20.61/0 min; A→B allocates A's elapsed time followed by the remainder. A zero-minute
-sibling adds nothing to #983's while-working denominator. MANUAL rows do not advance this anchor.
+sibling adds nothing to #983's while-working denominator. MANUAL rows do not advance this anchor. A lost
+`legStateJson` restores it from the machine rows (see Restart and lost state above).
 
 **Residuals:** B→A attribution is coarse: the first folded legacy sibling takes the measured job
 budget and elapsed session time. A future job-close rebalance event is the accurate attribution
@@ -828,7 +845,7 @@ new total, a new itemization or a new scope — is a new revision of the same `e
 (`receipt:<subject>:<firstSeenAt>`); an unchanged re-render records nothing. Equal totals are never
 identity: another subject or a broken episode is a new record, and #1599's matching never joins two by amount.
 The effect key is `log:RECEIPT_OBSERVED:<evidenceId>:r<revision>`. The fold is bookkeeping
-(`RecordFolds.BOOKKEEPING_EVENTS`: no liveness advance, no odometer measurement), so every other row is
+(`RecordFolds.foldBookkeeping`: no liveness advance, no odometer measurement), so every other row is
 byte-identical with or without these events. `receipt_records` (Room v25, new table, `AutoMigration`
 24→25, no refold): `evidenceId` (PK), `sessionId`, `platform`, `jobId`, `subjectTaskId`, `firstSeenAt`,
 `lastSeenAt`, `totalCents`, `basePayCents`, `tipCents`, `isExpanded`, `scope`, `proofGap`, `revision`,
@@ -860,7 +877,7 @@ summing to the receipt to the cent. With no match in the log every row folds as 
   `CLEARED` with none, each with the pay and basis the preview showed, and `suggested`: the delivery ids the sheet
   pre-ticked when it opened, so a match whose COVERED ids equal it confirmed the suggestion unchanged; null on events
   written before #1601, and never read by the fold or the apply) and `RECEIPT_MATCH_UNDONE` (the shift and the
-  match's command id). Both are dasher-owned, append-only and in `RecordFolds.BOOKKEEPING_EVENTS`.
+  match's command id). Both are dasher-owned, append-only and dispatched by `RecordFolds.foldBookkeeping`.
 - **Fold.** `ReceiptMatchFolds` (the `foldSessionReportCorrection` shape): the envelope, the context and the payload
   name one shift that has ENDED at the event's log position, and the outcome carries no context. A malformed match
   (blank command id, a receipt of 0, no covered line, a delivery twice, a covered line with no or negative cents, a
@@ -1017,7 +1034,7 @@ its offer only from the dasher's answer. With no answer in the log every row fol
 - **Events.** `OFFER_TIE_ANSWERED` (`OfferTieAnsweredPayload`: the shift, the job, the chosen offer's
   `offer_records` sequence id, and one `OfferTieLine` per delivery the preview estimated, with the pay and basis it
   showed and the new cents; a record, never read as a gate) and `OFFER_TIE_ANSWER_UNDONE` (the shift, the job and the
-  offer). Both are dasher-owned, append-only and in `RecordFolds.BOOKKEEPING_EVENTS`. `OfferTieFolds` is the
+  offer). Both are dasher-owned, append-only and dispatched by `RecordFolds.foldBookkeeping`. `OfferTieFolds` is the
   `ReceiptMatchFolds` shape: the target shift must have ENDED at the event's log position and the outcome carries no
   context; a blank job, a sequence id below 1, a delivery twice or negative cents is a counted skip.
 - **One owner.** `domain.analytics.timeline.OfferTie`: `isCandidate` (the offer tied on the job, is still
@@ -1126,7 +1143,7 @@ two operations, SET (finite, 0 to 2 000, `SessionMilesRule.isValidSet`) and REST
 - **Fold.** `CorrectionFolds.foldSessionMilesCorrection` keeps the #1134 safeguards: the envelope, the context and
   the payload name the same session, which has ENDED at the correction's log position; the outcome carries no
   context. It also judges the operation and the SET bounds, so a malformed correction is a counted fold skip in any
-  batch. The event is in `RecordFolds.BOOKKEEPING_EVENTS`, so an odometer stamp on it never measures the shift.
+  batch. The event is dispatched by `RecordFolds.foldBookkeeping`, so an odometer stamp on it never measures the shift.
 - **Apply.** `SessionMilesApply.kt` writes the override by session PK inside the batch transaction, after the
   session upserts and in event order, with the same skip-and-WARN guards (missing row, live row, bounds, unknown
   operation; ids and enum names only). The written value is copied onto any cached context. The override rides the
@@ -1200,7 +1217,7 @@ Decided in [ADR-0012](../adr/ADR-0012-dasher-ledger.md); built in #1333 slice 1 
 any branch, so bookkeeping cannot mark a session touched and re-upsert its row from hydration.
 The projector collects them as `Adjustment` decisions and calls the `LedgerDao` extensions in
 `LedgerApply.kt` by primary key in event order inside the batch transaction, following `SessionReportApply.kt`.
-All three join `BOOKKEEPING_EVENTS`; their odometer stamps never feed mileage measurement.
+All three are dispatched by `RecordFolds.foldBookkeeping`; their odometer stamps never feed mileage measurement.
 
 Room v19 to v20 adds `expense_records` and `fuel_records` by `AutoMigration`, with exported schema
 and migration checks. Each row uses its source `eventSequenceId` as primary key and carries nullable
@@ -1257,7 +1274,7 @@ goal shows Met without a sequence or mark write. Closing with an already-met goa
 silently; stepping between crossed values cannot replay the sequence. A later earnings crossing of an
 unmarked goal still celebrates once.
 
-**Odometer readings (#1333 S2f).** `ODOMETER_READING` is a bookkeeping event: the typed car reading (whole miles), the vehicle id and `OdometerRepository.totalMiles()` at that moment; `sessionId` is always null. It is in `RecordFolds.BOOKKEEPING_EVENTS` and has an explicit `foldMeasuredEvent` arm returning an empty `FoldOutcome` with no context, like the ledger events, so a session-attributed reading can never re-upsert a session row (proven by `folds to nothing with a session context present` and the projector case `a session attributed odometer reading upserts no session row`). The GPS odometer stays the mileage source of every fold; a reading never moves it. `MileageReconciliation` (`:domain`, pure) compares the active vehicle's two most recent readings, never a dash: it returns car miles (the readings' difference), tracked miles (per-vehicle dash miles on the GPS axis when covered, otherwise the GPS reading stamps' difference), other miles (car minus tracked, a figure in its own right, never an error) and the span's start time; null with fewer than two readings, when a GPS stamp is missing, when the tracked span is negative (a reset GPS store), when the later reading is below the earlier (a mistyped reading), or, for spans before the first stamped dash or otherwise outside attribution coverage, when another vehicle has a reading inside the span (the legacy per-device fallback; a switch without a reading remains undetected there). A covered span keeps its comparison even when another vehicle has a reading inside it. The sheet's live check keeps its existing withholding rule unchanged. Three review rounds of a dash-bracketing rule (a window around the dash start) each found a new hole, so the dash was dropped from the rule (the dev's ruling named two readings over one span, not a dash); the dock's Odometer block lights in accent at the start of a dash and after one until a reading (`OdometerCue`, behind the `odometer_prompts` pref; the dev replaced the two text links with the lit block on 2026-10-19 because the block sits directly below them), which steers the dasher to read at the start and the end and makes a dash's span the usual pair. No fold, no read-model column, no projector change.
+**Odometer readings (#1333 S2f).** `ODOMETER_READING` is a bookkeeping event: the typed car reading (whole miles), the vehicle id and `OdometerRepository.totalMiles()` at that moment; `sessionId` is always null. Its `RecordFolds.foldBookkeeping` arm returns an empty `FoldOutcome` with no context, like the ledger events, so a session-attributed reading can never re-upsert a session row (proven by `folds to nothing with a session context present` and the projector case `a session attributed odometer reading upserts no session row`). The GPS odometer stays the mileage source of every fold; a reading never moves it. `MileageReconciliation` (`:domain`, pure) compares the active vehicle's two most recent readings, never a dash: it returns car miles (the readings' difference), tracked miles (per-vehicle dash miles on the GPS axis when covered, otherwise the GPS reading stamps' difference), other miles (car minus tracked, a figure in its own right, never an error) and the span's start time; null with fewer than two readings, when a GPS stamp is missing, when the tracked span is negative (a reset GPS store), when the later reading is below the earlier (a mistyped reading), or, for spans before the first stamped dash or otherwise outside attribution coverage, when another vehicle has a reading inside the span (the legacy per-device fallback; a switch without a reading remains undetected there). A covered span keeps its comparison even when another vehicle has a reading inside it. The sheet's live check keeps its existing withholding rule unchanged. Three review rounds of a dash-bracketing rule (a window around the dash start) each found a new hole, so the dash was dropped from the rule (the dev's ruling named two readings over one span, not a dash); the dock's Odometer block lights in accent at the start of a dash and after one until a reading (`OdometerCue`, behind the `odometer_prompts` pref; the dev replaced the two text links with the lit block on 2026-10-19 because the block sits directly below them), which steers the dasher to read at the start and the end and makes a dash's span the usual pair. No fold, no read-model column, no projector change.
 
 **Odometer capability (#1361).** `VehicleType.odometerSupport` is built in for cars, hybrids, EVs,
 motorcycles and scooters or mopeds; it is optional and hidden by default for e-bikes and bicycles.
@@ -1572,7 +1589,7 @@ time, store pin and re-price time. Both driver pay corrections read one private 
   The Money tab's orphan dialog (`OrphanOfferAttestDialog`) and its hub read are gone; Home's review row still reads
   `orphanOfferGroups`, and Tier 1 (`JobAcceptMismatchResolver`) is unchanged.
 - **Removing a hand-added delivery.** `MANUAL_DELIVERY_REMOVED` (`ManualDeliveryRemovedPayload`: the MANUAL row's
-  sequence id, its shift, an optional note; `RecordFolds.BOOKKEEPING_EVENTS`, so it measures no odometer and advances no
+  sequence id, its shift, an optional note; dispatched by `RecordFolds.foldBookkeeping`, so it measures no odometer and advances no
   liveness) is the ledger void's twin for a delivery. The pure fold (`OfferRepairFolds.removeManual`) lowers the shift's
   `deliveries` and removes `manual:<seq>` from its delivered-job set (so `jobsCompleted` follows) only when the context
   is the payload's shift and still holds that job, and returns no context otherwise. The counts move in the context,

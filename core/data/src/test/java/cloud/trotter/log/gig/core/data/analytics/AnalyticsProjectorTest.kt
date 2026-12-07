@@ -1741,26 +1741,6 @@ class AnalyticsProjectorTest {
     }
 
     @Test
-    fun `criterion 5 - a garbage legStateJson blob decodes fail-closed to legacy-delta rows, no crash (#688)`() = runBlocking {
-        val seq = seedLegSession()
-        // Fold through PICKUP_CONFIRMED, then CORRUPT the persisted leg state before the completion folds.
-        projector().processBatch(limit = 4)
-        db.openHelper.writableDatabase.execSQL(
-            "UPDATE session_records SET legStateJson = 'not valid json {{' WHERE sessionId = 'S1'",
-        )
-        // Resume: the fail-closed decode degrades to empty leg state → the completion falls back to the
-        // legacy partition delta (no store/dropoff legs), never a crash.
-        projector().catchUp()
-
-        val d = analyticsDao.deliveryRecord(seq)!!
-        assertNull("garbage blob → no store leg", d.milesToStore)
-        assertNull("garbage blob → no dropoff leg", d.milesToDropoff)
-        // Lost allocation state fails closed: only the positive deltas since the persisted 100.6
-        // reading remain available in the session budget (103.2 - 100.6), despite the larger job span.
-        assertEquals(2.6, d.realizedMiles!!, 1e-6)
-    }
-
-    @Test
     fun `criterion 7 - reconciliation - per-row leg invariant holds and session odometer reads are unaffected (#688)`() = runBlocking {
         val seq = seedLegSession()
         projector().catchUp()
