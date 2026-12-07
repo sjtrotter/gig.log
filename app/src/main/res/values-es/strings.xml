@@ -194,4 +194,6 @@
     <!-- #1448 -->
     <string name="home_today_could_not_load_what">las cifras de hoy</string>
     <string name="garage_could_not_load_what">los vehículos guardados</string>
+    <!-- #1483 -->
+    <string name="settings_home_item_export_subtitle">Hoja de cálculo de millas e ingresos, informe de errores</string>
 </resources>

@@ -25,6 +25,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cloud.trotter.log.gig.R
 import cloud.trotter.log.gig.core.designsystem.theme.AppTheme
+import cloud.trotter.log.gig.domain.analytics.PlanTarget
+import cloud.trotter.log.gig.domain.analytics.PlannedWindow
 
 /**
  * **Weekly Plan** (#981 / brief §8) — the redesign's new surface and its retention hook: a set of
@@ -37,10 +39,10 @@ import cloud.trotter.log.gig.core.designsystem.theme.AppTheme
  *  3. the headline value **and** the plan-vs-random comparison — never one without the other;
  *  4. the suggested windows, each with its evidence line, a `BEST` pill on the top one, and the
  *     weekdays that were NOT picked with the measured reason;
- *  5. "where the plan came from" — the same lifetime heatmap the Patterns tab renders, with the
+ *  5. Save this plan, right after the windows it saves, so the one action sits above the evidence;
+ *  6. "where the plan came from" — the same lifetime heatmap the Patterns tab renders, with the
  *     picked cells outlined;
- *  6. the locked growth rows (area demand, year-over-year), carrying no data because there is none;
- *  7. Save this plan.
+ *  7. the locked growth rows (area demand, year-over-year), carrying no data because there is none.
  *
  * **Honesty rules (§9), rendered not assumed.** Every projection says whose data it is and that it is
  * not a promise; a window quotes the number of the driver's own days behind it; thin history is stated
@@ -51,7 +53,6 @@ import cloud.trotter.log.gig.core.designsystem.theme.AppTheme
  * `rememberNow()` ticker — a week's plan holds nothing that goes stale while it is looked at; the
  * ViewModel's record flow and midnight anchor keep it fresh.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WeeklyPlanScreen(
     onBack: () -> Unit,
@@ -59,6 +60,29 @@ fun WeeklyPlanScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
+    WeeklyPlanContent(
+        uiState = uiState,
+        onBack = onBack,
+        onSetTarget = viewModel::setTarget,
+        onMoveWindow = viewModel::moveWindow,
+        onDropWindow = viewModel::dropWindow,
+        onUndo = viewModel::undoLastEdit,
+        onSave = { viewModel.savePlan() },
+    )
+}
+
+/** The Weekly Plan screen, stateless, so a test renders it without Hilt. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun WeeklyPlanContent(
+    uiState: WeeklyPlanUiState,
+    onBack: () -> Unit,
+    onSetTarget: (PlanTarget) -> Unit,
+    onMoveWindow: (PlannedWindow, Int) -> Unit,
+    onDropWindow: (PlannedWindow) -> Unit,
+    onUndo: () -> Unit,
+    onSave: () -> Unit,
+) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -95,7 +119,7 @@ fun WeeklyPlanScreen(
                 Spacer(Modifier.height(16.dp))
             }
 
-            TargetSelectorCard(target = uiState.target, onSelect = viewModel::setTarget)
+            TargetSelectorCard(target = uiState.target, onSelect = onSetTarget)
             Spacer(Modifier.height(16.dp))
 
             if (uiState.hasRecord) {
@@ -104,20 +128,20 @@ fun WeeklyPlanScreen(
 
                 SuggestedWindowsCard(
                     plan = uiState.plan,
-                    onMove = viewModel::moveWindow,
-                    onDrop = viewModel::dropWindow,
-                    onUndo = viewModel::undoLastEdit,
+                    onMove = onMoveWindow,
+                    onDrop = onDropWindow,
+                    onUndo = onUndo,
                 )
-                Spacer(Modifier.height(16.dp))
-
-                PlanProvenanceCard(heatmap = uiState.heatmap, plan = uiState.plan)
                 Spacer(Modifier.height(16.dp))
 
                 SavePlanCard(
                     isSaved = uiState.isSaved,
                     canSave = uiState.plan.windows.isNotEmpty(),
-                    onSave = { viewModel.savePlan() },
+                    onSave = onSave,
                 )
+                Spacer(Modifier.height(16.dp))
+
+                PlanProvenanceCard(heatmap = uiState.heatmap, plan = uiState.plan)
                 Spacer(Modifier.height(16.dp))
             }
 

@@ -4,6 +4,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import cloud.trotter.log.gig.R
+import cloud.trotter.log.gig.ui.main.plan.WeeklyPlanContent
 import cloud.trotter.log.gig.ui.main.playbook.BestHoursWeekdayContent
 import cloud.trotter.log.gig.ui.main.playbook.BestHoursWeekdayUiState
 import cloud.trotter.log.gig.ui.main.playbook.PlaybookUiState
@@ -26,7 +27,7 @@ import java.util.TimeZone
 /**
  * The Plan tab's best hours and the screens below it (#1513) for PR CI's screenshots (#1463's procedure,
  * [renderShot]): the tab and By weekday at 100 % and 200 % text, light and dark, plus Not enough yet, a weekday not
- * worked and Stores. The tab's loading, rebuilding, failed and empty shots stay in [ScreenshotsTest].
+ * worked, Stores and the Weekly plan. The tab's loading, rebuilding, failed and empty shots stay in [ScreenshotsTest].
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = RobolectricDeviceQualifiers.Pixel7)
@@ -86,6 +87,18 @@ class PlanScreenshotsTest(private val theme: String) {
 
     @Test fun stores() = compose.renderShot(theme, "plan/stores", window = false, assertion = { assertShows("Sample Bakery") }) {
         StoresContent(StoresUiState(loading = false, cards = ScreenshotData.storeCards), onBack = {}, onRetry = {})
+    }
+
+    /** #1483: the Weekly plan in a tall window, Save between the windows and the plan source heatmap. */
+    @Test @Config(qualifiers = ScreenshotsTest.FULL)
+    fun weeklyPlanFull() = compose.renderShot(theme, "plan/weekly-plan-full", window = false, assertion = {
+        assertShows(context.getString(R.string.weekly_plan_save_button))
+        assertShows(context.getString(R.string.weekly_plan_provenance_title))
+    }) {
+        WeeklyPlanContent(
+            uiState = ScreenshotData.weeklyPlan, onBack = {}, onSetTarget = {}, onMoveWindow = { _, _ -> },
+            onDropWindow = {}, onUndo = {}, onSave = {},
+        )
     }
 
     private fun tab(path: String, state: PlaybookUiState, expect: String) =

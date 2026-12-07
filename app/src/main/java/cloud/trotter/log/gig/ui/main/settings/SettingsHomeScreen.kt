@@ -146,16 +146,9 @@ fun SettingsHomeContent(
                     subtitle = stringResource(R.string.settings_home_item_strategy_subtitle),
                     onClick = { onNavigate(Screen.StrategySettings.route) }
                 )
-                val eco = userEconomy
-                val ecoSubtitle = if (eco != null) {
-                    val costPerMi = eco.operatingCostPerMile
-                    val defaultsCount = cloud.trotter.log.gig.domain.evaluation.EconomyField.entries.size -
-                        eco.userSetFields.size
-                    stringResource(R.string.settings_home_economy_true_cost_format, Formats.money(costPerMi)) +
-                        if (defaultsCount > 0) stringResource(R.string.settings_home_economy_defaults_suffix_format, defaultsCount) else ""
-                } else {
-                    stringResource(R.string.settings_home_economy_fallback_subtitle)
-                }
+                val ecoSubtitle = userEconomy?.let {
+                    stringResource(R.string.settings_home_economy_true_cost_format, Formats.money(it.operatingCostPerMile))
+                } ?: stringResource(R.string.settings_home_economy_fallback_subtitle)
                 SettingsNavItem(
                     icon = Icons.Default.DirectionsCar,
                     title = stringResource(R.string.settings_home_item_garage_title),
@@ -242,25 +235,18 @@ fun SettingsHomeContent(
                     subtitle = stringResource(R.string.settings_home_item_about_subtitle),
                     onClick = { onNavigate(Screen.AboutSettings.route) }
                 )
-            }
 
-            // Section 4: Developer (Conditional)
-            AnimatedVisibility(
-                visible = isDevUnlocked,
-                enter = expandVertically() + fadeIn()
-            ) {
-                Column {
-                    Spacer(modifier = Modifier.height(16.dp))
-                    // One name for the page (#1447 N13/R6): the item reads the page's own title, so the
-                    // group needs no heading of its own.
-                    SettingsGroup(title = null) {
-                        SettingsNavItem(
-                            icon = Icons.Default.BugReport,
-                            title = stringResource(SettingsR.string.developer_settings_title),
-                            subtitle = stringResource(R.string.settings_home_item_debug_menu_subtitle),
-                            onClick = { onNavigate(Screen.DeveloperSettings.route) }
-                        )
-                    }
+                // Unlocked from About, so it joins About's group rather than standing as a group of one.
+                AnimatedVisibility(
+                    visible = isDevUnlocked,
+                    enter = expandVertically() + fadeIn()
+                ) {
+                    SettingsNavItem(
+                        icon = Icons.Default.BugReport,
+                        title = stringResource(SettingsR.string.developer_settings_title),
+                        subtitle = stringResource(R.string.settings_home_item_debug_menu_subtitle),
+                        onClick = { onNavigate(Screen.DeveloperSettings.route) }
+                    )
                 }
             }
 
@@ -271,18 +257,16 @@ fun SettingsHomeContent(
 
 @Composable
 fun SettingsGroup(
-    title: String?,
+    title: String,
     content: @Composable () -> Unit
 ) {
     Column(Modifier.fillMaxWidth()) {
-        if (title != null) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
-            )
-        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+        )
         Surface(
             modifier = Modifier
                 .fillMaxWidth()

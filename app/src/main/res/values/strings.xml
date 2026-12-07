@@ -185,7 +185,6 @@
     <string name="settings_home_group_automation">Offers and costs</string>
     <string name="settings_home_item_strategy_subtitle">Rules, priorities, test offer</string>
     <string name="settings_home_economy_true_cost_format" translatable="false">Estimated cost: %1$s/mi</string>
-    <string name="settings_home_economy_defaults_suffix_format">, %1$d left at default</string>
     <string name="settings_home_economy_fallback_subtitle">Gas, electricity, phone, time</string>
     <string name="settings_home_item_economy_title">Costs</string>
     <string name="settings_home_group_data_privacy">Data &amp; privacy</string>
@@ -194,7 +193,7 @@
     <string name="settings_home_item_evidence_title">Screenshots</string>
     <string name="settings_home_item_evidence_subtitle">Offer, delivery and shift screenshots</string>
     <string name="settings_home_item_export_title">Export data</string>
-    <string name="settings_home_item_export_subtitle">Miles and earnings for a spreadsheet or taxes</string>
+    <string name="settings_home_item_export_subtitle">Miles and earnings spreadsheet, bug report</string>
     <string name="settings_home_item_consent_title">Automation &amp; consent</string>
     <string name="settings_home_item_consent_subtitle">Taps gig.log may make for you</string>
     <string name="settings_home_group_app_system">App</string>
