@@ -1476,12 +1476,23 @@ disabled platforms never enter the census. `PipelineStats.onParseShortfall(short
 grains: a per-rule count rendered as `parseShortfall{<ruleId>=n,…}` on the periodic summary (loudest
 8, `+k more`, rule ids and counts only, P7) and one WARN per rule per process under the
 `ParseHealth` tag. Keyed by rule id ONLY (P8), and inert. The dasher-visible notice is #1560's, which
-reads the same shortfalls (next paragraph). A rule whose one evidence field is legitimately optional trips
-benignly (`dash_along_the_way`, `idle_map`, `set_dash_end_time` in the committed corpus; in the field
-(09-06/09-07 pulls, DoorDash 8.95.6) also `waiting_for_offer` — its `earnings_pill` is a CAROUSEL that
-alternates the dash total with a `Weekly goal` render, on which `sessionPay` is correctly null — and
-`pickup_shopping` on a pre-render frame), which is
-why the WARN is a once-per-process breadcrumb rather than an alarm; **#1093 added the bind half**:
+reads the same shortfalls (next paragraph). **#1049: a named parse field may be declared `optional: true`**, a
+field that is legitimately empty on some healthy frames. It is still extracted, but it is left out of
+`parseEvidenceFields` whether or not it resolves (so a resolved optional field cannot hide a dead one beside it), and
+a rule whose every non-constant field is optional cannot report total rot: optional-only rules give up total-rot
+coverage on purpose. The flag is a strict JSON boolean, on a named `parse.fields` entry only (a nested expression
+carrying it fails to load), and never on a field the branch's resolved shape requires
+(`REQUIRED_FIELDS_BY_SHAPE`, branch inheritance included): the partial trigger stays. `ParseFieldOptionality` owns
+the check; `ParseExpressionCompiler` strips the flag before compiling the expression, and `RemoteRuleAdmission`
+judges a notification customer field the same way. The annotated sites are `waiting_for_offer.sessionPay` (the
+`earnings_pill` is a CAROUSEL that alternates the dash total with a `Weekly goal` render, on which `sessionPay` is
+correctly null; 180 of the 2026-09-15 census, DoorDash 8.97.8, were the field-less "Looking for offers" variant) and
+`.waitTimeEstimate` (branch 1 draws no wait card), `dash_along_the_way.spotSaveDeadline` and `idle_map.sessionType`
+(a `conditionalEnum` with no `else`). `set_dash_end_time.zoneName` (an empty `starting_point_name` on committed
+frames) and `pickup_shopping`'s item counts (a pre-render frame, 09-06/09-07 pulls, DoorDash 8.95.6) stay unannotated:
+those are skeleton frames, and their shortfall is a lead to read. So every `parseShortfall` entry is read as a
+possible defect, with no rule skipped (`OptionalParseFieldCorpusTest`). The WARN stays a once-per-process
+breadcrumb rather than an alarm; **#1093 added the bind half**:
 `Ruleset.shortfallOf` also lists every OPTIONAL `bind` target that resolved null on the matched
 branch (`ParseShortfall.unresolvedOptionalBindings`, sorted bind names — a mandatory miss already
 skipped the rule), and `PipelineStats.onParseShortfall` counts those under their own
@@ -1543,7 +1554,8 @@ once-per-process trip and leaves only with the process; it does not recover by r
 frames per burst and re-arms only after a 30-minute gap, so past the cap no UNKNOWN frame reaches the
 monitor and a rate could not tell recovery from a live break. (b) Parse rot counts **shape-required
 field** rot only (`REQUIRED_FIELDS_BY_SHAPE`: offer, post_task, session_ended); total rot of shapes
-with no required fields waits for #1049 (benign nulls such as the `waiting_for_offer` carousel). Rot is
+with no required fields is not counted here; #1049's `optional` cleaned the census baseline and left this rule
+unchanged. Rot is
 counted in **occurrences, one per visit**: a rotted offer that falls to UNKNOWN is admitted once per
 countdown tick, because UNKNOWN frames dedup by content hash, so frames would over-count one card. An
 occurrence of rule R starts on a rot frame whose platform's previous admitted frame ("distinct" =
