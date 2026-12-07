@@ -3271,7 +3271,8 @@ class CaptureRedactionCorpusTest {
 
     @Test
     fun `a wrapper combined with the side-nav drawer is won by the wrapper and masked (#1107)`() {
-        val drawer = TestResourceLoader.loadSnapshots("snapshots/side_nav_drawer").first().second
+        val drawer = TestResourceLoader.loadSnapshots("snapshots/side_nav_drawer").map { it.second }
+            .first { TestRulesetFactory.screenRuleset.matchFirst(it)?.intent == "side_nav_drawer" }
         val wrapper = TestResourceLoader.loadSnapshots("snapshots/dropoff_step_instructions").first().second
         val combined = combine(drawer, wrapperWith(wrapper, "Gate code is #1234, blue door", null))
         val result = TestRulesetFactory.screenRuleset.matchFirst(combined)

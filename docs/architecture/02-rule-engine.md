@@ -140,6 +140,18 @@ The delta-route holder is excluded from merchants. Repeated stores remain separa
 from the Accept footer. Missing/blank merchants and incomplete cards never mint offers; the drawer
 rejects the paired delta signature even before Accept/disclaimer/merchant inflation completes.
 `side_nav_drawer`'s give-up is ComposeView + `Decline` + ANY of the four card signatures (two total, two delta); the delta pair is byte-pinned to branch 1's reject by `DrawerOfferSignaturePinTest`.
+**The drawer needs its open scrim (#1342).** `side_nav_content_container` and the ratings / promos / preferences
+words are in the DoorDash main window with the drawer closed (the 10-18 pull: every `offer_popup`, `idle_map`,
+`waiting_for_offer` and `on_dash_map` capture satisfied the old require), so the priority-200 drawer claimed every
+main-window frame no earlier rule took and `FrameGate` deduped the rest as one parse-less screen (`01-sensor-pipelines.md`).
+The require now needs that same node to take a click, `isClickable` or `hasClickAction`: an open drawer makes the
+content container its tap-to-close scrim. A clickable node elsewhere does not count. Bounds were rejected as the
+signal (a layout artifact). The Compose-offer give-up and the menu words are unchanged. A closed or mid-slide frame is
+now UNKNOWN; so is the online zone-switch sheet (`Avg. offer wait`, below) unless the drawer is open over it. Residual:
+the scrim signal also shows on frames earlier rules win (idle_map, ratings, offer_popup in the 10-18 pull), so it is
+not a general "drawer open" test, and the shopping list over a Compose offer card (a separate report, unreproduced,
+suspected `offer_popup` claim) is not addressed here. `SideNavDrawerRecognitionTest` pins the open and closed
+shapes with synthetic trees.
 A `+$N.NN` whose immediately preceding sibling is a "Very busy" label is a boost badge, not an add-on delta (#1343):
 the `+$` arm of both rejects carries `not hasPrecedingSiblingText "Very busy"`, so a boosted TOTAL card parses its
 own pay and never the badge (`DoorDashBoostBadgeOfferTest`).
@@ -180,7 +192,7 @@ inert on 8.106.9; adding `Earn by time` there would reject the online home.
   A third alternative is the hero stat `Avg. offer wait` inside `offline_screen`, as one node (the host whose own
   subtree carries the label). That is positive offline evidence (#857): in that slot the online home draws `You're
   dashing now` / `Return to Dash`. It must stay scoped to `offline_screen`, because the online zone-switch sheet
-  (`side_nav_drawer`) also reads `Avg. offer wait`. A rule-level reject on `legacy_lfo_screen` keeps the
+  (filed as `side_nav_drawer` until #1342, UNKNOWN since) also reads `Avg. offer wait`. A rule-level reject on `legacy_lfo_screen` keeps the
   start-of-shift frame that draws both hosts UNKNOWN (negative corpus). `sessionType` stays null on 8.107.10: no
   replacement for the `Time mode on/off` descriptions exists. **Not fixed:** the frames right after End dash carry
   only chrome the online home shares (no stat, no button), so they stay UNKNOWN and the shift end can still land
