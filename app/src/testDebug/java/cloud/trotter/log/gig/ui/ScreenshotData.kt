@@ -27,6 +27,7 @@ import cloud.trotter.log.gig.domain.analytics.SavedPlanWindow
 import cloud.trotter.log.gig.domain.analytics.SavedWeeklyPlan
 import cloud.trotter.log.gig.domain.analytics.StoreReportCard
 import cloud.trotter.log.gig.domain.analytics.WeeklyPlanGrade
+import cloud.trotter.log.gig.domain.analytics.WeeklyPlanner
 import cloud.trotter.log.gig.core.data.vehicle.Garage
 import cloud.trotter.log.gig.domain.evaluation.EvaluationConfig
 import cloud.trotter.log.gig.domain.evaluation.MetricType
@@ -44,6 +45,7 @@ import cloud.trotter.log.gig.ui.main.dashboard.DashboardUiState
 import cloud.trotter.log.gig.ui.main.dashboard.HomeRecordsRead
 import cloud.trotter.log.gig.ui.main.dashboard.HomeWeek
 import cloud.trotter.log.gig.ui.main.playbook.PlaybookUiState
+import cloud.trotter.log.gig.ui.main.plan.WeeklyPlanUiState
 import cloud.trotter.log.gig.R
 import java.time.Clock
 import cloud.trotter.log.gig.domain.census.CensusSentBatch
@@ -265,6 +267,14 @@ internal object ScreenshotData {
             windows = graded,
         )
     }
+
+    /** The Weekly plan screen on this week's 12-hour default, planned from the best-hours record; nothing saved yet. */
+    val weeklyPlan: WeeklyPlanUiState get() = WeeklyPlanUiState(
+        loading = false,
+        plan = WeeklyPlanner.plan(bestHoursSamples, PlanTarget.DEFAULT),
+        heatmap = heatmap,
+        weekStart = weekStart,
+    )
 
     // ── Screen states ───────────────────────────────────────────────────
 

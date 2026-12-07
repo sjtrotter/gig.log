@@ -67,4 +67,6 @@
     <!-- #1448 -->
     <string name="home_today_could_not_load_what">les chiffres d\'aujourd\'hui</string>
     <string name="garage_could_not_load_what">les véhicules enregistrés</string>
+    <!-- #1483 -->
+    <string name="settings_home_item_export_subtitle">Tableur des milles et des revenus, rapport de bug</string>
 </resources>
