@@ -376,7 +376,8 @@ class DataExportViewModelTest {
             assertTrue(writeLog.toString(), writeLog.any { "WRITE" in it && "SecurityException" in it })
 
             val log: LogRepository = mock()
-            whenever(log.shareableLogContents()).thenThrow(IllegalStateException(FOLDER_PATH))
+            // The real reader throws for a shareable log that exists but cannot be read (LogRepositoryTest).
+            whenever(log.shareableLogContents()).thenAnswer { throw java.io.IOException(FOLDER_PATH) }
             val logVm = DataExportViewModel(mock(), mock(), log, mock(), mock(), mock(), mock(), mock(), dispatcher)
             val logLog = loggedDuring {
                 logVm.exportLog(mock())

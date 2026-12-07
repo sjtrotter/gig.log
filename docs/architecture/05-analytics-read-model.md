@@ -1706,7 +1706,10 @@ end-shift button or the recognition cards. The week card has its own placeholder
 The Today card's reads (today's economics, the heatmap) ride `DashboardViewModel.retryToday`'s attempt counter, and
 `DashboardUiState.todayRead` (`HomeRecordsRead`) and `todayRecords` decide its placeholder, Couldn't load, Rebuilding or
 the card; the Updating line under the title bar follows `todayRecords`. A day with nothing recorded (no delivery, no
-online time, no pay) says so in place of its figure; Today keeps its figures while a shift is live.
+online time, no pay) says so in place of its figure; Today keeps its figures while a shift is live. Every read Home joins is held
+behind a default and contained in its owner, so `uiState` never waits on a record read or ends: a failed records
+status falls back to UP_TO_DATE, failed shift-activity reads leave no end-shift candidates until the set of shifts
+changes, a failed plan read is no plan, each with one WARN naming the read and the exception class only.
 
 ## Database safety posture (`:core:database`)
 

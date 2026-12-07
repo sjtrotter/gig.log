@@ -16,6 +16,7 @@ import cloud.trotter.log.gig.domain.analytics.AnalyticsWindows
 import cloud.trotter.log.gig.domain.analytics.EarningsHeatmap
 import cloud.trotter.log.gig.domain.analytics.PeriodEconomics
 import cloud.trotter.log.gig.domain.analytics.RecordsStatus
+import cloud.trotter.log.gig.domain.analytics.SavedWeeklyPlan
 import cloud.trotter.log.gig.domain.analytics.WeeklyPlanSchedule
 import cloud.trotter.log.gig.domain.analytics.WindowGranularity
 import cloud.trotter.log.gig.domain.analytics.recap.RecapMeasure
@@ -98,8 +99,23 @@ class DashboardViewModel @Inject constructor(
      * The saved plan for the week the driver is IN (`weekStartOf`), not the week a plan saved right now would target:
      * on a Sunday those differ, and Home is describing today (#981).
      */
-    private val weeklyPlan =
+    private val weeklyPlan: StateFlow<SavedWeeklyPlan?> =
         today.flatMapLatest { day -> weeklyPlanRepository.planFor(WeeklyPlanSchedule.weekStartOf(day)) }
+            .catch { e ->
+                warnReadFailed("weekly plan", e)
+                emit(null)
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /**
+     * The records status both record cards join. A failed status read falls back to UP_TO_DATE with one WARN, so it
+     * never fails a card or Home.
+     */
+    private val recordsStatus: kotlinx.coroutines.flow.Flow<RecordsStatus> = recordsStatusRepository.status
+        .catch { e ->
+            warnReadFailed("records status", e)
+            emit(RecordsStatus.UP_TO_DATE)
+        }
 
     private val running = stateManager.state.map { shiftRunning(it) }.distinctUntilChanged()
 
@@ -112,7 +128,7 @@ class DashboardViewModel @Inject constructor(
      * when the shift starts or ends. The card loads and fails on its own, so a failed week read leaves the rest of
      * Home standing.
      */
-    private val week: kotlinx.coroutines.flow.Flow<HomeWeek> = weekAttempts.flatMapLatest { _ ->
+    private val week: StateFlow<HomeWeek> = weekAttempts.flatMapLatest { _ ->
         today.flatMapLatest { day ->
             val window = AnalyticsWindows.current(WindowGranularity.WEEK, day)
             combine(
@@ -131,14 +147,12 @@ class DashboardViewModel @Inject constructor(
         }
             .onStart { emit(HomeWeek()) }
             .catch { e ->
-                if (e is CancellationException) throw e
-                // P7: the failure class only, never record contents.
-                Timber.tag(TAG).w(e, "week read failed")
+                warnReadFailed("week", e)
                 emit(HomeWeek(failed = true))
             }
             // Joined after the reads' catch, so a failed read keeps the real status.
-            .combine(recordsStatusRepository.status) { state, records -> state.copy(records = records) }
-    }
+            .combine(recordsStatus) { state, records -> state.copy(records = records) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeWeek())
 
     /** Bumped by [retryToday]; every bump re-subscribes the Today card's reads. */
     private val todayAttempts = MutableStateFlow(0)
@@ -156,10 +170,12 @@ class DashboardViewModel @Inject constructor(
             analyticsRepository.earningsHeatmap(),
         ) { economics, heatmap -> TodayRecords(HomeRecordsRead.LOADED, economics, heatmap) }
             .onStart { if (attempt > 0) emit(TodayRecords()) }
-            .catch { e -> emit(failedTodayRead(e)) }
+            .catch { e ->
+                warnReadFailed("today", e)
+                emit(TodayRecords(HomeRecordsRead.FAILED))
+            }
             // Joined after the reads' catch, so a failed read keeps the real status.
-            .combine(recordsStatusRepository.status) { records, status -> records.copy(status = status) }
-            .catch { e -> emit(failedTodayRead(e)) }
+            .combine(recordsStatus) { records, status -> records.copy(status = status) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TodayRecords())
 
     /** UDF intent: the Today card's Retry. */
@@ -167,11 +183,10 @@ class DashboardViewModel @Inject constructor(
         todayAttempts.value++
     }
 
-    private fun failedTodayRead(e: Throwable): TodayRecords {
+    /** One WARN for a failed read, rethrowing cancellation. P7: the failure class only, never its message or contents. */
+    private fun warnReadFailed(what: String, e: Throwable) {
         if (e is CancellationException) throw e
-        // P7: the failure class only, never record contents.
-        Timber.tag(TAG).w(e, "today read failed")
-        return TodayRecords(HomeRecordsRead.FAILED)
+        Timber.tag(TAG).w("%s read failed: %s", what, e.javaClass.simpleName)
     }
 
     /** UDF intent: the week card's Retry. */
@@ -181,9 +196,10 @@ class DashboardViewModel @Inject constructor(
 
     /**
      * #1533: every live shift (any platform, any mode, any day), each with its last recorded activity from
-     * the read model. Re-subscribes only when the set of shifts changes, not on every state emission.
+     * the read model. Re-subscribes only when the set of shifts changes, not on every state emission. Empty until
+     * the activity reads answer, and empty with one WARN when one fails, until the set of shifts changes (#1448).
      */
-    private val endShiftCandidates: kotlinx.coroutines.flow.Flow<List<EndShiftCandidate>> = stateManager.state
+    private val endShiftCandidates: StateFlow<List<EndShiftCandidate>> = stateManager.state
         .map { state -> state.regions.platforms.values.mapNotNull(EndShiftCandidate::of) }
         .distinctUntilChanged()
         .flatMapLatest { shifts ->
@@ -192,9 +208,13 @@ class DashboardViewModel @Inject constructor(
             } else {
                 combine(shifts.map { shift ->
                     analyticsRepository.shiftLastActivityAt(shift.sessionId).map { shift.copy(lastActivityAt = it) }
-                }) { it.toList() }
+                }) { it.toList() }.catch { e ->
+                    warnReadFailed("shift activity", e)
+                    emit(emptyList())
+                }
             }
         }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val homeState: kotlinx.coroutines.flow.Flow<DashboardUiState> = combine(
         stateManager.state,
