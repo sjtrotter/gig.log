@@ -639,6 +639,8 @@ class ScreenshotsTest(private val theme: String) {
     private fun home(path: String) = render(path, assertion = {
         text(string(R.string.dashboard_screen_show_bubble_button)).assertExists()
         text(string(DashboardR.string.dashboard_weekly_plan_pointer_action)).assertExists()
+        text(Formats.money(ScreenshotData.week.grossEarnings)).assertExists()
+        text(context.resources.getQuantityString(R.plurals.recap_checks_title, 1, 1)).assertExists()
     }) { HomeBody(ScreenshotData.dashboard(), hasPermissions = true) }
 
     private fun recap(path: String, state: AnalyticsUiState, row: String) = render(path, assertion = {

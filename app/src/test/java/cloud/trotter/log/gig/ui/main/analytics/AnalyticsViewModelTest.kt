@@ -27,6 +27,7 @@ import cloud.trotter.log.gig.domain.state.Platform
 import cloud.trotter.log.gig.domain.state.PlatformRegion
 import cloud.trotter.log.gig.domain.state.Regions
 import cloud.trotter.log.gig.domain.state.Session
+import cloud.trotter.log.gig.ui.main.analytics.recap.RecapWeekReader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
@@ -119,7 +120,8 @@ class AnalyticsViewModelTest {
     private fun TestScope.runWithViewModel(handle: SavedStateHandle = SavedStateHandle(), block: (AnalyticsViewModel) -> Unit) {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val viewModel = AnalyticsViewModel(
-            analyticsRepository, recapRepository, shiftChecksRepository, ledgerRepository, correctionRepository,
+            analyticsRepository, recapRepository, RecapWeekReader(recapRepository, shiftChecksRepository), ledgerRepository,
+            correctionRepository,
             appPreferencesRepository, recordsStatusRepository, stateManager, handle,
         )
         val collector = launch { viewModel.uiState.collect {} }

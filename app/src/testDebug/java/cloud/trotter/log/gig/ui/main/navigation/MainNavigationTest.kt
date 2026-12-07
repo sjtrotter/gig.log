@@ -84,6 +84,7 @@ import cloud.trotter.log.gig.state.vehicle.VehicleSwapLock
 import cloud.trotter.log.gig.ui.main.MainScaffold
 import cloud.trotter.log.gig.ui.main.analytics.AnalyticsScreen
 import cloud.trotter.log.gig.ui.main.analytics.AnalyticsViewModel
+import cloud.trotter.log.gig.ui.main.analytics.recap.RecapWeekReader
 import cloud.trotter.log.gig.ui.main.settings.EconomySettingsScreen
 import cloud.trotter.log.gig.ui.main.settings.EconomySettingsViewModel
 import cloud.trotter.log.gig.ui.main.settings.fuelPricesStub
@@ -249,6 +250,17 @@ class MainNavigationTest {
         assertEquals("offer:7", nav.currentBackStackEntry?.arguments?.getString(Screen.SessionDetail.ARG_ROW))
         assertEquals(stackOf(dashboard, analytics, Screen.Day.route, Screen.SessionDetail.route), stack())
         back()
+        back()
+        assertEquals(analytics, current())
+    }
+
+    @Test fun `Home's shift to check opens the shift page over a fresh Recap, and Back returns there`() {
+        show()
+        ui { actions.openRecapShift("s1", "offer:7") }
+        assertEquals(Screen.SessionDetail.route, current())
+        assertEquals("s1", nav.currentBackStackEntry?.arguments?.getString(Screen.SessionDetail.ARG_SESSION_ID))
+        assertEquals("offer:7", nav.currentBackStackEntry?.arguments?.getString(Screen.SessionDetail.ARG_ROW))
+        assertEquals(stackOf(dashboard, analytics, Screen.SessionDetail.route), stack())
         back()
         assertEquals(analytics, current())
     }
@@ -666,7 +678,8 @@ class MainNavigationTest {
         realScreens = mapOf(Screen.Analytics.route to { _ ->
             val vm = viewModel {
                 AnalyticsViewModel(
-                    hubRepository, recapRepository, shiftChecksRepository, ledgerRepository, correctionRepository,
+                    hubRepository, recapRepository, RecapWeekReader(recapRepository, shiftChecksRepository), ledgerRepository,
+                    correctionRepository,
                     hubPreferences, hubStatus, stateManager, createSavedStateHandle(),
                 ).also { created += it }
             }
@@ -717,7 +730,8 @@ class MainNavigationTest {
         realScreens = mapOf(Screen.Analytics.route to { _ ->
             val vm = viewModel {
                 AnalyticsViewModel(
-                    hubRepository, recapRepository, shiftChecksRepository, ledgerRepository, mock<CorrectionRepository>(),
+                    hubRepository, recapRepository, RecapWeekReader(recapRepository, shiftChecksRepository), ledgerRepository,
+                    mock<CorrectionRepository>(),
                     hubPreferences, hubStatus, stateManager, createSavedStateHandle(),
                 )
             }
@@ -778,7 +792,8 @@ class MainNavigationTest {
         realScreens = mapOf(Screen.Analytics.route to { _ ->
             val vm = viewModel {
                 AnalyticsViewModel(
-                    hubRepository, recapRepository, shiftChecksRepository, ledgerRepository, mock<CorrectionRepository>(),
+                    hubRepository, recapRepository, RecapWeekReader(recapRepository, shiftChecksRepository), ledgerRepository,
+                    mock<CorrectionRepository>(),
                     hubPreferences, hubStatus, stateManager, createSavedStateHandle(),
                 ).also { created += it }
             }

@@ -3,6 +3,9 @@ package cloud.trotter.log.gig.ui.main.dashboard
 import androidx.lifecycle.viewModelScope
 import cloud.trotter.log.gig.R
 import cloud.trotter.log.gig.core.data.analytics.AnalyticsRepository
+import cloud.trotter.log.gig.core.data.analytics.RecapRepository
+import cloud.trotter.log.gig.core.data.analytics.RecordsStatusRepository
+import cloud.trotter.log.gig.core.data.analytics.ShiftChecksRepository
 import cloud.trotter.log.gig.core.data.analytics.WeeklyPlanRepository
 import cloud.trotter.log.gig.core.data.settings.AppPreferencesRepository
 import cloud.trotter.log.gig.core.data.state.AppStateRepository
@@ -11,18 +14,24 @@ import cloud.trotter.log.gig.domain.analytics.AnalyticsPeriod
 import cloud.trotter.log.gig.domain.analytics.AnalyticsWindow
 import cloud.trotter.log.gig.domain.analytics.AnalyticsWindowSelection
 import cloud.trotter.log.gig.domain.analytics.AnalyticsWindows
-import cloud.trotter.log.gig.domain.analytics.DailyEarnings
 import cloud.trotter.log.gig.domain.analytics.EarningsHeatmap
 import cloud.trotter.log.gig.domain.analytics.EarningsHeatmapCalculator
 import cloud.trotter.log.gig.domain.analytics.EarningsHeatmapCell
-import cloud.trotter.log.gig.domain.analytics.OrphanOfferGroup
 import cloud.trotter.log.gig.domain.analytics.PeriodEconomics
 import cloud.trotter.log.gig.domain.analytics.PlanTarget
+import cloud.trotter.log.gig.domain.analytics.RecordsStatus
 import cloud.trotter.log.gig.domain.analytics.SavedPlanWindow
 import cloud.trotter.log.gig.domain.analytics.SavedWeeklyPlan
 import cloud.trotter.log.gig.domain.analytics.WeeklyPlanSchedule
 import cloud.trotter.log.gig.domain.analytics.PeriodTotals
 import cloud.trotter.log.gig.domain.analytics.WindowGranularity
+import cloud.trotter.log.gig.domain.analytics.checks.MoneyCheck
+import cloud.trotter.log.gig.domain.analytics.checks.ShiftCheck
+import cloud.trotter.log.gig.domain.analytics.recap.DayFacts
+import cloud.trotter.log.gig.domain.analytics.recap.DayShift
+import cloud.trotter.log.gig.domain.analytics.recap.RecapComparisons
+import cloud.trotter.log.gig.domain.analytics.recap.RecapDays
+import cloud.trotter.log.gig.domain.analytics.recap.RecapMeasure
 import cloud.trotter.log.gig.domain.pipeline.Observation
 import cloud.trotter.log.gig.domain.pipeline.RecognitionIncident
 import cloud.trotter.log.gig.domain.pipeline.RecognitionIncidents
@@ -38,11 +47,13 @@ import cloud.trotter.log.gig.domain.state.PlatformRegion
 import cloud.trotter.log.gig.domain.state.Regions
 import cloud.trotter.log.gig.domain.state.Session
 import cloud.trotter.log.gig.ui.bubble.BubbleManager
+import cloud.trotter.log.gig.ui.main.analytics.recap.RecapWeekReader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -59,6 +70,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.argumentCaptor
+import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.eq
@@ -72,8 +84,8 @@ import java.time.ZoneOffset
 
 /**
  * #977 (redesign stage 4) — Home is **"Today"**: the ViewModel serves the rolling `TODAY` economics,
- * the lifetime hour×day heatmap the plan strip reads, and the current pay week's trio (economics /
- * previous week / per-day net) plus its orphan-offer groups, all from the existing read-model.
+ * the lifetime hour×day heatmap the plan strip reads, and the week card (#1521): this week's Earned with
+ * the comparison and shifts to check read through Recap's own [RecapWeekReader].
  *
  * The registry-resolved status vocabulary (#657) is unchanged and still asserted here.
  *
@@ -95,6 +107,10 @@ class DashboardViewModelTest {
     private val appStateRepository: AppStateRepository = mock()
     private val stateManager: StateManagerV2 = mock()
     private val analyticsRepository: AnalyticsRepository = mock()
+    private val recapRepository: RecapRepository = mock()
+    private val shiftChecksRepository: ShiftChecksRepository = mock()
+    private val recordsStatus = MutableStateFlow(RecordsStatus.UP_TO_DATE)
+    private val recordsStatusRepository: RecordsStatusRepository = mock { on { status } doReturn recordsStatus }
     private val appPreferencesRepository: AppPreferencesRepository = mock()
     private val bubbleManager: BubbleManager = mock()
     private val weeklyPlanRepository: WeeklyPlanRepository = mock()
@@ -120,8 +136,9 @@ class DashboardViewModelTest {
     private val economicsByWindow = mutableMapOf<AnalyticsWindow, PeriodEconomics>()
     private var todayEconomics: PeriodEconomics = PeriodEconomics.EMPTY
     private var heatmap: EarningsHeatmap = EarningsHeatmap.EMPTY
-    private var dailyEarnings: List<DailyEarnings> = emptyList()
-    private var orphanOfferGroups: List<OrphanOfferGroup> = emptyList()
+    private val factsByWindow = mutableMapOf<AnalyticsWindow, List<DayFacts>>()
+    private var checks: Map<String, List<ShiftCheck>> = emptyMap()
+    private var failDays = false
 
     /** The persisted analytics selection, round-tripped by the mocked prefs repository. */
     private val selectionFlow = MutableStateFlow<AnalyticsWindowSelection>(
@@ -136,10 +153,15 @@ class DashboardViewModelTest {
                 flowOf(economicsByWindow[invocation.getArgument<AnalyticsWindow>(0)] ?: PeriodEconomics.EMPTY)
             }
         whenever(analyticsRepository.earningsHeatmap(any())).thenAnswer { flowOf(heatmap) }
-        whenever(analyticsRepository.dailyEarnings(any<AnalyticsWindow>(), any<ZoneId>()))
-            .thenAnswer { flowOf(dailyEarnings) }
-        whenever(analyticsRepository.orphanOfferGroups(any<AnalyticsWindow>(), any<ZoneId>()))
-            .thenAnswer { flowOf(orphanOfferGroups) }
+        whenever(recapRepository.days(any<AnalyticsWindow>(), any<ZoneId>())).thenAnswer { invocation ->
+            val window = invocation.getArgument<AnalyticsWindow>(0)
+            if (failDays) flow<List<DayFacts>> { throw IllegalStateException("read failed") }
+            else flowOf(factsByWindow[window].orEmpty())
+        }
+        whenever(shiftChecksRepository.checks(any<List<String>>())).thenAnswer { invocation ->
+            val ids = invocation.getArgument<List<String>>(0)
+            flowOf(checks.filterKeys { it in ids })
+        }
         // #981 — the weekly-plan pointer row's source. No saved plan by default, which is the
         // state every pre-#981 assertion here was written against.
         whenever(weeklyPlanRepository.planFor(any())).thenAnswer { flowOf(savedPlan) }
@@ -189,6 +211,8 @@ class DashboardViewModelTest {
         appStateRepository = appStateRepository,
         stateManager = stateManager,
         analyticsRepository = analyticsRepository,
+        recapWeekReader = RecapWeekReader(recapRepository, shiftChecksRepository),
+        recordsStatusRepository = recordsStatusRepository,
         appPreferencesRepository = appPreferencesRepository,
         bubbleManager = bubbleManager,
         weeklyPlanRepository = weeklyPlanRepository,
@@ -218,19 +242,18 @@ class DashboardViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     @Test
-    fun `today, this week and last week each land in their own field`() = runTest {
+    fun `today and this week's Earned each land in their own field`() = runTest {
         whenever(stateManager.state).thenReturn(MutableStateFlow(onlineState()))
         whenever(appStateRepository.isFirstRun).thenReturn(flowOf(false))
         todayEconomics = economics(net = 55.0, miles = 20.0, netPerHour = 27.5)
-        economicsByWindow[thisWeek] = economics(net = 312.0, miles = 140.0, netPerHour = 24.0)
-        economicsByWindow[lastWeek] = economics(net = 260.0, miles = 130.0, netPerHour = 21.0)
+        economicsByWindow[thisWeek] = economics(net = 312.0, miles = 140.0, netPerHour = 24.0).copy(grossEarnings = 401.0)
 
         runWithViewModel { viewModel ->
             val ui = viewModel.uiState.value
             assertEquals(today, ui.today)
             assertEquals(55.0, ui.todayEconomics.netProfit, 1e-9)
-            assertEquals(312.0, ui.weekEconomics.netProfit, 1e-9)
-            assertEquals(260.0, ui.previousWeekEconomics!!.netProfit, 1e-9)
+            assertTrue(ui.week.loaded)
+            assertEquals(401.0, ui.week.earned, 1e-9)
         }
     }
 
@@ -247,23 +270,106 @@ class DashboardViewModelTest {
         }
     }
 
-    /** The week block's sparkline + the review row's other input both ride the week fan-out. */
-    @Test
-    fun `the week's per-day net and orphan offers reach the state`() = runTest {
-        whenever(stateManager.state).thenReturn(MutableStateFlow(onlineState()))
-        whenever(appStateRepository.isFirstRun).thenReturn(flowOf(false))
-        dailyEarnings = (0..6).map {
-            DailyEarnings(date = thisWeek.startDate!!.plusDays(it.toLong()), gross = 10.0 * it, net = 6.0 * it)
+    private fun shift(id: String, earned: Double, ended: Boolean = true) =
+        DayShift(id, Platform.DoorDash, startedAt = 0L, endedAt = if (ended) 1L else null, earned = earned, profit = earned * 0.6, paySeen = true)
+
+    /** A shift on every day of [week] up to today, at [earned] each. */
+    private fun seedWeek(week: AnalyticsWindow, earned: Double) {
+        val start = week.startDate!!
+        factsByWindow[week] = (0L..6L).map { start.plusDays(it) }.filter { !it.isAfter(today) }.map { date ->
+            DayFacts(date, listOf(shift("s-$date", earned)))
         }
-        orphanOfferGroups = listOf(
-            OrphanOfferGroup(jobId = "job-3", sessionId = "s1", orphansOwed = 1, offers = emptyList()),
-        )
+    }
+
+    /** Recap's owner over the same facts: what Home's comparison must equal. */
+    private fun recapComparison(running: Boolean) = RecapComparisons.of(
+        RecapDays.of(thisWeek.startDate!!, today, factsByWindow[thisWeek].orEmpty()),
+        RecapDays.of(lastWeek.startDate!!, today, factsByWindow[lastWeek].orEmpty()),
+        RecapMeasure.EARNED,
+        running,
+    )
+
+    @Test
+    fun `the week card's comparison is Recap's on Earned, and waits while a shift runs`() = runTest {
+        val appState = MutableStateFlow(offlineState())
+        whenever(stateManager.state).thenReturn(appState)
+        whenever(appStateRepository.isFirstRun).thenReturn(flowOf(false))
+        seedWeek(thisWeek, earned = 30.0)
+        seedWeek(lastWeek, earned = 20.0)
 
         runWithViewModel { viewModel ->
-            val ui = viewModel.uiState.value
-            assertEquals(7, ui.weekDailyEarnings.size)
-            assertEquals(1, ui.orphanOfferGroups.size)
-            assertEquals("job-3", ui.orphanOfferGroups.first().jobId)
+            assertEquals(recapComparison(running = false), viewModel.uiState.value.week.comparison)
+
+            appState.value = onlineState()
+            testScheduler.runCurrent()
+            assertNull(viewModel.uiState.value.week.comparison)
+
+            appState.value = offlineState()
+            testScheduler.runCurrent()
+            assertEquals(recapComparison(running = false), viewModel.uiState.value.week.comparison)
+        }
+    }
+
+    @Test
+    fun `a shift to check shows only for an ended shift ShiftChecks flags`() = runTest {
+        whenever(stateManager.state).thenReturn(MutableStateFlow(offlineState()))
+        whenever(appStateRepository.isFirstRun).thenReturn(flowOf(false))
+        val monday = thisWeek.startDate!!
+        val reasons = listOf(ShiftCheck.MoneyDiffers(MoneyCheck.Higher.APP_TOTAL, 23.5))
+        factsByWindow[thisWeek] = listOf(
+            DayFacts(monday, listOf(shift("checked", 50.0), shift("clean", 20.0), shift("live", 5.0, ended = false))),
+        )
+        checks = mapOf("checked" to reasons, "clean" to emptyList(), "live" to listOf(ShiftCheck.NoDelivery(9)))
+
+        runWithViewModel { viewModel ->
+            val toCheck = viewModel.uiState.value.week.shiftsToCheck
+            assertEquals(listOf("checked"), toCheck.map { it.shift.sessionId })
+            assertEquals(reasons, toCheck.single().checks)
+        }
+
+        checks = mapOf("checked" to emptyList())
+        runWithViewModel { viewModel -> assertTrue(viewModel.uiState.value.week.shiftsToCheck.isEmpty()) }
+    }
+
+    @Test
+    fun `a week with no shift is told apart from a worked one`() = runTest {
+        whenever(stateManager.state).thenReturn(MutableStateFlow(offlineState()))
+        whenever(appStateRepository.isFirstRun).thenReturn(flowOf(false))
+
+        runWithViewModel { viewModel -> assertTrue(viewModel.uiState.value.week.noShift) }
+
+        seedWeek(thisWeek, earned = 12.0)
+        runWithViewModel { viewModel -> assertFalse(viewModel.uiState.value.week.noShift) }
+    }
+
+    @Test
+    fun `a failed week read fails the card alone, and Retry reads again`() = runTest {
+        whenever(stateManager.state).thenReturn(MutableStateFlow(offlineState()))
+        whenever(appStateRepository.isFirstRun).thenReturn(flowOf(false))
+        failDays = true
+
+        runWithViewModel { viewModel ->
+            val failed = viewModel.uiState.value
+            assertTrue(failed.week.failed)
+            assertEquals(false, failed.isFirstRun)
+
+            failDays = false
+            viewModel.retryWeek()
+            testScheduler.runCurrent()
+            assertFalse(viewModel.uiState.value.week.failed)
+            assertTrue(viewModel.uiState.value.week.loaded)
+        }
+    }
+
+    @Test
+    fun `the records status rides the week card`() = runTest {
+        whenever(stateManager.state).thenReturn(MutableStateFlow(offlineState()))
+        whenever(appStateRepository.isFirstRun).thenReturn(flowOf(false))
+
+        runWithViewModel { viewModel ->
+            recordsStatus.value = RecordsStatus.REBUILDING
+            testScheduler.runCurrent()
+            assertEquals(RecordsStatus.REBUILDING, viewModel.uiState.value.week.records)
         }
     }
 
