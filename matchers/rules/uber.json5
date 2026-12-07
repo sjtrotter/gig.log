@@ -684,7 +684,7 @@
           "find": {
             "all": [
               {
-                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:\\p{Lu}[\\p{L}.'-]+|[NSEW]\\.?\\s+\\p{Lu}[\\p{L}.'-]*)(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
+                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:([NSEW]\\.?\\s+)?(\\p{Lu}[\\p{L}.'-]+|\\d{1,3}(?:st|nd|rd|th)))(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
               },
               {
                 "hasNoId": true
@@ -869,7 +869,7 @@
           "find": {
             "all": [
               {
-                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:\\p{Lu}[\\p{L}.'-]+|[NSEW]\\.?\\s+\\p{Lu}[\\p{L}.'-]*)(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
+                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:([NSEW]\\.?\\s+)?(\\p{Lu}[\\p{L}.'-]+|\\d{1,3}(?:st|nd|rd|th)))(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
               },
               {
                 "hasNoId": true
@@ -963,7 +963,7 @@
           "find": {
             "all": [
               {
-                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:\\p{Lu}[\\p{L}.'-]+|[NSEW]\\.?\\s+\\p{Lu}[\\p{L}.'-]*)(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
+                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:([NSEW]\\.?\\s+)?(\\p{Lu}[\\p{L}.'-]+|\\d{1,3}(?:st|nd|rd|th)))(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
               },
               {
                 "hasNoId": true
@@ -1083,7 +1083,7 @@
           "find": {
             "all": [
               {
-                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:\\p{Lu}[\\p{L}.'-]+|[NSEW]\\.?\\s+\\p{Lu}[\\p{L}.'-]*)(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
+                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:([NSEW]\\.?\\s+)?(\\p{Lu}[\\p{L}.'-]+|\\d{1,3}(?:st|nd|rd|th)))(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
               },
               {
                 "hasNoId": true
@@ -1286,7 +1286,7 @@
           "find": {
             "all": [
               {
-                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:\\p{Lu}[\\p{L}.'-]+|[NSEW]\\.?\\s+\\p{Lu}[\\p{L}.'-]*)(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
+                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:([NSEW]\\.?\\s+)?(\\p{Lu}[\\p{L}.'-]+|\\d{1,3}(?:st|nd|rd|th)))(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
               },
               {
                 "hasNoId": true
@@ -1501,7 +1501,7 @@
           "find": {
             "all": [
               {
-                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:\\p{Lu}[\\p{L}.'-]+|[NSEW]\\.?\\s+\\p{Lu}[\\p{L}.'-]*)(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
+                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:([NSEW]\\.?\\s+)?(\\p{Lu}[\\p{L}.'-]+|\\d{1,3}(?:st|nd|rd|th)))(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
               },
               {
                 "hasNoId": true
@@ -1607,7 +1607,7 @@
           "find": {
             "all": [
               {
-                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:\\p{Lu}[\\p{L}.'-]+|[NSEW]\\.?\\s+\\p{Lu}[\\p{L}.'-]*)(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
+                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:([NSEW]\\.?\\s+)?(\\p{Lu}[\\p{L}.'-]+|\\d{1,3}(?:st|nd|rd|th)))(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
               },
               {
                 "hasNoId": true
@@ -1727,7 +1727,7 @@
           "find": {
             "all": [
               {
-                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:\\p{Lu}[\\p{L}.'-]+|[NSEW]\\.?\\s+\\p{Lu}[\\p{L}.'-]*)(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
+                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:([NSEW]\\.?\\s+)?(\\p{Lu}[\\p{L}.'-]+|\\d{1,3}(?:st|nd|rd|th)))(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
               },
               {
                 "hasNoId": true
@@ -1847,7 +1847,7 @@
           "find": {
             "all": [
               {
-                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:\\p{Lu}[\\p{L}.'-]+|[NSEW]\\.?\\s+\\p{Lu}[\\p{L}.'-]*)(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
+                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:([NSEW]\\.?\\s+)?(\\p{Lu}[\\p{L}.'-]+|\\d{1,3}(?:st|nd|rd|th)))(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
               },
               {
                 "hasNoId": true
@@ -1967,7 +1967,7 @@
           "find": {
             "all": [
               {
-                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:\\p{Lu}[\\p{L}.'-]+|[NSEW]\\.?\\s+\\p{Lu}[\\p{L}.'-]*)(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
+                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:([NSEW]\\.?\\s+)?(\\p{Lu}[\\p{L}.'-]+|\\d{1,3}(?:st|nd|rd|th)))(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
               },
               {
                 "hasNoId": true
@@ -2087,7 +2087,7 @@
           "find": {
             "all": [
               {
-                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:\\p{Lu}[\\p{L}.'-]+|[NSEW]\\.?\\s+\\p{Lu}[\\p{L}.'-]*)(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
+                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:([NSEW]\\.?\\s+)?(\\p{Lu}[\\p{L}.'-]+|\\d{1,3}(?:st|nd|rd|th)))(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
               },
               {
                 "hasNoId": true
@@ -2225,7 +2225,7 @@
           "find": {
             "all": [
               {
-                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:\\p{Lu}[\\p{L}.'-]+|[NSEW]\\.?\\s+\\p{Lu}[\\p{L}.'-]*)(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
+                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:([NSEW]\\.?\\s+)?(\\p{Lu}[\\p{L}.'-]+|\\d{1,3}(?:st|nd|rd|th)))(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
               },
               {
                 "hasNoId": true
@@ -2341,7 +2341,7 @@
           "find": {
             "all": [
               {
-                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:\\p{Lu}[\\p{L}.'-]+|[NSEW]\\.?\\s+\\p{Lu}[\\p{L}.'-]*)(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
+                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:([NSEW]\\.?\\s+)?(\\p{Lu}[\\p{L}.'-]+|\\d{1,3}(?:st|nd|rd|th)))(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
               },
               {
                 "hasNoId": true
@@ -2567,11 +2567,11 @@
         },
         // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
         {
-          "comment": "#1727: the on-job card's id-less street line (the destination, digit-led), kept when another rule wins the frame. The first word is capitalized and at least two letters, or a compass letter and a capitalized word, case-sensitive inside `(?-i:)`, so `40 min (17.5 mi) total`, `12 points earned` and an item line `2 X Cheeseburger` stay.",
+          "comment": "#1727: the on-job card's id-less street line (the destination, digit-led), kept when another rule wins the frame. The street word, after an optional compass letter, is capitalized and at least two letters or a numbered street (`5th`, `42nd`), case-sensitive inside `(?-i:)`, so `40 min (17.5 mi) total`, `12 points earned` and an item line `2 X Cheeseburger` stay.",
           "find": {
             "all": [
               {
-                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:\\p{Lu}[\\p{L}.'-]+|[NSEW]\\.?\\s+\\p{Lu}[\\p{L}.'-]*)(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
+                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:([NSEW]\\.?\\s+)?(\\p{Lu}[\\p{L}.'-]+|\\d{1,3}(?:st|nd|rd|th)))(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
               },
               {
                 "hasNoId": true
@@ -2672,7 +2672,7 @@
           "find": {
             "all": [
               {
-                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:\\p{Lu}[\\p{L}.'-]+|[NSEW]\\.?\\s+\\p{Lu}[\\p{L}.'-]*)(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
+                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:([NSEW]\\.?\\s+)?(\\p{Lu}[\\p{L}.'-]+|\\d{1,3}(?:st|nd|rd|th)))(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
               },
               {
                 "hasNoId": true
@@ -2799,7 +2799,7 @@
           "find": {
             "all": [
               {
-                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:\\p{Lu}[\\p{L}.'-]+|[NSEW]\\.?\\s+\\p{Lu}[\\p{L}.'-]*)(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
+                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:([NSEW]\\.?\\s+)?(\\p{Lu}[\\p{L}.'-]+|\\d{1,3}(?:st|nd|rd|th)))(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
               },
               {
                 "hasNoId": true
@@ -3067,7 +3067,7 @@
           "find": {
             "all": [
               {
-                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:\\p{Lu}[\\p{L}.'-]+|[NSEW]\\.?\\s+\\p{Lu}[\\p{L}.'-]*)(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
+                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:([NSEW]\\.?\\s+)?(\\p{Lu}[\\p{L}.'-]+|\\d{1,3}(?:st|nd|rd|th)))(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
               },
               {
                 "hasNoId": true
@@ -3352,7 +3352,7 @@
           "find": {
             "all": [
               {
-                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:\\p{Lu}[\\p{L}.'-]+|[NSEW]\\.?\\s+\\p{Lu}[\\p{L}.'-]*)(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
+                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:([NSEW]\\.?\\s+)?(\\p{Lu}[\\p{L}.'-]+|\\d{1,3}(?:st|nd|rd|th)))(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
               },
               {
                 "hasNoId": true
@@ -3492,7 +3492,7 @@
           "find": {
             "all": [
               {
-                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:\\p{Lu}[\\p{L}.'-]+|[NSEW]\\.?\\s+\\p{Lu}[\\p{L}.'-]*)(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
+                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:([NSEW]\\.?\\s+)?(\\p{Lu}[\\p{L}.'-]+|\\d{1,3}(?:st|nd|rd|th)))(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
               },
               {
                 "hasNoId": true
@@ -3625,7 +3625,7 @@
           "find": {
             "all": [
               {
-                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:\\p{Lu}[\\p{L}.'-]+|[NSEW]\\.?\\s+\\p{Lu}[\\p{L}.'-]*)(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
+                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:([NSEW]\\.?\\s+)?(\\p{Lu}[\\p{L}.'-]+|\\d{1,3}(?:st|nd|rd|th)))(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
               },
               {
                 "hasNoId": true
