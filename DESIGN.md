@@ -88,6 +88,8 @@ spoken offer follow the bubble's rules, because they are read or heard in the sa
   comparison (words, never a percent), one bar per weekday with last week's dot (today outlined, a day ahead keeps
   its row with no value), two tiles, Shifts to check, and the rows. A day with one shift opens it; a day with more
   opens the day page.
+- **Home's week card** (#1521) is Recap's week on Earned: the labelled figure and Recap's comparison, no chart, and
+  "1 shift to check" only when a shift needs one. A tap opens Recap on this week.
 - **The shift page** (#1516) is one shift's money above a timeline of its offers and deliveries, in one
   `LazyColumn`: Earned with the cash inside it, three figures (stacked at 200 % text), a money check only against
   an independent total (the app's summary or one the dasher set, never the fallback that equals delivery pay),

@@ -292,7 +292,7 @@ summing to $0), NO_PAY_FOUND (shifts, none with an effective total, a priced del
 NORMAL; only NORMAL and EARNED_ZERO draw a value, and a no-shift delivery counts as pay for its completion day. The
 input is `RecapRepository.days(window)` over the new `RecapDao.shiftDayRows` (per shift: the same gross and net
 expressions as `sessionGrossRows`, now shared as `SessionReportSql.SESSION_GROSS_SQL` / `SESSION_NET_SQL`, plus
-`SESSION_PAY_SEEN_SQL`) and `noSessionDailyRows`; Home's `dailyEarnings` is unchanged. **The comparison**
+`SESSION_PAY_SEEN_SQL`) and `noSessionDailyRows`; Home's `dailyEarnings` was unchanged (until #1521). **The comparison**
 (`RecapComparisons.of`) covers the completed days, the leading HAPPENED run (Monday to yesterday in the current
 week, all seven in a past week, none on its Monday), against the same weekdays of the week before, printed as
 "Mon to Sat $527.40" / "Last week, Mon to Sat $550.00", no percent, and is null while a shift runs. "A shift is
@@ -318,6 +318,21 @@ type: `offerOutcomes`, `offerScoreOutcomes`, `acceptedOfferRealizedRows`, `offer
 `TimeEconomics`, `WorkGaps` / `GapStats`, `HourComposition`, `NetPerHourPair`, `PayMix` / `PayMixParts`).
 `periodEconomics(…, platform)` keeps its grouped by-platform fold. The paragraphs below on stages 2, 3 and 7 are
 the history of what those sections were.
+
+**Home's week card follows Recap (#1521).** Home's "This week" card is Recap's week on its Earned switch: the
+figure is `periodEconomics(week).grossEarnings` under the label "Earned", the comparison is Recap's (waiting while a
+shift runs, the same `shiftRunning` owner), and "1 shift to check" shows only when `ShiftChecks` flags an ended shift
+of the week, opening that shift's page at `landingRowOf` on Recap's stack (`MainNavActions.openRecapShift`, after
+`writeRecapWeek` sets this week); several open Recap. **One reader:** `:app` `recap.RecapWeekReader.read(week, today)`
+owns the assembly both screens used to hold apart: the week's and the week before's `RecapRepository.days` judged by
+`RecapDays`, and `ShiftChecksRepository.checks` over the week's ended shifts. `RecapWeek.comparison(measure,
+running)` is `RecapComparisons.of`, and `RecapDays.noShift` is the one "no shift this week" rule (Recap's week off,
+Home's "No shifts this week"). The card loads and fails on its own (its own attempt counter, `catch` and records
+status, joined after the catch), so a failed week read leaves the rest of Home standing; REBUILDING holds the figure
+and the check row back. Retired with it: Home's per-day net sparkline (`AppSparkline`, which drew days ahead as
+$0), its last-week delta line (`NetDelta`), and its review row (`reviewTexts` and the `ORPHAN_OFFERS` flag, a second
+judge of the accepted-offer-with-no-delivery check `ShiftChecks` owns). `AnalyticsRepository.dailyEarnings` and
+`orphanOfferGroups` have no caller in the app since.
 
 **The Shifts list (#1515, PR B).** Recap's Shifts row opens every shift, newest first, under one header per Monday
 week (`Screen.Shifts`, `ShiftsViewModel`). **The read** is one Flow, `RecapRepository.allShifts()` over
@@ -1569,8 +1584,9 @@ time, store pin and re-price time. Both driver pay corrections read one private 
   to this offer?" (`OfferQuestionSheet`) for its first open offer: "It was unassigned" writes `OFFER_OUTCOME_CORRECTION`;
   "Add a missed delivery" opens `AddMissedDeliveryDialog` prefilled with the offer's store and pay and writes
   `MANUAL_DELIVERY` at the offer's decision time naming it; Close leaves it open. A group shows its line and no sheet.
-  The Money tab's orphan dialog (`OrphanOfferAttestDialog`) and its hub read are gone; Home's review row still reads
-  `orphanOfferGroups`, and Tier 1 (`JobAcceptMismatchResolver`) is unchanged.
+  The Money tab's orphan dialog (`OrphanOfferAttestDialog`) and its hub read are gone; Home's review row read
+  `orphanOfferGroups` until #1521 replaced it with the shift-to-check row, and Tier 1 (`JobAcceptMismatchResolver`) is
+  unchanged.
 - **Removing a hand-added delivery.** `MANUAL_DELIVERY_REMOVED` (`ManualDeliveryRemovedPayload`: the MANUAL row's
   sequence id, its shift, an optional note; `RecordFolds.BOOKKEEPING_EVENTS`, so it measures no odometer and advances no
   liveness) is the ledger void's twin for a delivery. The pure fold (`OfferRepairFolds.removeManual`) lowers the shift's
@@ -1684,7 +1700,8 @@ brief lag never shifts the content; the status itself stays immediate. A failed 
 with `CancellationException` rethrown) shows the designsystem `CouldNotLoad` pattern, whose Retry bumps a
 ViewModel-owned attempt counter that re-subscribes every read. Before the first read they show
 `AppPlaceholder` blocks shaped like their figures (pulsing on the frame clock, still under reduced motion, read once
-as "Loading"); Home keeps `LoadingBody`.
+as "Loading"); Home keeps `LoadingBody` for the whole screen, and its week card has its own placeholder, records
+status and failure (#1521).
 
 ## Database safety posture (`:core:database`)
 

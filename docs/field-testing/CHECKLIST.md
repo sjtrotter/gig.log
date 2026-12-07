@@ -134,6 +134,7 @@ Five items the dev confirmed on 2026-10-07. Each full item appears once, with it
 - [#1568 the bundled rules load as one generation at startup](checklist/open/1568-rules-generation-loads-at-startup.md)
 - [#1610 a one-chain shift links its offers](checklist/open/1610-one-chain-shift-links-its-offers.md)
 - [#1515 Recap is the week](checklist/open/1515-recap-week.md)
+- [#1521 Home's week card shows Earned as Recap does, and a shift to check](checklist/open/1521-home-week-card.md)
 - [#1517 an accepted offer with no delivery is checked on its shift page](checklist/open/1517-shift-checks.md)
 - [#1516 a shift's page reads as its timeline](checklist/open/1516-shift-page-timeline.md)
 - [#1535 correct a shift's miles](checklist/open/1535-correct-shift-miles.md)
