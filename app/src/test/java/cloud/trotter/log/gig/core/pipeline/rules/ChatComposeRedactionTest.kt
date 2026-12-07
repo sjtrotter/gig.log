@@ -8,7 +8,6 @@ import cloud.trotter.log.gig.domain.capture.ReplayMetadata
 import cloud.trotter.log.gig.domain.capture.schema.UiNodeSchema
 import cloud.trotter.log.gig.domain.model.accessibility.UiNode
 import cloud.trotter.log.gig.domain.pipeline.Observation
-import cloud.trotter.log.gig.domain.pipeline.UNKNOWN_TARGET
 import cloud.trotter.log.gig.domain.state.ParsedFields
 import cloud.trotter.log.gig.test.util.TestRulesetFactory
 import org.junit.Assert.assertEquals
@@ -120,6 +119,10 @@ class ChatComposeRedactionTest {
         assertFalse(json, json.contains(draft))
     }
 
+    /**
+     * A RECOGNIZED click with a screen rule: the UNKNOWN input backstop and the unvetted-input scrub both stay off, so
+     * the inherited screen redact is the only thing that can mask the draft.
+     */
     @Test
     fun `a click on a composite input inherits the chat screen's subtree mask (#1228)`() {
         val envelopes = mutableListOf<String>()
@@ -132,8 +135,8 @@ class ChatComposeRedactionTest {
         val ruleset = TestRulesetFactory.screenRuleset
         CaptureWriter(bus, PipelineStats()).captureClick(
             Observation.Click(
-                timestamp = 1_000L, captureId = null, ruleId = null, metadata = ReplayMetadata.EMPTY,
-                flow = null, modeHint = null, parsed = ParsedFields.None, target = UNKNOWN_TARGET,
+                timestamp = 1_000L, captureId = null, ruleId = "doordash.click.chat_input", metadata = ReplayMetadata.EMPTY,
+                flow = null, modeHint = null, parsed = ParsedFields.None, target = "chat_input",
             ),
             PipelineEvent.Click(timestamp = 1_000L, node = compositeInput(), packageName = "com.doordash.driverapp"),
             screenTarget = "chat_conversation",

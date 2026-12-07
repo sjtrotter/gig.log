@@ -117,6 +117,23 @@ class ShadowMaskScanTest {
         )
     }
 
+    /** #1228: pricing follows the masking decision, so a failure that makes a node own its subtree prices nothing below. */
+    @Test
+    fun `a selector failure that establishes ownership evaluates no find below the node`() {
+        val draft = "Deliver to Riley S."
+        var evaluatedBelow = 0
+        val redact = CompiledRedact(
+            listOf(
+                CompiledRedactEntry(find = { node -> if (node.isEditable) throw RegexEvaluationFailed(1) else false }),
+                CompiledRedactEntry(find = { it.isEditable }, plainMask = true, maskSubtree = true),
+                CompiledRedactEntry(find = { node -> if (node.text == draft) evaluatedBelow++; false }),
+            ),
+        )
+        val tree = UiNode(children = listOf(UiNode(isEditable = true, children = listOf(UiNode(text = draft))))).restoreParents()
+        assertEquals(MaskScan.CLEAN, ShadowFuel.metering(FuelMeter(1_000_000L)) { ShadowMaskScan.scan(tree, redact) })
+        assertEquals(0, evaluatedBelow)
+    }
+
     @Test
     fun `fuel that runs out mid-scan leaves the scan incomplete`() {
         val candidate = candidate(masking)

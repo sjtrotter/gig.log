@@ -317,6 +317,12 @@ data class CompiledRedactEntry(
 }
 
 /**
+ * The redact entry a node takes ([entry], null when none matched or a selector [failed]) and whether the node owns
+ * its subtree (#1228): a `maskSubtree` match, or a selector failure at or before the last `maskSubtree` entry.
+ */
+internal class RedactSelection(val entry: CompiledRedactEntry?, val failed: Boolean, val ownsSubtree: Boolean)
+
+/**
  * The compiled `redact` block for a screen rule (#598) — "recognition is data"
  * extended to privacy. The mechanism is DECLARED, not inferred from bindings:
  * most PII-bearing screens (dropoff_handoff, pickup_arrival) bind nothing that
@@ -339,6 +345,22 @@ data class CompiledRedact(
     /** The last entry that can establish subtree ownership; a selector failing at or before it masks its subtree. */
     private val lastSubtreeEntry: Int = entries.indexOfLast { it.maskSubtree }
 
+    /**
+     * Which entry [node] takes, first match wins, and whether it owns its subtree (#1228). The one decision
+     * [maskNode] masks by and the shadow mask scan prices by.
+     */
+    internal fun select(node: UiNode): RedactSelection {
+        for ((index, entry) in entries.withIndex()) {
+            val hit = try {
+                entry.find(node)
+            } catch (_: RegexEvaluationFailed) {
+                return RedactSelection(entry = null, failed = true, ownsSubtree = index <= lastSubtreeEntry)
+            }
+            if (hit) return RedactSelection(entry = entry, failed = false, ownsSubtree = entry.maskSubtree)
+        }
+        return RedactSelection(entry = null, failed = false, ownsSubtree = false)
+    }
+
     private fun maskNode(node: UiNode): UiNode {
         // #1053 round 5 — a redact selector that cannot be EVALUATED masks the whole node.
         //
@@ -351,21 +373,10 @@ data class CompiledRedact(
         // which entry would have matched, so we cannot honour its prefix) and no distinctness hash.
         // #1228: when the failed entry or a later one is a `maskSubtree` entry, the node might have owned its
         // subtree, so the whole subtree masks plain.
-        var found: CompiledRedactEntry? = null
-        for ((index, entry) in entries.withIndex()) {
-            val hit = try {
-                entry.find(node)
-            } catch (_: RegexEvaluationFailed) {
-                if (index <= lastSubtreeEntry) return maskOwned(node)
-                return plainMasked(node).copy(children = node.children.map { maskNode(it) })
-            }
-            if (hit) {
-                found = entry
-                break
-            }
-        }
-        val match = found
-        if (match?.maskSubtree == true) return maskOwned(node)
+        val selection = select(node)
+        if (selection.ownsSubtree) return maskOwned(node)
+        if (selection.failed) return plainMasked(node).copy(children = node.children.map { maskNode(it) })
+        val match = selection.entry
         // #835: mask EVERY serialized string field of the matched node via the
         // UiNode scrubbable-fields SSOT — `stateDescription` used to be skipped
         // here, so a matched node's `state` shipped verbatim. Each field is

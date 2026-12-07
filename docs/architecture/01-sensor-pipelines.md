@@ -424,8 +424,8 @@ whole subtree plain. `chat` and `chat_conversation` list their input entries FIR
 entry so no id-less entry can claim the box first. The click envelope inherits the screen redact as before, so a tap
 whose node contains the input masks the subtree too; a tapped child serialized without its input ancestor is outside
 this mechanism. Every reader of the mask agrees by construction: `RuleRedactionFields.of` (the matched skeleton's
-rule-withheld fields) and `ShadowMaskScan` both read `CompiledRedact.apply`, and the shadow pricing evaluates no
-`find` under an owned node. Other recognized surfaces with composite `EditText`s in the corpus (delivery and task
+rule-withheld fields) and `ShadowMaskScan` both read `CompiledRedact.apply`, and the shadow pricing reads the same `CompiledRedact.select`
+decision, so it evaluates no `find` and charges no digest under an owned node, a failure-owned one included. Other recognized surfaces with composite `EditText`s in the corpus (delivery and task
 feedback, shopping item, barcode-scan issue) keep their existing redacts; Instacart's order chat already masks every
 node. Pinned by `RedactMaskSubtreeTest`, `ChatComposeRedactionTest`, `RichNodePredicateTest`, `ShadowMaskScanTest`.
 
