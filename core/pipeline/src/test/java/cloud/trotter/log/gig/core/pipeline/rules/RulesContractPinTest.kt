@@ -40,7 +40,9 @@ class RulesContractPinTest {
         3 to "628369930b8d1fba476bbbe3a9e620153d712e1a3df8e5a9f8f3daae81f6fe6b",
         // #1049: a named parse field's `optional` flag. A contract-3 compiler ignores it, but a contract-3 remote
         // admission refuses a hashed notification customer field that carries it.
-        4 to "95b2dacbb74a2bbc96693d578b0ac42d4b7e4def2e07244abdc0da21a71e397e",
+        // #1217 re-pinned under 4: a redact entry's `stripSuffixRegex` still loads on an older app, which ignores it and
+        // hashes the whole masked remainder.
+        4 to "28d98eabe538d671a48a28522c0d50a32a4882c590126291ce3af28d45335ae7",
     )
 
     @Test

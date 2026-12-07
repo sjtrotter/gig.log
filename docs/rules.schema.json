@@ -400,7 +400,13 @@
         },
         "plainMask": {
           "type": "boolean",
-          "description": "Optional (#795). When true, mask to the plain '[redacted]' constant with NO '<4hex>' distinctness suffix. The suffix is safe for a large plaintext space (a customer name leaks nothing usable in 16 bits, #623) but is REVERSIBLE over a small-space secret whose ENTIRE node text is the secret — a 4-digit delivery PIN keypad node has only 10 000 possibilities, fewer than the 65 536 the 4 hex chars distinguish, so the prefix is very often injective and the exact PIN is brute-forceable. Set on such secret nodes. Mutually exclusive with 'normalize' (both shape the hash; a plain mask has none) — rejected at compile."
+          "description": "Optional (#795). When true, mask to the plain '[redacted]' constant with NO '<4hex>' distinctness suffix. The suffix is safe for a large plaintext space (a customer name leaks nothing usable in 16 bits, #623) but is REVERSIBLE over a small-space secret whose ENTIRE node text is the secret — a 4-digit delivery PIN keypad node has only 10 000 possibilities, fewer than the 65 536 the 4 hex chars distinguish, so the prefix is very often injective and the exact PIN is brute-forceable. Set on such secret nodes. Mutually exclusive with 'normalize' and 'stripSuffixRegex' (they shape the hash; a plain mask has none) — rejected at compile."
+        },
+        "stripSuffixRegex": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Optional (#1217). Removes a trailing match of this pattern from the HASH PREIMAGE only: after the keepPrefix strip and trim, before 'normalize'. The masked value is unchanged (the whole remainder still masks to one token), so 'For John by 12:28' masks to 'For [redacted:<4hex>]' with the hex of 'John'. Anchor the pattern with '$': a match that does not reach the end of the token is ignored and the whole token is hashed. If the pattern cannot be evaluated, or nothing is left after the strip, the remainder masks to the plain '[redacted]' constant, never the raw value. Mutually exclusive with 'plainMask'. Compiled through RegexSafety: RE2 syntax, case-insensitive, max 200 chars, the COMPILED program at most 1000 instructions."
         }
       }
     },

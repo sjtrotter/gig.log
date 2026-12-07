@@ -293,13 +293,19 @@ data class CompiledRedactEntry(
      * still mask.
      */
     val keepExact: List<String> = emptyList(),
+    /**
+     * A trailing suffix to drop from the HASH PREIMAGE only (#1217): the `For <name> by <h:mm>` picker row keys on
+     * the name, not on the due time. The masked value is unchanged (the whole remainder after [keepPrefix] still
+     * masks to one token). Mutually exclusive with [plainMask], which has no hash to shape; see [CompiledRedact.mask].
+     */
+    val stripSuffix: BoundedRegex? = null,
 ) {
     /** Mask one field of a node this entry matched, keeping it only when it is exactly a [keepExact] label. */
     fun maskField(value: String?): String? =
         if (value != null && keepExact.any { it.equals(value, ignoreCase = true) }) {
             value
         } else {
-            CompiledRedact.mask(value, keepPrefix, normalize, plainMask)
+            CompiledRedact.mask(value, keepPrefix, normalize, plainMask, stripSuffix)
         }
 }
 
@@ -452,8 +458,13 @@ data class CompiledRedact(
          * parse already persists — 16 bits of an already-one-way hash, no new
          * information (#623).
          *
+         * [stripSuffix] (#1217) removes a trailing match from the token after the prefix strip and trim and before
+         * [normalize], so "John by 12:28" hashes as "John". It shapes the preimage only: the output still masks the
+         * whole remainder. A pattern that does not match at the token's end leaves the token whole.
+         *
          * FAIL CLOSED (#362): if [sha256OrNull] returns null (or the normalized key
-         * is blank), emit the plain [REDACTED] constant — never the raw [value]. The
+         * is blank, or [stripSuffix] cannot be evaluated or leaves nothing), emit the plain [REDACTED] constant
+         * — never the raw [value]. The
          * "[redacted" prefix is kept so any `contains("[redacted")`/`startsWith`
          * check (the #624 backstop, any test scanner) still classifies the output as
          * redacted.
@@ -466,6 +477,7 @@ data class CompiledRedact(
             keepPrefix: List<String>,
             normalize: RedactNormalize? = null,
             plainMask: Boolean = false,
+            stripSuffix: BoundedRegex? = null,
         ): String? {
             if (value == null) return null
             val prefix = keepPrefix.firstOrNull { value.startsWith(it, ignoreCase = true) }
@@ -475,9 +487,10 @@ data class CompiledRedact(
             val hex = if (plainMask) {
                 null
             } else {
-                val stripped = if (prefix != null) value.substring(prefix.length).trim() else value.trim()
+                val trimmed = if (prefix != null) value.substring(prefix.length).trim() else value.trim()
+                val stripped = if (stripSuffix != null) withoutSuffix(trimmed, stripSuffix) else trimmed
                 val token = when (normalize) {
-                    RedactNormalize.CUSTOMER_NAME -> customerNameKey(stripped)
+                    RedactNormalize.CUSTOMER_NAME -> stripped?.let { customerNameKey(it) }
                     null -> stripped
                 }
                 // #889: a token too short to have a plaintext space larger than the
@@ -489,6 +502,24 @@ data class CompiledRedact(
             }
             val masked = if (hex != null) "[redacted:$hex]" else REDACTED
             return if (prefix != null) prefix + masked else masked
+        }
+
+        /**
+         * [token] without a [suffix] match that runs to its end, re-trimmed; [token] itself when there is no such
+         * match. Null when the pattern cannot be evaluated or nothing is left, so [mask] emits the plain constant.
+         */
+        private fun withoutSuffix(token: String, suffix: BoundedRegex): String? {
+            val match = try {
+                suffix.find(token)
+            } catch (e: RegexEvaluationFailed) {
+                return null
+            }
+            val name = if (match != null && match.range.last == token.lastIndex) {
+                token.substring(0, match.range.first).trim()
+            } else {
+                token
+            }
+            return name.ifEmpty { null }
         }
     }
 }
