@@ -221,7 +221,8 @@ class UnknownAddressBackstopTest {
 
         val broken = frame(text("Header"), text(street), text("Pick up by 12:28 PM"), text(city))
         val out = scrub(broken)
-        assertKept(broken, out, street, "Pick up by 12:28 PM", city)
+        assertMasked(broken, out, street)
+        assertKept(broken, out, "Pick up by 12:28 PM", city)
     }
 
     @Test
@@ -250,14 +251,61 @@ class UnknownAddressBackstopTest {
     @Test
     fun `ordinary chrome without an address pair is untouched`() {
         val tree = frame(
-            text("Leave it at my door"), text("Hand it to me"), text("Copy address"), text("15 min Drive"),
-            text("000"), text("\"Promo\""), text("Pick up by 12:28 PM"),
+            text("Leave it at my door"), text("Hand it to me"), text("Copy address"), text("12 min (3.4 mi)"),
+            text("9 items"), text("000"), text("\"Promo\""), text("Pick up by 12:28 PM"),
         )
         assertTrue(UnknownAddressBackstop.select(tree).isEmpty())
         val cityOnly = frame(text("Header"), text(city), text("Leave it at my door"))
         assertTrue("a lone city line is not claimed", UnknownAddressBackstop.select(cityOnly).isEmpty())
         val reversed = frame(text("Header"), text(city), text(street))
-        assertTrue("city ahead of street is not claimed", UnknownAddressBackstop.select(reversed).isEmpty())
+        val out = scrub(reversed)
+        assertMasked(reversed, out, street)
+        assertKept(reversed, out, "Header", city)
+    }
+
+    // --- #1671, #1703: an address on its own line ------------------------------------------------------
+
+    /** The offer card the moment it was accepted: Decline, a badge, the map, and the drop-off pin's street label. */
+    private fun acceptedOfferCard(label: UiNode) = frame(
+        text("Decline", clickable = true),
+        text("High pay for Gold"),
+        box(UiNode(className = "android.view.TextureView"), label),
+        text("Sample Taco House"),
+        text("12 min (3.4 mi)"),
+        text("\$8.50"),
+        closeSheet = false,
+    )
+
+    @Test
+    fun `a lone street line over the map masks with no city line after it (#1671)`() {
+        for (label in listOf("4821 Sampleview Dr", "7610 Samplecrest", "7610 Samplecrest, Sampleton, TX 78200")) {
+            val tree = acceptedOfferCard(text(label))
+            val out = scrub(tree)
+            assertMasked(tree, out, label)
+            assertKept(tree, out, "Decline", "High pay for Gold", "Sample Taco House", "12 min (3.4 mi)", "\$8.50")
+        }
+    }
+
+    @Test
+    fun `a street with no house number masks when country-tailed, in any field (#1703)`() {
+        val dropoff = "Sample Street, Sampleton, TX, USA"
+        val tree = frame(text("Trip Details"), text("\$7.25"), text("Tip"), text(dropoff), closeSheet = false)
+        val out = scrub(tree)
+        assertMasked(tree, out, dropoff)
+        assertKept(tree, out, "Trip Details", "\$7.25", "Tip")
+
+        val described = frame(UiNode(contentDescription = "Sampleview Rd, Sampleton, Texas, United States"), closeSheet = false)
+        assertFalse(serialize(scrub(described)).contains("Sampleview"))
+    }
+
+    @Test
+    fun `a cross-street line with a city masks, ampersand chrome stays (#1703)`() {
+        val lines = listOf("Sample Rd & Example Ln, Sampleton", "Sample St & Placeholder Ave, Sampleton, TX 78200")
+        val chrome = listOf("Shop & Deliver", "1 Shop & deliver", "Terms & Conditions", "Taxes & Fees", "Help & Support")
+        val tree = frame(*(lines + chrome).map { text(it) }.toTypedArray(), closeSheet = false)
+        val out = scrub(tree)
+        assertMasked(tree, out, *lines.toTypedArray())
+        assertKept(tree, out, *chrome.toTypedArray())
     }
 
     @Test

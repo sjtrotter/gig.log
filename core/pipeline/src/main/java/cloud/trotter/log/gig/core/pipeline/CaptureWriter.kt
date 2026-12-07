@@ -290,6 +290,7 @@ class CaptureWriter internal constructor(
             // #919 (fable review): a click rule vets one label; with NO screen rule there is no authority
             // over the tapped node's text, so a text input on such a click is masked too.
             screenAuthority = screenRuleId != null,
+            tappedNode = true,
         )
         val platform = Platform.fromPackage(event.packageName).wire
         val capture = EnvelopeBuilder.build(
@@ -346,7 +347,8 @@ class CaptureWriter internal constructor(
     /**
      * #1147 review Z3 — THE customer-PII text-marker backstop over an envelope-bound tree, shared by
      * the screen and click paths (one marker SSOT, cross-platform DATA — principle 8):
-     *  - UNKNOWN → [scrubUnknownTree] (text marker AND the #910 node-id scan AND the #919 text-input scan AND the #1116 address block);
+     *  - UNKNOWN → [scrubUnknownTree] (text marker AND the #910 node-id scan AND the #919 text-input scan AND the #1116 address block,
+     *    and on a click with [tappedNode] the #1703 tapped-name scan);
      *  - recognized, no marker → returned unchanged (byte-identical envelope);
      *  - recognized, marker hit (#624 defense-in-depth: a rule that ships raw customer text with
      *    no redact, or — since #1147 — a click label / hint / tooltip) → count, WARN (tag
@@ -363,10 +365,11 @@ class CaptureWriter internal constructor(
         kind: String,
         belt: Boolean,
         screenAuthority: Boolean = true,
+        tappedNode: Boolean = false,
     ): UiNode {
         val marker = CustomerTextMarkers.firstUnredactedMarker(tree)
         val scrubbed = if (target == UNKNOWN_TARGET) {
-            scrubUnknownTree(tree, marker, kind)
+            scrubUnknownTree(tree, marker, kind, tappedNode)
         } else {
             // #919 (Astra r2/r3 P1): the two recognized-path scrubs COMPOSE, INPUT FIRST — ownership is judged on
             // the ORIGINAL tree (a marker scrub that masks an input's `text` would otherwise erase the user-text
@@ -431,7 +434,8 @@ class CaptureWriter internal constructor(
     private fun scrubUnknownTree(
         tree: UiNode,
         textMarker: String?,
-        kind: String = "screen",
+        kind: String,
+        tappedNode: Boolean,
     ): UiNode {
         val idMarker = CustomerTextMarkers.firstUnredactedIdMarker(tree)
         val inputNode = CustomerTextMarkers.firstUnredactedInputNode(tree) // #919
@@ -440,7 +444,9 @@ class CaptureWriter internal constructor(
         val addressBlock = UnknownAddressBackstop.select(tree)
         // #1116: the gated `Return <name> to <store>` task line (name masked, store kept).
         val returnName = CustomerTextMarkers.hasUnredactedReturnName(tree)
-        if (textMarker == null && idMarker == null && inputNode == null && addressBlock.isEmpty() && !returnName) return tree
+        // #1703: a customer name in a tapped node's own text (clicks only).
+        val tappedName = tappedNode && CustomerTextMarkers.hasTappedName(tree)
+        if (textMarker == null && idMarker == null && inputNode == null && addressBlock.isEmpty() && !returnName && !tappedName) return tree
         stats.onUnknownCustomerScrub()
         // Principle 7: a text marker is named by its log-safe id (#862) — the marker
         // constants are themselves scanned by the shareable-log sink, so naming one
@@ -448,7 +454,7 @@ class CaptureWriter internal constructor(
         // constant: it is a view-id token ("user_name"), carries no PII and matches
         // no sensitive marker, so it logs verbatim and stays decodable.
         Timber.tag("Pipeline").w(
-            "Capture backstop: UNKNOWN %s carried customer PII (textMarker=%s nodeId=%s input=%s addressBlock=%d returnName=%s) — " +
+            "Capture backstop: UNKNOWN %s carried customer PII (textMarker=%s nodeId=%s input=%s addressBlock=%d returnName=%s tappedName=%s) — " +
                 "scrubbing node from envelope",
             kind,
             textMarker?.let { MarkerLogId.of(it) } ?: "-",
@@ -456,8 +462,9 @@ class CaptureWriter internal constructor(
             inputNode ?: "-",
             addressBlock.count,
             returnName,
+            tappedName,
         )
-        return CustomerTextMarkers.scrubUnknown(tree, addressBlock)
+        return CustomerTextMarkers.scrubUnknown(tree, addressBlock, tappedNode)
     }
 
     fun captureNotification(

@@ -567,7 +567,8 @@ object CustomerTextMarkers {
      * a customer-PII view id ([unredactedIdMarker]), OR text input ([unredactedInputNode], #919).
      * One traversal for all three scans, so an UNKNOWN frame is never rebuilt twice. Call
      * only after one of the three scans returned non-null. Since #1116 the same pass also masks the
-     * name of a gated return task line ([maskReturnName]) and the address block passed in.
+     * name of a gated return task line ([maskReturnName]) and the address block passed in, and since #1703 a
+     * tapped node's customer name ([maskTappedName]).
      */
     fun scrubUnknown(tree: UiNode): UiNode = scrubUnknown(tree, UnknownAddressBackstop.Selection.EMPTY)
 
@@ -576,14 +577,17 @@ object CustomerTextMarkers {
      * (selected by [UnknownAddressBackstop.select] over THIS [tree], by preorder index) has every
      * non-empty field plain-masked to [CompiledRedact.REDACTED] — ahead of the already-masked skips,
      * so a raw note that merely contains or ends in a mask token is still masked. One traversal, one copy.
+     * [tappedNode] (an UNKNOWN click's subtree, #1703) also puts every text field through [maskTappedName] after the
+     * return-line mask.
      */
-    fun scrubUnknown(tree: UiNode, addressBlock: UnknownAddressBackstop.Selection): UiNode =
-        scrubUnknown(tree, inputOwned = false, addressBlock = addressBlock, cursor = IntArray(1))
+    fun scrubUnknown(tree: UiNode, addressBlock: UnknownAddressBackstop.Selection, tappedNode: Boolean = false): UiNode =
+        scrubUnknown(tree, inputOwned = false, addressBlock = addressBlock, tappedNode = tappedNode, cursor = IntArray(1))
 
     private fun scrubUnknown(
         tree: UiNode,
         inputOwned: Boolean,
         addressBlock: UnknownAddressBackstop.Selection,
+        tappedNode: Boolean,
         cursor: IntArray,
     ): UiNode {
         // Preorder index of [tree] — the children are mapped in order below, matching the selection's walk.
@@ -607,14 +611,38 @@ object CustomerTextMarkers {
                     // elsewhere a rule's kept-prefix output ("For [redacted:ab12]") is.
                     owned && MaskTokens.isMask(it) -> it
                     // #1116: a value ending in a mask can still open with a raw return-line name.
-                    !owned && MaskTokens.endsWithMask(it) -> maskReturnName(it)
+                    !owned && MaskTokens.endsWithMask(it) -> maskUnknownText(it, tappedNode)
                     wholeNode || unredactedMarker(it) != null -> CompiledRedact.REDACTED
                     // #1116: the gated return task line — only the NAME is masked, the store stays.
-                    else -> maskReturnName(it)
+                    else -> maskUnknownText(it, tappedNode)
                 }
             }
-            .copy(children = tree.children.map { scrubUnknown(it, owned, addressBlock, cursor) })
+            .copy(children = tree.children.map { scrubUnknown(it, owned, addressBlock, tappedNode, cursor) })
     }
+
+    private fun maskUnknownText(value: String, tappedNode: Boolean): String {
+        val returnMasked = maskReturnName(value)
+        return if (tappedNode) maskTappedName(returnMasked) else returnMasked
+    }
+
+    /**
+     * #1703 — a customer name in a tapped node's own text on an UNKNOWN click (an order-card button reading the
+     * customer's first name and last initial beside an order number). A structured attribution or `Contact` title keeps
+     * its lead-in ([structuredNameMask]); any other value carrying the name shape ([PiiShapes.hasNameShape], the census
+     * name test, whole value or embedded) becomes [CompiledRedact.REDACTED]. Clicks only: on a whole screen the same
+     * shape matches chrome such as `Circle K` or `Section A7`, and a tap is the dasher's own target. Over-match on a
+     * tap: a label ending in a capital letter (`Plan B`) and the dasher's own greeting name.
+     */
+    fun maskTappedName(value: String): String {
+        structuredNameMask(value)?.let { return it.second }
+        return if (PiiShapes.hasNameShape(value)) CompiledRedact.REDACTED else value
+    }
+
+    /** True when any field of any node in [tree] changes under [maskTappedName] after the return-line mask (no copy). */
+    fun hasTappedName(tree: UiNode): Boolean =
+        tree.scrubbableStrings().any { (_, value) ->
+            !value.isNullOrEmpty() && maskReturnName(value).let { maskTappedName(it) != it }
+        } || tree.children.any { hasTappedName(it) }
 
     // --- Recognized-envelope belt (#1320) ------------------------------------
 
@@ -737,16 +765,24 @@ object CustomerTextMarkers {
             reasons += wholeNode
             return CompiledRedact.REDACTED
         }
+        val (reason, masked) = structuredNameMask(value) ?: return value
+        reasons += reason
+        return masked
+    }
+
+    /**
+     * A [CustomerAttribution] line keeps `For ` and a `Contact <First L>` title keeps `Contact ` ([PiiShapes.isContactNameTail]);
+     * the rest becomes [CompiledRedact.REDACTED]. Null when [value] is neither. Shared by the recognized belt and [maskTappedName].
+     */
+    private fun structuredNameMask(value: String): Pair<BeltReason, String>? {
         if (CustomerAttribution.isRawAttribution(value)) {
-            reasons += BeltReason.ATTRIBUTION
-            return value.substring(0, CustomerAttribution.LEAD_IN.length) + CompiledRedact.REDACTED
+            return BeltReason.ATTRIBUTION to value.substring(0, CustomerAttribution.LEAD_IN.length) + CompiledRedact.REDACTED
         }
         val contact = PiiShapes.CONTACT_LEAD_IN
         if (value.startsWith(contact, ignoreCase = true) && PiiShapes.isContactNameTail(value.substring(contact.length))) {
-            reasons += BeltReason.CONTACT
-            return value.substring(0, contact.length) + CompiledRedact.REDACTED
+            return BeltReason.CONTACT to value.substring(0, contact.length) + CompiledRedact.REDACTED
         }
-        return value
+        return null
     }
 
     // --- Notification path (#632) --------------------------------------------

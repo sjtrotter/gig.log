@@ -4,6 +4,9 @@ import cloud.trotter.log.gig.domain.capture.schema.UiNodeSchema
 import cloud.trotter.log.gig.domain.model.accessibility.UiNode
 import cloud.trotter.log.gig.test.util.TestResourceLoader
 import cloud.trotter.log.gig.test.util.TestRulesetFactory
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -163,6 +166,44 @@ class CaptureBackstopCorpusTest {
     }
 
     /**
+     * #1703 — the tapped-name scan ([CustomerTextMarkers.hasTappedName]), which runs on UNKNOWN click envelopes only,
+     * over the tapped node of every committed click envelope (sessions included): it finds no name there, and a name
+     * injected beside each tapped node masks while every original node stays byte-identical. Failure messages carry
+     * paths, never text.
+     */
+    @Test
+    fun `the tapped-name scan finds no name on committed clicks and masks one injected beside each`() {
+        val base = File("src/test/resources/snapshots")
+        var clicks = 0
+        base.walkTopDown()
+            .filter { it.isFile && it.extension == "json" }
+            .filter { committedForAddressScan(it.relativeTo(base).invariantSeparatorsPath) }
+            .sortedBy { it.path }
+            .forEach { file ->
+                val envelope = try {
+                    Json.parseToJsonElement(file.readText()).jsonObject
+                } catch (_: Exception) {
+                    return@forEach
+                }
+                if ((envelope["pipelineId"] as? JsonPrimitive)?.content != "accessibility.click") return@forEach
+                val path = file.relativeTo(base).invariantSeparatorsPath
+                val node = TestResourceLoader.nodeFromElement(envelope.getValue("payload").jsonObject.getValue("node"))
+                assertFalse("$path: a committed tapped node reads as a customer name", CustomerTextMarkers.hasTappedName(node))
+
+                val injected = node.copy(children = node.children + UiNode(text = "Injectedfirst Q. #4F7A2"))
+                val scrubbed = CustomerTextMarkers.scrubUnknown(injected, UnknownAddressBackstop.select(injected), tappedNode = true)
+                assertFalse("$path: the injected name survived", UiNodeSchema.serialize(scrubbed).contains("Injectedfirst"))
+                assertEquals(
+                    "$path: injecting a name changed an original node",
+                    UiNodeSchema.serialize(CustomerTextMarkers.scrubUnknown(node, UnknownAddressBackstop.select(node), tappedNode = true)),
+                    UiNodeSchema.serialize(scrubbed.copy(children = scrubbed.children.dropLast(1))),
+                )
+                clicks++
+            }
+        assertTrue("expected the committed click envelopes", clicks >= 20)
+    }
+
+    /**
      * #1320 — the recognized-frame belt ([CustomerTextMarkers.scrubRecognized]) over every committed tree, by the same
      * walk as the address-block test above (sessions and `UNKNOWN/negative/` included, no folder exempted):
      *  - run on the RAW committed tree (as if a winning rule had masked nothing), every node it changes is listed in
@@ -267,6 +308,9 @@ class CaptureBackstopCorpusTest {
             UiNode(children = listOf(UiNode(text = "4321 Injected Hollow Dr"), UiNode(text = "Sampleton, TX 78111"))),
             UiNode(text = "\"Injected note by the side gate\""),
             UiNode(children = listOf(UiNode(text = "8642"))),
+            UiNode(children = listOf(UiNode(text = "9753 Injectedlane Dr"), UiNode(text = INJECTED_HEADER))),
+            UiNode(contentDescription = "Injectedway St, Injectedtown, TX, USA"),
+            UiNode(text = "Injectedoak Rd & Injectedelm Ln, Injectedtown"),
         ),
     )
 
@@ -281,12 +325,15 @@ class CaptureBackstopCorpusTest {
 
     companion object {
         private const val INJECTED_HEADER = "Injected details"
-        private val INJECTED_SECRETS = listOf("Injected Hollow", "78111", "side gate", "8642")
+        private val INJECTED_SECRETS = listOf(
+            "Injected Hollow", "78111", "side gate", "8642", "Injectedlane", "Injectedway", "Injectedoak", "Injectedelm",
+        )
 
         /** Audited #1116 selections over the committed corpus (file#preorder index) — see the test KDoc. */
-        // Every hit is a real address block on a RECOGNIZED fixture (production never runs the detector
-        // there; the rule's redact owns those frames). Audited 2026-10-06: each group is the block's street
-        // line, its City, ST ZIP line and, where present, the block's quoted note and short code — no chrome.
+        // Production never runs the detector on a RECOGNIZED fixture (the rule's redact owns those frames). Audited
+        // 2026-10-06: the address-block groups are the block's street line, its City, ST ZIP line and, where present,
+        // the block's quoted note and short code. Audited 2026-12-07: the #1671/#1703 lone address lines below, each a
+        // decoy customer value or the named accepted collateral (debug triage text on an UNKNOWN frame, never a leak).
         private val EXPECTED_HITS = listOf(
             // street, city (decoy values since #1278 scrubbed the real ones)
             "dropoff_handoff/20260128_180855_435_DROPOFF_DETAILS_PRE_ARRIVAL.json#29",
@@ -311,6 +358,71 @@ class CaptureBackstopCorpusTest {
             "timeline_task_detail/2026-07-30_19-40-07-170__doordash__accessibility.window__UNKNOWN__f7dd84.json#18",
             "timeline_task_detail/2026-07-30_19-40-07-170__doordash__accessibility.window__UNKNOWN__f7dd84.json#27",
             "timeline_task_detail/2026-07-30_19-40-07-170__doordash__accessibility.window__UNKNOWN__f7dd84.json#30",
+            // #1671: a street line with no city line after it, or a one-line address (decoy customer values; the dropoff
+            // ids also mask by id on an UNKNOWN frame)
+            "dropoff_navigation/2026-08-02_18-00-01-999__doordash__accessibility.window__dropoff_navigation__2109db.json#16",
+            "dropoff_pre_arrival/2026-06-12__doordash__dropoff_pre_arrival_711__335996.json#40",
+            "dropoff_pre_arrival/2026-06-12__doordash__dropoff_pre_arrival_alcohol__f076f1.json#40",
+            "order_delivery/2026-11-30_15-48-49-008__instacart__accessibility.window__UNKNOWN__2e64e9.json#41",
+            "timeline_task_detail/2026-07-28_20-13-06-104__doordash__accessibility.window__UNKNOWN__c9b8d9.json#18",
+            // #1671 accepted collateral: a store's address (offer cards, pickup navigation, Instacart's batch-offer map pin
+            // and head-to-store card)
+            "batch_offer/2026-11-24_18-02-05-196__instacart__accessibility.window__UNKNOWN__e9fe03.json#49",
+            "batch_offer/2026-11-25_10-49-12-135__instacart__accessibility.window__UNKNOWN__f49cfd.json#71",
+            "batch_offer/2026-11-25_10-57-21-585__instacart__accessibility.window__UNKNOWN__53df40.json#44",
+            "batch_offer/2026-11-25_11-10-37-776__instacart__accessibility.window__UNKNOWN__ae6580.json#49",
+            "batch_offer/2026-11-25_11-10-47-661__instacart__accessibility.window__UNKNOWN__1d06bd.json#40",
+            "UNKNOWN/negative/2026-09-18_14-46-44-021__doordash__accessibility.window__UNKNOWN__4ff4dc.json#53",
+            "UNKNOWN/negative/2026-09-19_09-05-52-331__doordash__accessibility.window__UNKNOWN__37720a.json#49",
+            "UNKNOWN/negative/2026-09-19_09-05-52-331__doordash__accessibility.window__UNKNOWN__37720a.json#54",
+            "UNKNOWN/negative/2026-09-19_11-42-11-095__doordash__accessibility.window__UNKNOWN__synthetic-blank-merchant-1114.json#47",
+            "UNKNOWN/negative/2026-09-19_20-38-23-395__doordash__accessibility.window__UNKNOWN__synthetic-empty-merchant-holder-1114.json#40",
+            "UNKNOWN/negative/2026-09-19_20-38-23-395__doordash__accessibility.window__UNKNOWN__synthetic-empty-merchant-holder-1114.json#44",
+            "offer_popup/2026-09-18_18-15-06-664__doordash__accessibility.window__offer_popup__b9a745.json#77",
+            "offer_popup/2026-09-18_18-15-06-664__doordash__accessibility.window__offer_popup__b9a745.json#82",
+            "offer_popup/2026-09-19_09-45-38-229__doordash__accessibility.window__offer_popup__822a68.json#44",
+            "offer_popup/2026-09-19_09-45-41-384__doordash__accessibility.window__offer_popup__995bbe.json#44",
+            "offer_popup/2026-09-19_11-42-11-094__doordash__accessibility.window__offer_popup__b7abab.json#47",
+            "offer_popup/2026-09-19_20-38-23-394__doordash__accessibility.window__offer_popup__073fcb.json#40",
+            "offer_popup/2026-09-19_20-38-23-394__doordash__accessibility.window__offer_popup__073fcb.json#45",
+            "offer_popup/2026-09-19_20-38-23-396__doordash__accessibility.window__offer_popup__synthetic-nozip-address-1114.json#40",
+            "offer_popup/2026-09-19_20-38-23-396__doordash__accessibility.window__offer_popup__synthetic-nozip-address-1114.json#45",
+            "offer_popup/2026-09-19_20-39-03-514__doordash__accessibility.window__offer_popup__858fcf.json#48",
+            "offer_popup/2026-09-19_20-39-03-514__doordash__accessibility.window__offer_popup__858fcf.json#53",
+            "order_head_to_store/2026-11-30_15-22-54-452__instacart__accessibility.window__UNKNOWN__6e12df.json#36",
+            "sessions/dash_end_race_2026_09_08/02_pickup_navigation.json#59",
+            "sessions/gift_drop_open_job_2026_10_11/02_win_offer_popup.json#45",
+            "sessions/gift_drop_open_job_2026_10_11/07_win_pickup_navigation.json#58",
+            "sessions/gift_drop_open_job_2026_10_11/48_win_offer_popup.json#37",
+            "sessions/multi_pickup_single_customer_2026_07_08/03_pickup_nav_willie.json#71",
+            "sessions/two_pickup_stack_2026_07_05/04_pickup_navigation_billmiller.json#72",
+            "sessions/two_pickup_stack_2026_07_05/06_pickup_navigation_mamamargies.json#83",
+            "sessions/unassign_two_order_job_2026_10_09/05_win_pickup_navigation.json#80",
+            // #1703: cross-street drop-off lines on Uber offer cards and the Trip Radar board (decoys)
+            "offer/2026-07-21_18-38-01-067__uber__accessibility.window__offer__e14380.json#99",
+            "offer/2026-07-21_18-38-16-682__uber__accessibility.window__offer__9e2877.json#165",
+            "offer/2026-07-21_18-40-26-194__uber__accessibility.window__offer__2d8f1d.json#110",
+            "offer/2026-11-20_19-30-57-400__uber__accessibility.window__UNKNOWN__3d4bd8.json#72",
+            "sessions/uber_offer_churn_2026_07_21/01_sonic_variant_a_6_44.json#71",
+            "sessions/uber_offer_churn_2026_07_21/02_sonic_variant_b_6_42.json#72",
+            "sessions/uber_offer_churn_2026_07_21/03_sonic_variant_c_6_44.json#71",
+            "trip_radar_board/2026-07-23_19-29-54-101__uber__accessibility.window__UNKNOWN__023e6c.json#202",
+            "trip_radar_board/2026-07-23_19-38-20-295__uber__accessibility.window__UNKNOWN__c90e6b.json#200",
+            "trip_radar_board/2026-07-23_19-39-51-895__uber__accessibility.window__UNKNOWN__5def4f.json#200",
+            "trip_radar_board/2026-07-23_19-39-53-884__uber__accessibility.window__UNKNOWN__203425.json#201",
+            "trip_radar_board/2026-07-23_19-39-53-884__uber__accessibility.window__UNKNOWN__203425.json#238",
+            "trip_radar_board/2026-07-23_19-39-59-512__uber__accessibility.window__UNKNOWN__894217.json#203",
+            "trip_radar_board/2026-07-23_20-55-47-808__uber__accessibility.window__UNKNOWN__4054f4.json#181",
+            "trip_radar_board/2026-07-24_18-44-16-750__uber__accessibility.window__UNKNOWN__048045.json#184",
+            "trip_radar_board/2026-07-24_19-33-07-623__uber__accessibility.window__UNKNOWN__ab527f.json#174",
+            "trip_radar_board/2026-07-24_19-37-08-443__uber__accessibility.window__UNKNOWN__9c0279.json#169",
+            "trip_radar_board/2026-07-24_19-37-08-443__uber__accessibility.window__UNKNOWN__9c0279.json#206",
+            "trip_radar_board/2026-07-24_19-46-42-695__uber__accessibility.window__UNKNOWN__a82418.json#115",
+            // #1671/#1703 accepted collateral: product lines (`2 ct …`, `1 X Dr. Pepper`, `<A> & <B>, Each`)
+            "order_gather_bags/2026-11-30_16-06-34-135__instacart__accessibility.window__UNKNOWN__50b94e.json#37",
+            "order_gather_bags/2026-11-30_16-06-34-135__instacart__accessibility.window__UNKNOWN__50b94e.json#41",
+            "pickup_verification_items/2026-07-21_18-50-10-664__uber__accessibility.window__pickup_verification_items__c5e132.json#52",
+            "shopping_wrong_item/2026-08-18_19-25-05-669__doordash__accessibility.window__shopping_wrong_item__c49b68.json#44",
         )
 
         /**
