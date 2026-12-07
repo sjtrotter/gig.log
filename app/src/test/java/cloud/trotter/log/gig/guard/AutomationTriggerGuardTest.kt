@@ -14,7 +14,7 @@ import org.junit.Test
  * actions that can fire by themselves are the ones a `DeferredAction` is built for, which today are
  * `diffExpandAction` (EXPAND_EARNINGS) and the confirm-decline arm (CONFIRM_DECLINE). This scan
  * pins both: each `DeferredAction(` site reads its action from a `val action = RuleAction.X` in the
- * same function, and X carries [RuleAction.hasAutomaticTrigger]. `SideEffectEngine` refuses the
+ * same function, and X carries [RuleAction.hasAutomaticTrigger]. `RuleActionTaps` (the engine's tap gates) refuses the
  * rest at fire time; this keeps the flag and the code that schedules taps in step.
  */
 class AutomationTriggerGuardTest {
@@ -52,7 +52,8 @@ class AutomationTriggerGuardTest {
         val builders = listOf("core/state", "core/pipeline", "domain", "app").flatMap(::mainSources)
             .filter { file ->
                 val text = file.readText()
-                use.containsMatchIn(text) && !file.name.endsWith("SideEffectEngine.kt")
+                // RuleActionTaps holds the engine's tap gates (split out of SideEffectEngine): it reads AUTOMATION, never builds it.
+                use.containsMatchIn(text) && !file.name.endsWith("RuleActionTaps.kt")
             }
             .map { it.relativeTo(root).invariantSeparatorsPath }
 

@@ -102,7 +102,6 @@ class SideEffectEngineTest {
     )
 
     private val appEventRepo: AppEventRepo = mock()
-    private val odometerEffectHandler: OdometerEffectHandler = mock()
     private val tipEffectHandler: TipEffectHandler = mock()
     private val bubbleManager: BubbleManager = mock()
     private val offerEvaluator: OfferEvaluator = mock()
@@ -145,7 +144,6 @@ class SideEffectEngineTest {
 
     private fun buildEngine(defaultDispatcher: CoroutineDispatcher) = SideEffectEngine(
         appEventRepo = appEventRepo,
-        odometerEffectHandler = odometerEffectHandler,
         tipEffectHandler = tipEffectHandler,
         bubbleManager = bubbleManager,
         offerEvaluator = offerEvaluator,
@@ -230,15 +228,15 @@ class SideEffectEngineTest {
         // Generalizes the above past the specific #859 regression: ANY class-init/linkage failure
         // introduced by a future effect handler must cost that one effect, never the engine.
         val engine = buildEngine(StandardTestDispatcher(testScheduler))
-        doThrow(LinkageError("boom")).whenever(odometerEffectHandler).startUp()
+        doThrow(LinkageError("boom")).whenever(bubbleManager).startSession(any(), any())
 
-        engine.process(AppEffect.StartOdometer)
+        engine.process(AppEffect.StartSession("sess-1", "DoorDash"))
         runCurrent()
-        engine.process(AppEffect.StopOdometer)
+        engine.process(AppEffect.EndSession("DoorDash", sessionId = "sess-1"))
         runCurrent()
 
-        verify(odometerEffectHandler, times(1)).startUp()
-        verify(odometerEffectHandler, times(1)).shutDown()
+        verify(bubbleManager, times(1)).startSession("sess-1", "DoorDash")
+        verify(bubbleManager, times(1)).endSession("DoorDash", "sess-1")
     }
 
     @Test

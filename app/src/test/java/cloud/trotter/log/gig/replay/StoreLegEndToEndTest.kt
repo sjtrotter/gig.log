@@ -39,7 +39,6 @@ import cloud.trotter.log.gig.domain.state.AppState
 import cloud.trotter.log.gig.domain.state.ParsedFields
 import cloud.trotter.log.gig.domain.state.Platform
 import cloud.trotter.log.gig.domain.time.ElapsedRealtime
-import cloud.trotter.log.gig.state.effects.OdometerEffectHandler
 import cloud.trotter.log.gig.state.effects.OfferDistance
 import cloud.trotter.log.gig.state.effects.PermissionTierChecker
 import cloud.trotter.log.gig.state.effects.ScreenShotHandler
@@ -139,7 +138,6 @@ class StoreLegEndToEndTest {
         val lookup = StoreLegRepository(geocoder, odometer, switch, elapsed, backgroundScope)
         val engine = SideEffectEngine(
             appEventRepo = mock<AppEventRepo>(),
-            odometerEffectHandler = mock<OdometerEffectHandler>(),
             tipEffectHandler = mock<TipEffectHandler>(),
             bubbleManager = mock<BubbleManager>(),
             offerEvaluator = OfferEvaluator(),

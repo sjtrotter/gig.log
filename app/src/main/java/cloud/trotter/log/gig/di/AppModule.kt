@@ -10,6 +10,7 @@ import cloud.trotter.log.gig.core.pipeline.SensitiveTextMarkers
 import cloud.trotter.log.gig.core.state.EffectExecutor
 import cloud.trotter.log.gig.core.state.LiveAppState
 import cloud.trotter.log.gig.core.state.MetadataProvider
+import cloud.trotter.log.gig.core.state.OdometerControl
 import cloud.trotter.log.gig.core.state.StateManagerV2
 import cloud.trotter.log.gig.domain.census.contributor.ShiftActivity
 import cloud.trotter.log.gig.domain.pipeline.LocaleBoundaryReporter
@@ -18,6 +19,9 @@ import cloud.trotter.log.gig.locale.LocaleBoundaryNotifier
 import cloud.trotter.log.gig.notice.RecognitionHealthNotifier
 import cloud.trotter.log.gig.state.StateShiftActivity
 import cloud.trotter.log.gig.state.effects.SideEffectEngine
+import cloud.trotter.log.gig.state.health.RecorderHealth
+import cloud.trotter.log.gig.state.health.RecorderHealthMonitor
+import cloud.trotter.log.gig.state.odometer.OdometerRecorder
 import cloud.trotter.log.gig.state.effects.TtsEngineFactory
 import dagger.Binds
 import dagger.Module
@@ -34,6 +38,14 @@ abstract class AppBindingsModule {
 
     @Binds
     abstract fun bindEffectExecutor(impl: SideEffectEngine): EffectExecutor
+
+    /** #917: the odometer's control path, driven by the state manager outside the effect queue. */
+    @Binds
+    abstract fun bindOdometerControl(impl: OdometerRecorder): OdometerControl
+
+    /** #917: the HUD's read of the recorder's health and its restart control. */
+    @Binds
+    abstract fun bindRecorderHealth(impl: RecorderHealthMonitor): RecorderHealth
 
     /**
      * #938: the sensor layer (`:core:pipeline`) reports its English-locale boundary through a

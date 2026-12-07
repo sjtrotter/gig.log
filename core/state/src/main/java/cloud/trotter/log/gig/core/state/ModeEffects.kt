@@ -135,10 +135,6 @@ internal fun EffectMap.diffMode(
                             ),
                         ),
                     )
-                    // #438 B5: StopOdometer now emits from diffCrossPlatform on the
-                    // activeSessionCount 1→0 crossing (this session end is that crossing when
-                    // it's the last live session), so one platform ending can't kill GPS under
-                    // another still-live dash.
                     add(
                         AppEffect.UpdateBubble(
                             earnings?.let { "Shift ended. Earned $it" } ?: "Shift ended.",
@@ -172,7 +168,6 @@ internal fun EffectMap.diffMode(
                             ),
                         ),
                     )
-                    // #438 B5: StopOdometer arbitrated at the cross-platform tier (see above).
                 }
                 add(AppEffect.EndSession(prev.platform.name, sessionId = endedSessionId))
             }
@@ -199,10 +194,6 @@ internal fun EffectMap.diffMode(
                 startScreen = "WaitingForOffer",
             )
             add(logEffect(startedSession.sessionId, AppEventType.DASH_START, startedSession.startedAt, payload))
-            // #438 B5: StartOdometer now emits from diffCrossPlatform on the
-            // activeSessionCount 0→1 crossing, so a SECOND concurrent session starting
-            // does NOT re-fire Start (which would zero the first's accrued miles). The
-            // per-session anchor rides StartSession (odometerRepository.startSessionTracking).
             add(AppEffect.StartSession(startedSession.sessionId, next.platform.name))
         }
 

@@ -69,4 +69,11 @@
     <string name="garage_could_not_load_what">les véhicules enregistrés</string>
     <!-- #1483 -->
     <string name="settings_home_item_export_subtitle">Tableur des milles et des revenus, rapport de bug</string>
+    <!-- #917 recorder alarm and the HUD's error state. -->
+    <string name="recorder_alarm_channel_name">Alertes d\'enregistrement</string>
+    <string name="recorder_alarm_channel_description">Quand gig.log cesse d\'enregistrer votre service</string>
+    <string name="recorder_alarm_title">gig.log a cessé d\'enregistrer</string>
+    <string name="recorder_alarm_text">Les services et les paiements ne sont pas enregistrés. Touchez pour redémarrer gig.log.</string>
+    <string name="recorder_stopped_body">Les services et les paiements ne sont pas enregistrés.</string>
+    <string name="recorder_restart">Redémarrer l\'app</string>
 </resources>

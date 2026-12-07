@@ -40,7 +40,7 @@ gate. The `OFFER_ACCEPTED` and `OFFER_DECLINED` payloads (`OfferPayload`) alread
 needs to join a tap to its outcome: `offerHash`, `parsedOffer.presentationKey`, `offerInstanceId` (the instance key)
 and the `evaluation`, whose `version()` reproduces the tap's evaluation version; the tap itself is the `Performing …
 for offer …` INFO line, not an `app_events` row, so no payload, Room schema or `PROJECTOR_VERSION` changed.
-Handlers: `OdometerEffectHandler`, `ScreenShotHandler`, `TipEffectHandler`, `TtsEffectHandler`,
+Handlers: `ScreenShotHandler`, `TipEffectHandler`, `TtsEffectHandler`,
 `UiInteractionHandler` (package-scoped, label-verified `RuleAction` taps — the only path that ever
 clicks a third-party app, #425), `OfferActionReceiver` (notification Accept/Decline actions).
 
@@ -219,6 +219,48 @@ pending, sampling completed effects and barriers every 30 s. Two ticks without p
 `Effects` WARN per stall with only the pending count and in-flight class name (or `barrier`); progress
 after a warning emits one INFO with the approximate stall duration and drained count. The watchdog
 exits when the queue empties and restarts for new work; it never time-bounds the in-flight item.
+
+**The miles do not wait on the queue, and the dasher hears about an outage (#917).** On 2026-07-28 the
+drain worker was dead while the process lived, and the dashes after it never measured a mile: GPS start and stop
+were the `StartOdometer`/`StopOdometer`/`PauseOdometer`/`ResumeOdometer` effects and the per-session anchor rode
+`StartSession`, all behind the dead worker. Those four effects are gone (from `AppEffect`, `EffectMap`, the engine
+and recovery), and so is the anchor call in the `StartSession` branch, which now only opens the bubble session. The
+odometer's one control path is `OdometerRecorder` (`:app`, `state/odometer/`), driven by `StateManagerV2` through the
+Android-free `OdometerControl` (§3): each installed state's `OdometerArbiter.demand` goes into the recorder's own
+ordered worker in the application scope, never conflated, so a session shorter than a heartbeat still gets its
+boundaries. The worker waits for `OdometerRepository.awaitLoaded()` (the persisted total and the current session's
+anchor), anchors a new session with `anchorSession` (an anchor already in memory or saved is never replaced),
+restores a relaunch's sessions with `restoreSessionAnchor` (a session with no saved anchor stays without one and
+logs a WARN: no mileage is invented), then switches GPS through `OdometerGps` (the former effect handler: the
+notification, and a live LOCATION-permission check before each start; GPS goes off before the notification is
+withdrawn, so a notification failure cannot keep GPS on). `OdometerRepository` serializes start, stop and every
+fix, and takes a fix only from the run that collected it. `OdometerFixPolicy`, the raw cumulative
+`metadata.odometer` stamp and the frozen economics are unchanged; the event stamps still ride `LogEvent`, so an
+outage still loses attribution, and the heartbeat below is what the desk rebuilds it from.
+
+The recorder writes INFO readings under `Odometer` directly through Timber:
+`Odometer <start|resume|end|beat> total_m=<m> session=<id> anchor_m=<m|missing> tracking=<0|1> expected=<0|1>`, a
+`start`/`resume` and `end` at each session boundary and one `beat` a minute per live session. Numbers, the
+app-minted session id and two flags only, never a coordinate (principle 7). `tracking 0 expected 0` is a parked
+pause; `tracking 0 expected 1` is GPS that should run and does not (permission revoked, a failed start).
+
+`SerializedEffectQueue.health` (forwarded as `SideEffectEngine.health`) is `STALLED` from the stall WARN until the
+backlog has drained, and `STOPPED` for good when the worker's job ends without `close()` (one ERROR). The
+supervisor's restarts stay unlimited: a worker that keeps dying drains nothing, so it surfaces as a stall.
+`RecorderHealthMonitor`, started from the application scope, posts one `RecorderHealthNotifier` alarm per incident
+on its own HIGH-importance channel (`recorder_alarm_channel`, id 108; the app notices channel is DEFAULT and shares
+an unrelated mute) and withdraws it when health returns; a failed post logs and leaves the HUD alarm working. The
+bubble reads the same health (`RecorderHealth`) and replaces the whole HUD with "gig.log stopped recording" and
+Restart app (§6). Neither the alarm nor the HUD goes through the queue. Both restart controls
+use `AppRelauncher`, once per process: it opens `RestartActivity`, non-exported, in the private `:restart` process
+where `GigLogApplication.onCreate` returns before Hilt injection, which ends the main process, opens `MainActivity`
+in a fresh task and ends its own process; nothing in storage is touched, and the new process's crash recovery
+restores the shift. A worker wedged during a relaunch's replay still holds the restore's drain barrier
+(`awaitProcessed`), so the state machine waits; the odometer does not, because `finishRestore` hands it the folded
+state's demand before that barrier (`RestoreWithHeldDrainTest`). Every demand is queued and the worker skips only one equal to the demand
+it last applied, so the latest state always wins. It marks a demand applied only after an install succeeds, so a
+failed install (a throwing anchor read or GPS call) is retried by the next identical demand;
+anchors are never replaced on the retry.
 
 **The offer voice is the family's fifth member (#991).** `TtsEffectHandler` built its `TextToSpeech`
 once in `init` and latched `isReady` true forever, so a dropped engine binder lost every utterance

@@ -176,11 +176,6 @@ sealed class AppEffect {
      */
     data class ReadmitScreen(val platform: Platform, val after: Long) : AppEffect()
 
-    data object StartOdometer : AppEffect()
-    data object StopOdometer : AppEffect()
-    data object PauseOdometer : AppEffect()   // pause GPS while stationary; session total preserved
-    data object ResumeOdometer : AppEffect()  // resume GPS after stationary pause
-
     /**
      * #556: a Shop & Deliver pickup just completed — fold its measured pace ([itemsShopped] over
      * [shopDurationMs] in-store) into the learned overall items/min. Idempotent per task so a

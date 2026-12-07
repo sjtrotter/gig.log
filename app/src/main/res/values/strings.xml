@@ -531,6 +531,14 @@
     <string name="tts_health_notice_title">gig.log stopped reading offers aloud</string>
     <string name="tts_health_notice_text">Your phone\'s text-to-speech voice stopped working. gig.log retries on each offer. If offers stay silent, go to Android Settings > Apps > gig.log, tap Force stop, and reopen it. Offers still show on screen.</string>
 
+    <!-- #917 recorder alarm (its own high-importance channel) and the HUD's error state. Fixed copy. -->
+    <string name="recorder_alarm_channel_name">Recording alerts</string>
+    <string name="recorder_alarm_channel_description">When gig.log stops saving your shift</string>
+    <string name="recorder_alarm_title">gig.log stopped recording</string>
+    <string name="recorder_alarm_text">Shifts and pay are not being saved. Tap to restart gig.log.</string>
+    <string name="recorder_stopped_body">Shifts and pay are not being saved.</string>
+    <string name="recorder_restart">Restart app</string>
+
     <!-- ui/bubble/BubbleManager.kt -->
     <string name="bubble_channel_stream_name">Bubble</string>
     <string name="bubble_channel_stream_description">Updates from your shift</string>

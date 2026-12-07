@@ -217,6 +217,30 @@ SELECT taskId, realizedMiles FROM delivery_records;
 | #159 | `grep 'downgrade averted'` / `grep 'store-chain resolved'` | monotonic backstop held / shadow resolution milestones |
 | #862 | `grep -e 'Capture scrubbed:' -e 'Capture backstop:'` | the privacy layer firing, now readable IN `shareable.log` (pre-#862 these lines redacted themselves to `[scrubbed:<marker>]`). Each names the marker by **id** — first two alphanumerics + length (`Tr12` = `Transfer out`, `Tr11` = `Transfer in`, `De11` = `Deliver to `); decode against `SensitiveTextMarkers.KEYWORDS` / `CustomerTextMarkers.MARKERS` (ids are pinned collision-free). A `[scrubbed:…]` line remaining in the export is now a REAL upstream leak, not our own diagnostic |
 
+### Odometer reconstruction from the log alone (#917)
+
+The recorder writes its readings straight to the shareable log, whether or not the effect engine is draining:
+
+```bash
+grep -h 'Odometer \(start\|resume\|end\|beat\) ' shareable.log*
+# Odometer start total_m=812345 session=session-doordash-…-0 anchor_m=812345 tracking=1 expected=1
+```
+
+- **A shift's miles** = its last reading's `total_m` minus its `anchor_m`, in meters (÷ 1609.344 for miles). Use the
+  `end` line when there is one; without it (the process died, or the log rotated), the last `beat` is a lower bound.
+- **Never add up overlapping shifts.** Two live shifts share one GPS total; each one's span already contains the
+  miles driven while both were on. The physical miles of an overlap window are the change in `total_m` across it,
+  once.
+- **Flags.** `tracking=0 expected=0` is a parked pause (every live shift at an arrived task). `tracking=0 expected=1`
+  is GPS that should run and does not (location permission revoked, a refused start): miles in that window were
+  not measured.
+- **Missing evidence is missing, not zero.** `anchor_m=missing` (a relaunched shift whose start total was never
+  saved), a shift with no `start`/`resume` line, or a gap of more than a minute between `beat`s while the shift was
+  live means the record is incomplete. Report the span the lines do cover and name the gap; do not fill it.
+- **Engine outage.** `Effect worker stalled` WARN, `Recorder alarm raised` WARN and `Effect drain worker stopped`
+  ERROR (tag `Effects`) mark the window in which `app_events` lost its writer; the readings in that window are the
+  only mileage evidence the shift has (its events, and their `metadata.odometer` stamps, were not written).
+
 ## Census checks (device + server) — #1182 / #1185 / #1197 / #1200 / #1188
 
 Added 2026-10-05. The census is the one path where data leaves the phone, so every pull reads BOTH halves: the

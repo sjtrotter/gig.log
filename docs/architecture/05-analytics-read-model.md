@@ -1159,6 +1159,16 @@ event type is absent from history.
 Day-one use: clear session 483's phantom $40.14 (`early_offline`, zero deliveries). The Sep 7–13
 week drops from $646.34 to $606.20; Restore detected value brings the machine $40.14 back.
 
+### Odometer measurement outside the effect queue (#917)
+
+The GPS odometer no longer starts, stops or anchors through effects: `OdometerRecorder` drives it from each installed
+state (§4), so a stalled or dead effect worker no longer stops the miles being measured. What still rides the queue
+is attribution: the `metadata.odometer` stamp is taken when a `LogEvent` executes, so events lost in an outage carry
+no reading and the fold measures nothing for them. Nothing here repairs a past record; the read model, its folds,
+`PROJECTOR_VERSION` and the Room schema are unchanged. The recorder's INFO readings (`Odometer start|resume|end|beat
+total_m=… session=… anchor_m=…`) are the desk's evidence for such a shift: its miles are its last `total_m` minus
+its `anchor_m` (desk playbook, odometer reconstruction).
+
 ### Shift miles correction (#1535, Room v22)
 
 A shift's miles are its odometer span, `MAX(lastOdometer - startOdometer, 0)`, where `lastOdometer` is the last

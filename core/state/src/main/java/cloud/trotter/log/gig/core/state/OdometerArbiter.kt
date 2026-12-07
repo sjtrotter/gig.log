@@ -6,10 +6,10 @@ import cloud.trotter.log.gig.domain.state.Platform
 import cloud.trotter.log.gig.domain.state.PlatformRegion
 
 /**
- * #438 B5 (item 9) — the pure odometer arbitration predicate, the single source of truth
- * shared by [EffectMap] (the diff-level Start/Stop/Pause/Resume decision) and [StateManagerV2]
- * (the crash-recovery reconciliation). A function of region state only — no Android, no wall
- * clock, no DB read — so it composes into the pure diff and can be replayed deterministically.
+ * #438 B5 (item 9) — the pure odometer arbitration predicate. Since #917 it is read as a LEVEL:
+ * [demand] says, for any installed state, which sessions are live and whether GPS should run, and
+ * [OdometerControl] acts on it outside the effect queue. A function of region state only — no
+ * Android, no wall clock, no DB read.
  *
  * **Why it exists.** The odometer was a global GPS singleton + one session anchor commanded by
  * EACH platform's own session/task diff. Under concurrency that breaks three ways: a second
@@ -47,10 +47,8 @@ object OdometerArbiter {
 
     /**
      * ALL live regions are stationary (and there is at least one). A live region is one holding a
-     * session — the same definition [CrossPlatformRegionStepper] counts into `activeSessionCount`,
-     * so "no live session" is vacuously **false** here: with nothing dashing there is nothing to
-     * pause (the count crossing owns Start/Stop). Pause fires when this flips false→true across a
-     * step, Resume when it flips true→false — the level-crossing the caller diffs.
+     * session — the same definition [CrossPlatformRegionStepper] counts into `activeSessionCount`
+     * (paused and grace-window sessions included), so "no live session" is vacuously **false** here.
      */
     fun allLiveStationary(platforms: Map<Platform, PlatformRegion>): Boolean {
         val live = platforms.values.filter { it.session != null }
@@ -58,25 +56,16 @@ object OdometerArbiter {
     }
 
     /**
-     * #438 B5 recovery reconciliation (vet M6): the odometer effects to (re-)fire on the first live
-     * observation after a crash, given the [restored] state. Odometer effects are recovery-suppressed
-     * externals, so GPS is dead after a restore — and a level-*crossing* Resume can't restart it (the
-     * level is already "moving", so no crossing fires; the whole post-crash leg's miles would be lost).
-     *
-     *  - No live session → nothing (GPS correctly off).
-     *  - A live session, moving → [AppEffect.StartOdometer] (re-establishes tracking + the
-     *    notification; the per-session anchor persisted across the crash, so no reset).
-     *  - A live session, ALL live regions parked → Start **then** [AppEffect.PauseOdometer], matching
-     *    the restored "stationary at a drop" level (GPS re-registered but paused; the next Resume
-     *    crossing restarts it on departure).
-     *
-     * Idempotent by construction: [OdometerEffectHandler]'s start/stop no-op if already in that state.
+     * #917: what the odometer should be doing for [state]. No session → GPS off; any live session
+     * moving → GPS on; every live session parked at an arrived task → GPS paused (off, sessions
+     * still live).
      */
-    fun recoveryReconciliation(restored: AppState): List<AppEffect> {
-        if (restored.regions.crossPlatform.activeSessionCount <= 0) return emptyList()
-        return buildList {
-            add(AppEffect.StartOdometer)
-            if (allLiveStationary(restored.regions.platforms)) add(AppEffect.PauseOdometer)
-        }
+    fun demand(state: AppState): OdometerDemand {
+        val platforms = state.regions.platforms
+        val sessions = platforms.values.mapNotNull { it.session?.sessionId }
+        return OdometerDemand(
+            liveSessionIds = sessions,
+            tracking = sessions.isNotEmpty() && !allLiveStationary(platforms),
+        )
     }
 }

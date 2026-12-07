@@ -50,7 +50,13 @@ fun HudScreen(
     onDismissVehicleMenu: () -> Unit = {},
     onSelectVehicle: (String) -> Unit = {},
     onAddVehicle: () -> Unit = {},
+    recorderAlarm: RecorderAlarm? = null,
+    onRestart: () -> Unit = {},
 ) {
+    if (recorderAlarm != null) {
+        RecorderStoppedPanel(recorderAlarm, onRestart, modifier)
+        return
+    }
     val tier = FontScaleTier.of(LocalDensity.current.fontScale, LocalGlance.current)
     CompositionLocalProvider(LocalHudTier provides tier) {
         Box(modifier.fillMaxSize().background(AppTheme.colors.bg)) {

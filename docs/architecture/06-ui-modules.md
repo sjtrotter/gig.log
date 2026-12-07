@@ -100,6 +100,13 @@ and `:feature:bubble` (#96/#867, the HUD redesign #1333 — the HUD's presentati
   to `Platform.shortName`) onto each job card (the label of any of its cards) and offer row, rendered as an `AppChip`;
   with one live shift the map is empty and no chip shows (#867, #1760). Chat lines (`chat_messages`) older than `ChatRetention.MAX_AGE` (30 days) are deleted once
   per cold start (`ChatPruner`, called from `GigLogApplication.startApp`).
+- **Recorder stopped (#917).** While the effect engine is stalled or stopped (`RecorderHealth.health`, read
+  straight from `SideEffectEngine.health`, never through the queue), `BubbleViewModel.recorderStopped` makes
+  `BubbleScreen` pass a `RecorderAlarm` (title, body, action; the copy lives in `:app` beside the alarm
+  notification's) into `HudScreen`, which renders `RecorderStoppedPanel` in place of everything else in every mode:
+  no figure, offer action, log or dock stays on screen over a recorder that is not saving. Restart app calls
+  `BubbleViewModel.restartApp` → `AppRelauncher` (§4). Health returning restores the normal HUD with no state
+  transition.
 - **Resting.** The last-shift card (`RestingCard`: ended ago, Earned/hr, deliveries, offers accepted of received,
   the time span) or the first-run card, the gas row (`GasRow`/`GasQuickEdit`) and the odometer footer
   (`MileageReconciliation`: car / tracked / other miles between the two latest readings).

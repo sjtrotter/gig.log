@@ -84,7 +84,6 @@ class InstacartOrderScreensReplayTest {
             AppEffect.EvaluateOffer::class, AppEffect.SpeakOffer::class, AppEffect.PostOfferNotification::class,
             AppEffect.CancelOfferNotification::class, AppEffect.PostOfferChat::class, AppEffect.RecordShopRate::class,
             AppEffect.RecordItemsPerUnitRatio::class, AppEffect.EvaluateArrival::class, AppEffect.PerformRuleAction::class,
-            AppEffect.StartOdometer::class, AppEffect.StopOdometer::class,
         )
     }
 }

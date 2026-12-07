@@ -54,7 +54,7 @@ import cloud.trotter.log.gig.domain.state.customerLabel
  * stepping and emits the appropriate [AppEffect] list.
  *
  * Flow-region transitions → UI overlay effects (offer evaluation, screenshot).
- * Platform-region transitions → durable effects (odometer, session, event log).
+ * Platform-region transitions → durable effects (session, event log).
  * Cross-platform transitions → aggregate bookkeeping (currently none).
  */
 @Singleton
@@ -111,9 +111,6 @@ class EffectMap @Inject constructor(
         // #438 B3: a HUD accept/decline resolves by the tap's OWN carried (platform, offerHash)
         // against that platform's owned offers — no global-flow precondition (vet M4).
         addAll(diffOfferAction(obs, next))
-        // #438 B5 (item 9): odometer arbitration is a CROSS-PLATFORM decision — one GPS, one global
-        // total — so it diffs the aggregate ONCE, not per platform region.
-        addAll(diffCrossPlatform(prev, next))
         val allPlatforms = (prev.regions.platforms.keys + next.regions.platforms.keys).distinct()
         for (p in allPlatforms) {
             addAll(
@@ -127,45 +124,6 @@ class EffectMap @Inject constructor(
                     decisions.of(p),
                 )
             )
-        }
-    }
-
-    // =========================================================================
-    // CROSS-PLATFORM DIFFS
-    // =========================================================================
-
-    /**
-     * #438 B5 (item 9): the odometer arbitration. The four odometer effects moved OFF each
-     * platform's session/task diff — where a 2nd concurrent session's Start zeroed the 1st's
-     * miles, the 1st ending killed GPS under the 2nd, and one platform's arrival paused GPS on
-     * the other's drive — onto ONE cross-platform decision:
-     *  - **Start/Stop** on the live-session count crossing 0↔1 (`activeSessionCount`, derived by
-     *    [CrossPlatformRegionStepper]; the vet confirmed the count includes paused + grace-window
-     *    sessions — correct for "is any dash open").
-     *  - **Pause/Resume** on the [OdometerArbiter] stationary level, gated to a *continuously*-live
-     *    window (both counts > 0) so a session start/end edge routes through Start/Stop and never a
-     *    phantom Pause/Resume (e.g. ending a dash while parked at a drop must Stop, not Resume).
-     *    Pause fires when every live region becomes stationary; Resume when any starts moving.
-     *
-     * Single-platform behavior is byte-identical in GPS on/off state (proven against the replay
-     * fixtures, [cloud.trotter.log.gig] `OdometerPredicateEquivalenceTest`); the only difference
-     * is this elides today's redundant Resume-while-already-moving emissions (session-start pickup
-     * nav, PostTask entry from a non-arrived drive), which `startTracking()` already no-ops.
-     */
-    private fun diffCrossPlatform(prev: AppState, next: AppState): List<AppEffect> = buildList {
-        val prevCount = prev.regions.crossPlatform.activeSessionCount
-        val nextCount = next.regions.crossPlatform.activeSessionCount
-        when {
-            prevCount == 0 && nextCount > 0 -> add(AppEffect.StartOdometer)
-            prevCount > 0 && nextCount == 0 -> add(AppEffect.StopOdometer)
-        }
-        if (prevCount > 0 && nextCount > 0) {
-            val prevStationary = OdometerArbiter.allLiveStationary(prev.regions.platforms)
-            val nextStationary = OdometerArbiter.allLiveStationary(next.regions.platforms)
-            when {
-                !prevStationary && nextStationary -> add(AppEffect.PauseOdometer)
-                prevStationary && !nextStationary -> add(AppEffect.ResumeOdometer)
-            }
         }
     }
 
