@@ -243,13 +243,13 @@ adds the gap below, and never leaves it worse.
 
 - **Words under 12 sp:** `labelSmall` is 10 sp and `bodySmall` 11 sp in `AppTypography`, and the `xs` number style
   is 11 sp.
-- **Targets under 48 dp:** keypad keys (38 dp), the offer pop-up's Accept and Decline (36 and 40 dp, in fixed-height
-  rows), expense label chips, goal buttons (44 dp), Recap's switch segments and needs-a-look rows.
+- **Targets under 48 dp:** in the bubble, the platform switcher chips, the compact goal pill in the log (44 dp) and
+  the log's cash-tip Undo.
 - **Numbers outside a number style:** the setup sliders' values (`MetricSliderCard`, Material `displayMedium`) and
   the bubble's gas prices (`GasQuickEdit`, which also reads Material colour roles instead of `AppTheme.colors`).
 - **Bubble text the driving multiplier misses:** the offer card's literal `20.sp` text and `14.sp` countdown label
   (`OfferCard.kt`) skip `glanceSp`.
-- **Fixed-height rows holding text:** `GasRow` (56 dp), besides the offer pop-up.
+- **Fixed-height rows holding text:** `GasRow` (56 dp).
 - **Missing semantics:** `AppSegmented` exposes no role or selected state.
 - **Goal amounts are chips** (`GoalSheet`) that commit the goal when tapped.
 - **Main-app screens reading brand text tokens directly,** such as `TodayCard`.
