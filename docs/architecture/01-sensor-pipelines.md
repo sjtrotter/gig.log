@@ -466,7 +466,8 @@ then replay differently (an intake nuisance, not a leak). The doctrine change: a
 copied into every out-ranking rule; the copies already in the ruleset stay, because they keep the normalized customer
 hash (`dropoff_pre_arrival`'s `Contact` entries mask to the customer's hex, the belt to plain `[redacted]`). Slots
 outside the belt (an id-less name with no lead-in, a quoted note, a unit line) still follow the #993 doctrine.
-Residuals: UNKNOWN screen envelopes do not run the attribution, `Contact` or venue checks (their scans are unchanged); a
+Residuals: UNKNOWN screen envelopes do not run the attribution, `Contact` or venue checks (an UNKNOWN click runs the
+first two through the #1703 tapped-name scan below); a
 first-name-only `Contact <name>` under a winner without a `Contact` entry; a tapped node captured without the sibling
 its venue line is anchored on. The same `CustomerAttribution` detector closes #1217's intake companion gap:
 `PiiShapes.customerLeadIn` returns `For ` for a structured attribution (after the unconditional and gated prefixes;
@@ -507,16 +508,41 @@ count taken once per list, scopes marked as preorder intervals through one diffe
 runs a separate recursive UNKNOWN simulation over the committed corpus (sessions + `UNKNOWN/negative/`
 included) with an audited per-node hit list (every hit is a real address block on a recognized fixture —
 production never runs the detector there) and injects a synthetic block into every tree for recall.
-Residuals (not claimed): unquoted free text outside a block, a lone street or city line, a city line ahead
-of its street, a one-line full address, a tapped node captured without its block, and — confirmed by the
+Residuals (not claimed): unquoted free text outside a block, a lone city line, a city line ahead
+of its street, the note or code of a tapped node captured without its block, and — confirmed by the
 PR #1277 review — a separate unit line (`Apt 4B`) between the street and the city (it breaks the pair, so
-the whole block stays raw), a unit line or an UNQUOTED note inside a qualifying block (only street, city,
+the unit and city lines stay raw; the street line itself is masked as a lone address line since #1671), a unit line or an UNQUOTED note inside a qualifying block (only street, city,
 quote-led and short-code nodes are selected), and a field-bearing wrapper (a city wrapper with its own
 `Address` description is not a city line, so no pair forms). Review r1 also fixed: a pair carried by the
 projected root itself (one node with `street\ncity`, or such a tapped node) is selected, and the scope never
 widens past a parent that carries its own non-block text (a `Stop 1` header) or a branching sibling
 container (review r2: `box("Delivery details", "Hand it to me")` beside the pair). A merchant address
 or a numeric label inside a qualifying UNKNOWN block may be masked: an accepted privacy bias.
+
+**#1671, #1703 — an address on its own line, and a tapped name.** A lone street line (the drop-off pin's label over
+the offer card's map right after an accept, with no `City, ST ZIP` line after it) persisted raw on an UNKNOWN frame,
+while the census already withheld the same value as `STREET`/`BARE_STREET`. `UnknownAddressBackstop.select` now also
+selects every node with a field that `PiiShapes.isLoneAddressLine` reads as an address on its own: a street line
+(`isStreetLine`), a value carrying a one-line `FULL_ADDRESS`, `<street>, <city>, <state>, USA` with no house number
+(Uber's Trip Details drop-off line) and `<A> & <B>, <City>` (the offer card's cross-street drop-off line, the Trip Radar
+board's ` & ` + `, ` structure with the offer card's city tail), wherever it sits, plain-masked like a block node. The
+two new patterns are contextual helpers, never `VALUE_SHAPES` members or census filters. Accepted collateral, debug
+triage text on UNKNOWN frames only: a store's address (offer cards, pickup navigation, Instacart's batch-offer map pin,
+so a fixture committed from such a capture loses the store address its replay would parse), a product line that opens
+with a count and a suffix word (`2 ct …`, `1 X Dr. Pepper`), an ETA such as `15 min Drive` and an item name of the
+`<A> & <B>, <Word>` shape; `12 min (3.4 mi)`, `9 items`, `Shop & Deliver` and `Terms & Conditions` stay. No rule
+anchor is digit-led or of the cross-street shape, so recognition is untouched. An UNKNOWN click (its screen
+recognized or not) also runs the tapped-name scan over the tapped node's subtree (`CustomerTextMarkers.maskTappedName`,
+after the return-line mask): a `For <customer> • <store>` / `For <customer> by <h:mm>` attribution keeps `For ` and a
+`Contact <First L>` title keeps `Contact ` (the belt's own helper), and any other field carrying the census name shape
+(`PiiShapes.hasNameShape`: whole-value first name + last initial, or the embedded form, so `Riley S. (1A2B3C)` on an
+order-card button) becomes `[redacted]`. It is click-only because on a whole screen the same shape matches chrome
+(`Circle K`, `Section A7`, `I arrived`); on a tap the collateral is a label ending in a capital letter (`Plan B`) and
+the dasher's own greeting name. The UNKNOWN WARN gains `tappedName=<bool>`. Residuals: a street with no house number
+and no country or city tail (`Main St` alone, `Main St & Elm St` with no city); a bare first name on a tap; the name
+shape on an UNKNOWN screen. Pinned by `UnknownAddressBackstopTest`, `TappedNameBackstopTest` and
+`CaptureBackstopCorpusTest` (the audited lone-line hits on the committed corpus, the injected lone lines, and a
+zero-hit pin plus an injected name over every committed click envelope).
 The same PR closes the UNKNOWN half of the #994 return task line: the bare `Return ` prefix stays out of
 `MARKERS` (it is DoorDash's `Return to dash` chrome, #1064), and a GATED runtime lead-in
 (`ReturnTaskLine`) masks only the NAME between `Return ` and ` to <store>` to plain `[redacted]` on
@@ -571,7 +597,7 @@ fight the ruleset; scrubbing the dasher's own `user_name` greeting on an UNKNOWN
 accepted fail-toward-privacy cost). UNKNOWN frames and UNKNOWN clicks remain the documented
 debug-only exception (behind the non-debug builds' `NoOpCaptureBus` #346 + the `SensitiveTextMarkers` drop
 backstop + the #806 scrub + the #910 id scan); the residual (a name-at-start body, an id-less
-address/gate-code line with no customer lead-in outside an address block, #1116) persists on UNKNOWN frames until the surface is
+gate-code line with no customer lead-in outside an address block, #1116) persists on UNKNOWN frames until the surface is
 recognized (#806 direction 1). The on-disk `captures/` directory is excluded from every Android backup channel in BOTH storage domains (`external` and `file`, since `DiskCaptureBus` falls back to `filesDir`) — legacy full backup, cloud backup and device transfer — so a plaintext debug envelope cannot ride a backup or a device transfer (#1202, pinned by `CensusVariantBindingTest`). The UNKNOWN-notification diagnostic in `ObservationClassifier` is DEBUG only when the push carries text; a text-less push (the ~1 Hz ongoing-dash notification) logs at VERBOSE (#1001, principle 7). `PipelineV2.events` is a HOT `shareIn` stream — one upstream pass recognized (#806 direction 1). Family-wide bounded-alphabet hygiene (#1126): EVERY id-anchored `address_line_2` / `bottom_sheet_address_line_2` redact entry in `dropoff.json5` is `plainMask` (city/ST/ZIP is a bounded alphabet — the #1122 grade), and every `Building Name` label-sibling HASH entry is preceded by the digit-bearing plain entry; `DropoffSheetRedactionParityTest` scans the generated dropoff family for both. Every DoorDash rule that carries the #1039 `Apt/Suite` subpremise entries also carries the Building Name pair after them, digit plain mask before the hash, pinned by the same parity test (#1650). `PipelineV2.events` is a HOT `shareIn` stream — one upstream pass
 feeds all collectors, so side effects (captures, dedup state) can never double-run (#361). The
 merged upstream is supervised — a crash logs + counts a restart and resubscribes with backoff
