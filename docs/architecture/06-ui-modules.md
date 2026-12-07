@@ -23,7 +23,7 @@ path — a ViewModel that injects `:app`/`:core:state` machinery (`DashboardView
 doctrine), and a multi-consumer string/color is duplicated by choice into a module with the `:app`
 copy authoritative, documented at both sites (`common_content_desc_back` #99, `@color/white` #854).
 
-Shipped: `:feature:settings` (#99; Export data (`DataExportContent`) names a failed step (`ExportFailure`: reading or writing) in plain words with Retry, which opens the folder picker again, and logs only the step and the exception class (#1448); #640 added Settings > Recognition rules, `RulesUpdatesScreen`, whose `RulesUpdatesToggle` the `:app`-hosted wizard step `RULES_UPDATES` renders too, so the switch and its timing disclosure have one owner; the wizard keeps the answer in `WizardState.keepRulesUpToDate` and saves it through `RulesFeedSwitch` with the rest); `:feature:setup` (#98 — wizard VM/model/step cards; #1359 slice A made `wizard/vehicle/VehicleDraft` +
+Shipped: `:feature:settings` (#99; Export data (`DataExportContent`) names a failed step (`ExportFailure`: reading or writing) in plain words with Retry, which opens the folder picker again, and logs only the step and the exception class (#1448); a folder that already holds an export's own file names asks once before replacing them (`ExportState.ConfirmReplace`, `LogExportState.ConfirmReplace`): the check only lists the folder, Cancel leaves every file, Replace deletes and writes only those names, and a folder without them writes with no question; a screen review's Delete asks first, and the question closes when the review stops being deletable (sent, revoked, hidden by a shift) (#1449); #640 added Settings > Recognition rules, `RulesUpdatesScreen`, whose `RulesUpdatesToggle` the `:app`-hosted wizard step `RULES_UPDATES` renders too, so the switch and its timing disclosure have one owner; the wizard keeps the answer in `WizardState.keepRulesUpToDate` and saves it through `RulesFeedSwitch` with the rest); `:feature:setup` (#98 — wizard VM/model/step cards; #1359 slice A made `wizard/vehicle/VehicleDraft` +
 `VehicleDraftState` the vehicle form's one owner — the EPA lookup cascade, type/class/powertrain and EV-trim changes, and the
 five vehicle-shaped user-set fields — rendered by `VehicleCard(step, draft, actions, …)`, hosted by the wizard and by the
 `:app` Garage editor (`ui/main/settings/garage/`, #1359 slice B); the Garage list is an Android two-part row
@@ -44,7 +44,8 @@ line ("EIA, week of <Monday>", "Older price: ..." once `FuelPriceAge.isOlder`) i
 `fuelPriceSourceText`, the one owner the Costs screen and the bubble's gas row share; it never names a week for a
 figure no lookup returned, and a failed lookup keeps the figure, says so and offers Retry and the price input; one
 `FuelPriceRepository.lookUp()` serves every fuel type; typing a price turns auto off, as the Costs screen's manual
-price does (#1478, #1566);
+price does (#1478, #1566); the Costs screen's Reset to estimates asks first (`CostsResetDialog`), since it clears the
+Undo and unfinished edits; Cancel keeps both, and a confirmed reset that fails keeps Retry (#1449);
 the completion sheet renders the save's outcome from `WizardViewModel.saveStatus` (`SaveStatus`), so nothing says
 saved before the write finishes; the save writes a snapshot of the answers, so the steps take no touch or accessibility input while it runs (TalkBack reads "Saving"); a failure names what failed and offers Retry, closing it returns to the last step with
 the answers intact, and Skip has its own sheet that writes nothing until Done (#1473); with a vehicle active, Save first
