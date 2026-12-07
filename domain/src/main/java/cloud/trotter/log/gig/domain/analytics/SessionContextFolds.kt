@@ -1,5 +1,6 @@
 package cloud.trotter.log.gig.domain.analytics
 
+import cloud.trotter.log.gig.domain.model.event.payload.SessionEndSource
 import cloud.trotter.log.gig.domain.state.Platform
 
 /*
@@ -64,3 +65,10 @@ internal fun SessionFoldContext.advance(occurredAt: Long, odometer: Double?): Se
  */
 internal fun SessionFoldContext.endpointAfter(odometer: Double?): Double? =
     if (endedAt != null) lastOdometer else odometer ?: lastOdometer
+
+/**
+ * #1708: the session ended by a real stop. An inferred close (the projector's guess for a crash-orphaned shift when the
+ * next one starts) is not confirmed: that shift's own `DASH_STOP`, if it comes, still measures and sets the endpoint.
+ */
+internal val SessionFoldContext.endConfirmed: Boolean
+    get() = endedAt != null && endSource != SessionEndSource.INFERRED

@@ -619,6 +619,11 @@ object SessionEndSource {
     const val EARLY_OFFLINE = "early_offline"
     /** The dasher ended the shift by hand in gig.log (#1533). */
     const val MANUAL = "manual"
+    /**
+     * Never on a payload: the projector's close of a crash-orphaned shift when the next one starts
+     * (`session_records.endSource`). A real stop for that shift later replaces it (#1708).
+     */
+    const val INFERRED = "inferred"
 }
 
 /**

@@ -4,6 +4,7 @@ import cloud.trotter.log.gig.domain.model.event.SequencedAppEvent
 import cloud.trotter.log.gig.domain.model.event.payload.DeliveryPayload
 import cloud.trotter.log.gig.domain.model.event.payload.PickupPayload
 import cloud.trotter.log.gig.domain.model.event.payload.TaskUnassignedPayload
+import cloud.trotter.log.gig.domain.state.OdometerWitness
 import cloud.trotter.log.gig.domain.state.TaskPhase
 
 /**
@@ -214,8 +215,28 @@ internal fun SessionFoldContext.measureJob(jobId: String, odo: Double?): Session
  * nothing more (#1708): its endpoint is fixed ([endpointAfter]), and the miles a completion folded after its stop can
  * spend are the ones measured up to it.
  */
-internal fun SessionFoldContext.measureSession(odo: Double?): SessionFoldContext {
-    if (endedAt != null || odo == null || !odo.isFinite()) return this
+internal fun SessionFoldContext.measureSession(odo: Double?): SessionFoldContext =
+    if (endedAt != null) this else measureOpen(odo)
+
+/**
+ * #1708: measure a session at its `DASH_STOP`. A confirmed end measures nothing more; a real stop measures through an
+ * inferred close. With a [cutoff], readings past it that end-time events already measured (an offer outcome stamped at
+ * the late offline frame) come back out of the session budget, never below what minted rows already allocated, so a
+ * close-out completion cannot spend the silence's miles. A cutoff with no reading takes nothing back: how far past it
+ * the earlier readings went is unknown.
+ */
+internal fun SessionFoldContext.measureStop(cutoff: OdometerWitness?, odo: Double?): SessionFoldContext {
+    if (endConfirmed) return this
+    if (cutoff == null) return measureOpen(odo)
+    val total = cutoff.totalMiles?.takeIf { it.isFinite() } ?: return this
+    val anchor = lastOdometer ?: startOdometer ?: total
+    if (total >= anchor) return measureOpen(total)
+    val measured = (legState.sessionMeasured - (anchor - total)).coerceAtLeast(legState.sessionAllocated)
+    return copy(lastOdometer = total, legState = legState.copy(sessionMeasured = minOf(measured, legState.sessionMeasured)))
+}
+
+private fun SessionFoldContext.measureOpen(odo: Double?): SessionFoldContext {
+    if (odo == null || !odo.isFinite()) return this
     val anchor = lastOdometer ?: startOdometer ?: odo
     return copy(lastOdometer = odo, legState = legState.copy(
         sessionMeasured = legState.sessionMeasured + (odo - anchor).coerceAtLeast(0.0),

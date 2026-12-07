@@ -38,6 +38,7 @@ import cloud.trotter.log.gig.domain.analytics.SessionMilesCorrectionFold
 import cloud.trotter.log.gig.domain.analytics.SessionReportCorrectionFold
 import cloud.trotter.log.gig.domain.analytics.StoreResolution
 import cloud.trotter.log.gig.domain.evaluation.NetProfit
+import cloud.trotter.log.gig.domain.model.event.payload.SessionEndSource
 import cloud.trotter.log.gig.domain.state.Platform
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -699,7 +700,7 @@ class AnalyticsProjector @Inject constructor(
     private companion object {
         private const val TAG = "Analytics"
         private const val BATCH_SIZE = 500
-        private const val INFERRED = "inferred"
+        private const val INFERRED = SessionEndSource.INFERRED
 
         /** Supervised-restart backoff bounds after a drain crash (#430 pattern). */
         private const val INITIAL_BACKOFF_MS = 1_000L

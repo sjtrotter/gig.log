@@ -480,13 +480,14 @@ object RecordFolds {
         val jobContext = if (sid != null && jobId != null) {
             resolveContext(context, sid, e.occurredAt).measureJob(jobId, odo)
         } else context
+        val stop = e.payload as? SessionStopPayload
         val measuredContext = jobContext?.takeIf {
             it.sessionId == (sid ?: when (val payload = e.payload) {
                 is SessionStartPayload -> payload.sessionId
                 is SessionStopPayload -> payload.sessionId
                 else -> null
             })
-        }?.measureSession(odo) ?: jobContext
+        }?.let { if (stop != null) it.measureStop(stop.mileageCutoff, odo) else it.measureSession(odo) } ?: jobContext
         return foldMeasuredEvent(event, measuredContext, currentCostPerMile)
     }
 
@@ -799,10 +800,13 @@ object RecordFolds {
             reportedEarnings = reportedEarningsOf(p) ?: ctx.reportedEarnings,
             reportedDurationMillis = p.sessionDurationMillis ?: ctx.reportedDurationMillis,
             lastEventAt = maxOf(ctx.lastEventAt, e.occurredAt),
-            // #1708: a stale end's frozen cutoff is the endpoint, even below a reading the shift's end-time events
-            // stamped; a cutoff whose reading was missing leaves the shift's miles unknown, never the late total.
-            lastOdometer = if (cutoff != null) cutoff.totalMiles?.takeIf { it.isFinite() } else {
-                ctx.endpointAfter(event.metadata?.odometer)
+            // #1708: a confirmed end keeps its endpoint; an inferred close yields to this real stop. A stale end's
+            // frozen cutoff is the endpoint, even below a reading the shift's end-time events stamped; a cutoff whose
+            // reading was missing leaves the shift's miles unknown, never the late total.
+            lastOdometer = when {
+                ctx.endConfirmed -> ctx.lastOdometer
+                cutoff != null -> cutoff.totalMiles?.takeIf { it.isFinite() }
+                else -> event.metadata?.odometer ?: ctx.lastOdometer
             },
         )
         // #159 F3: a session close re-resolves every job of the session (jobId null ⇒ session-level).

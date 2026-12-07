@@ -13,6 +13,7 @@ import cloud.trotter.log.gig.domain.model.event.AppEventCodec
 import cloud.trotter.log.gig.domain.model.event.AppEventType
 import cloud.trotter.log.gig.domain.model.event.payload.AppEventPayload
 import cloud.trotter.log.gig.domain.model.event.payload.DeliveryPayload
+import cloud.trotter.log.gig.domain.model.event.payload.OfferPayload
 import cloud.trotter.log.gig.domain.model.event.payload.PickupPayload
 import cloud.trotter.log.gig.domain.model.event.payload.SessionEndSource
 import cloud.trotter.log.gig.domain.model.event.payload.SessionMilesCorrectionPayload
@@ -20,6 +21,8 @@ import cloud.trotter.log.gig.domain.model.event.payload.SessionMilesOperation
 import cloud.trotter.log.gig.domain.model.event.payload.SessionStartPayload
 import cloud.trotter.log.gig.domain.model.event.payload.SessionStartSource
 import cloud.trotter.log.gig.domain.model.event.payload.SessionStopPayload
+import cloud.trotter.log.gig.domain.model.offer.ParsedOffer
+import cloud.trotter.log.gig.domain.state.Flow
 import cloud.trotter.log.gig.domain.state.OdometerWitness
 import cloud.trotter.log.gig.domain.state.Platform
 import kotlinx.coroutines.flow.flowOf
@@ -163,7 +166,60 @@ class SessionMileageCutoffProjectorTest {
         assertEquals(10.0, analyticsDao.sessionRecord(STALE)!!.toDomain(null).miles!!, 1e-9)
     }
 
+    /** An offer the shift's end left untaken: logged at the end, so stamped with the late odometer. */
+    private fun notTaken(at: Long, hash: String) = OfferPayload(
+        offerHash = hash,
+        parsedOffer = ParsedOffer(offerHash = hash, payAmount = 8.0, distanceMiles = 3.0),
+        outcome = AppEventType.OFFER_NOT_TAKEN,
+        presentedAt = at - 40_000,
+        decidedAt = at,
+        returnFlow = Flow.Idle,
+    )
+
+    @Test
+    fun `an end-time outcome past the cutoff leaves a close-out completion only the 10 miles to it`() = runBlocking {
+        start(CLOSE_OUT, Platform.Uber, 1_000, 100.0)
+        insert(AppEventType.OFFER_NOT_TAKEN, CLOSE_OUT, 49_000, notTaken(49_000, "late"), 122.93)
+        stop(CLOSE_OUT, Platform.Uber, 50_000, 122.93, OdometerWitness(at = 4_000, totalMiles = 110.0))
+        val closeOut = insert(AppEventType.DELIVERY_COMPLETED, CLOSE_OUT, 50_500,
+            DeliveryPayload(jobId = "J9", taskId = "D9", customerHash = "c9", phaseStartedAt = 2_000,
+                completedAt = 50_500, totalPay = 5.0), 123.0)
+        val projector = projector()
+        while (projector.processBatch(1) != null) Unit // a page boundary before every event
+
+        val paged = economics(closeOut)
+        assertEquals("the close-out spends the miles to the cutoff, not the silence's", 10.0, paged[1]!!, 1e-9)
+        assertEquals(10.0, machineMiles(CLOSE_OUT)!!, 1e-9)
+
+        analyticsDao.setWatermark(AnalyticsProjectionStateEntity(watermarkSequenceId = 99, projectorVersion = 0))
+        projector.catchUp()
+        assertEquals("a rebuild in one batch mints the same row", paged, economics(closeOut))
+        assertEquals(10.0, machineMiles(CLOSE_OUT)!!, 1e-9)
+    }
+
+    @Test
+    fun `a real stop replaces an inferred close's endpoint, and then the endpoint stays fixed`() = runBlocking {
+        start(ORPHAN, Platform.DoorDash, 1_000, 100.0)
+        insert(AppEventType.OFFER_NOT_TAKEN, ORPHAN, 2_000, notTaken(2_000, "o1"), 110.0)
+        start(NEXT, Platform.DoorDash, 3_000, 111.0) // infers ORPHAN closed at 110
+        stop(ORPHAN, Platform.DoorDash, 4_000, 115.0, cutoff = null)
+        stop(ORPHAN, Platform.DoorDash, 5_000, 120.0, cutoff = null) // a repeated stop: the endpoint is confirmed
+        val projector = projector()
+        while (projector.processBatch(1) != null) Unit
+
+        assertEquals(SessionEndSource.EARLY_OFFLINE, analyticsDao.sessionRecord(ORPHAN)!!.endSource)
+        assertEquals(15.0, machineMiles(ORPHAN)!!, 1e-9)
+        val paged = analyticsDao.sessionsBetween(0, Long.MAX_VALUE)
+
+        analyticsDao.setWatermark(AnalyticsProjectionStateEntity(watermarkSequenceId = 99, projectorVersion = 0))
+        projector.catchUp()
+        assertEquals(paged, analyticsDao.sessionsBetween(0, Long.MAX_VALUE))
+    }
+
     private companion object {
+        const val CLOSE_OUT = "uber-close-out"
+        const val ORPHAN = "dd-orphan"
+        const val NEXT = "dd-next"
         const val STALE = "uber-stale"
         const val HISTORICAL = "dd-historical"
         const val MISSING = "uber-missing"
