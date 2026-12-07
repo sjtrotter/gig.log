@@ -1,5 +1,6 @@
 package cloud.trotter.log.gig.core.state
 
+import cloud.trotter.log.gig.domain.action.OfferTapBinding
 import cloud.trotter.log.gig.domain.evaluation.OfferEvaluation
 import cloud.trotter.log.gig.domain.model.cards.FlowCardSnapshot
 import cloud.trotter.log.gig.domain.model.chat.ChatLineKind
@@ -395,6 +396,7 @@ internal fun EffectMap.diffOfferAction(obs: Observation, next: cloud.trotter.log
                 AppEffect.PerformRuleAction(
                     action, platform, target, offer.sourceRuleId,
                     trigger = cloud.trotter.log.gig.domain.action.ActionTrigger.USER,
+                    offer = OfferTapBinding.of(offer),
                 ),
             )
         }

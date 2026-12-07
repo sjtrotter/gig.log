@@ -9,8 +9,11 @@ import cloud.trotter.log.gig.core.data.strategy.StrategyRepository
 import cloud.trotter.log.gig.core.database.effects.EffectsFiredDao
 import cloud.trotter.log.gig.core.database.effects.EffectsFiredEntity
 import cloud.trotter.log.gig.core.state.AppEffect
+import cloud.trotter.log.gig.core.state.LiveAppState
 import cloud.trotter.log.gig.core.state.MetadataProvider
 import cloud.trotter.log.gig.domain.action.ActionTrigger
+import cloud.trotter.log.gig.domain.action.OfferTapBinding
+import cloud.trotter.log.gig.domain.action.OfferTapRefusal
 import cloud.trotter.log.gig.domain.action.RuleAction
 import cloud.trotter.log.gig.domain.capability.RuleCapabilityGrants
 import cloud.trotter.log.gig.domain.config.EvidenceCategory
@@ -35,13 +38,18 @@ import cloud.trotter.log.gig.domain.pipeline.RequestedEffect
 import cloud.trotter.log.gig.domain.pipeline.ScreenReadmission
 import cloud.trotter.log.gig.domain.pipeline.TimeoutType
 import cloud.trotter.log.gig.domain.model.accessibility.BoundingBox
+import cloud.trotter.log.gig.domain.state.AppState
+import cloud.trotter.log.gig.domain.state.PendingOffer
 import cloud.trotter.log.gig.domain.state.Platform
+import cloud.trotter.log.gig.domain.state.PlatformRegion
+import cloud.trotter.log.gig.domain.state.Regions
 import cloud.trotter.log.gig.test.util.RecordingTree
 import cloud.trotter.log.gig.ui.bubble.BubbleManager
 import timber.log.Timber
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -132,6 +140,9 @@ class SideEffectEngineTest {
         on { isActionGranted(anyOrNull(), any()) } doReturn true
     }
 
+    /** #1239: what the engine reads as the current state at dispatch. Default: no offer anywhere. */
+    private var liveAppState = AppState()
+
     private fun buildEngine(defaultDispatcher: CoroutineDispatcher) = SideEffectEngine(
         appEventRepo = appEventRepo,
         odometerEffectHandler = odometerEffectHandler,
@@ -151,6 +162,7 @@ class SideEffectEngineTest {
         metadataProvider = MetadataProvider { "{}" },
         screenReadmission = screenReadmission,
         defaultDispatcher = defaultDispatcher,
+        liveState = LiveAppState { liveAppState },
     )
 
     private fun logEvent(type: AppEventType, occurredAt: Long) = AppEffect.LogEvent(
@@ -374,7 +386,10 @@ class SideEffectEngineTest {
     // #577 — quick-decline: the setting is the consent (engine-edge gate)
     // =========================================================================
 
-    private fun confirmDeclineEffect() = AppEffect.PerformRuleAction(
+    /** The offer on screen while the confirm sheet is up; the confirm tap is armed for it. */
+    private val armedOffer = OfferFixtures.pending()
+
+    private fun confirmDeclineEffect(offer: OfferTapBinding? = OfferTapBinding.of(armedOffer)) = AppEffect.PerformRuleAction(
         action = RuleAction.CONFIRM_DECLINE,
         platform = Platform.DoorDash,
         targetRef = NodeRef(
@@ -384,10 +399,21 @@ class SideEffectEngineTest {
         ),
         sourceRuleId = "doordash.screen.offer_popup_confirm_decline",
         trigger = ActionTrigger.AUTOMATION,
+        offer = offer,
+    )
+
+    /** The live state with [offer] as DoorDash's presented offer. */
+    private fun presenting(offer: PendingOffer) = AppState(
+        regions = Regions(
+            platforms = mapOf(
+                Platform.DoorDash to PlatformRegion(platform = Platform.DoorDash, pendingOffers = listOf(offer)),
+            ),
+        ),
     )
 
     @Test
     fun `CONFIRM_DECLINE fires when quick declines is ON (#577)`() = runTest {
+        liveAppState = presenting(armedOffer)
         val engine = buildEngine(StandardTestDispatcher(testScheduler))
         whenever { strategyRepository.automationConfig }
             .thenReturn(flowOf(OfferAutomationConfig(quickDeclinesEnabled = true)))
@@ -404,6 +430,135 @@ class SideEffectEngineTest {
         engine.process(confirmDeclineEffect())
         runCurrent()
         verify(uiInteractionHandler, never()).performVerifiedClick(any(), any(), any(), any(), any())
+    }
+
+    // =========================================================================
+    // #1239 — an automated offer tap is for the offer it was armed for
+    // =========================================================================
+
+    private fun quickDeclinesOn() {
+        whenever { strategyRepository.automationConfig }
+            .thenReturn(flowOf(OfferAutomationConfig(quickDeclinesEnabled = true)))
+    }
+
+    private fun refusalWarns(tree: RecordingTree) =
+        tree.records.filter { it.priority == Log.WARN && it.message.contains("not the live presented offer") }
+
+    @Test
+    fun `an automated offer tap is refused after the card refreshed to another offer`() = runTest {
+        quickDeclinesOn()
+        val refreshed = OfferFixtures.pending(OfferFixtures.offer().copy(offerHash = "refreshed", payAmount = 13.0))
+        liveAppState = presenting(refreshed)
+        val tree = RecordingTree().also { Timber.plant(it) }
+        try {
+            val engine = buildEngine(StandardTestDispatcher(testScheduler))
+            engine.process(confirmDeclineEffect())
+            runCurrent()
+
+            verify(uiInteractionHandler, never()).performVerifiedClick(any(), any(), any(), any(), any())
+            assertEquals(1L, engine.offerTapRefusals)
+            assertTrue(refusalWarns(tree).single().message.contains(OfferTapRefusal.OFFER_HASH.name))
+        } finally {
+            Timber.uproot(tree)
+        }
+    }
+
+    @Test
+    fun `an automated offer tap is refused when the presentation key differs`() = runTest {
+        quickDeclinesOn()
+        val other = armedOffer.copy(
+            offerFields = armedOffer.offerFields.copy(
+                parsedOffer = armedOffer.offerFields.parsedOffer.copy(presentationKey = "another-presentation"),
+            ),
+        )
+        liveAppState = presenting(other)
+        val engine = buildEngine(StandardTestDispatcher(testScheduler))
+
+        engine.process(confirmDeclineEffect())
+        runCurrent()
+
+        verify(uiInteractionHandler, never()).performVerifiedClick(any(), any(), any(), any(), any())
+        assertEquals(1L, engine.offerTapRefusals)
+    }
+
+    @Test
+    fun `an automated offer tap with no offer binding is refused`() = runTest {
+        quickDeclinesOn()
+        liveAppState = presenting(armedOffer)
+        val engine = buildEngine(StandardTestDispatcher(testScheduler))
+
+        engine.process(confirmDeclineEffect(offer = null))
+        runCurrent()
+
+        verify(uiInteractionHandler, never()).performVerifiedClick(any(), any(), any(), any(), any())
+        assertEquals(1L, engine.offerTapRefusals)
+    }
+
+    @Test
+    fun `an automated offer tap is refused once the offer left the screen`() = runTest {
+        quickDeclinesOn()
+        val engine = buildEngine(StandardTestDispatcher(testScheduler))
+
+        engine.process(confirmDeclineEffect())
+        runCurrent()
+
+        verify(uiInteractionHandler, never()).performVerifiedClick(any(), any(), any(), any(), any())
+        assertEquals(1L, engine.offerTapRefusals)
+    }
+
+    @Test
+    fun `an automated offer tap is refused when the card refreshes during the settings read`() = runTest {
+        val refreshed = OfferFixtures.pending(OfferFixtures.offer().copy(offerHash = "refreshed", payAmount = 13.0))
+        liveAppState = presenting(armedOffer)
+        whenever { strategyRepository.automationConfig }.thenReturn(
+            flow {
+                liveAppState = presenting(refreshed)
+                emit(OfferAutomationConfig(quickDeclinesEnabled = true))
+            },
+        )
+        val engine = buildEngine(StandardTestDispatcher(testScheduler))
+
+        engine.process(confirmDeclineEffect())
+        runCurrent()
+
+        verify(uiInteractionHandler, never()).performVerifiedClick(any(), any(), any(), any(), any())
+        assertEquals(1L, engine.offerTapRefusals)
+    }
+
+    @Test
+    fun `an automated offer tap whose offer is still presented fires`() = runTest {
+        quickDeclinesOn()
+        liveAppState = presenting(armedOffer)
+        val engine = buildEngine(StandardTestDispatcher(testScheduler))
+
+        engine.process(confirmDeclineEffect())
+        runCurrent()
+
+        verify(uiInteractionHandler, times(1)).performVerifiedClick(any(), any(), any(), any(), any())
+        assertEquals(0L, engine.offerTapRefusals)
+    }
+
+    @Test
+    fun `a dasher's offer tap is not gated on its offer binding`() = runTest {
+        // No offer on screen in the live state, and the press carries no binding: a USER tap still fires.
+        val engine = buildEngine(StandardTestDispatcher(testScheduler))
+
+        engine.process(acceptActionEffect(trigger = ActionTrigger.USER))
+        runCurrent()
+
+        verify(uiInteractionHandler, times(1)).performVerifiedClick(any(), any(), any(), any(), any())
+        assertEquals(0L, engine.offerTapRefusals)
+    }
+
+    @Test
+    fun `the automated expand tap acts on no offer and is not gated on one`() = runTest {
+        val engine = buildEngine(StandardTestDispatcher(testScheduler))
+
+        engine.process(expandActionEffect())
+        runCurrent()
+
+        verify(uiInteractionHandler, times(1)).performVerifiedClick(any(), any(), any(), any(), any())
+        assertEquals(0L, engine.offerTapRefusals)
     }
 
     // =========================================================================

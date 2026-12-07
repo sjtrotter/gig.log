@@ -2,6 +2,7 @@ package cloud.trotter.log.gig.core.state
 
 import cloud.trotter.log.gig.domain.action.ActionTrigger
 import cloud.trotter.log.gig.domain.action.RuleAction
+import cloud.trotter.log.gig.domain.action.OfferTapBinding
 import cloud.trotter.log.gig.domain.config.EvidenceCategory
 import cloud.trotter.log.gig.domain.evaluation.OfferEvaluation
 import cloud.trotter.log.gig.domain.model.cards.FlowCardSnapshot
@@ -326,6 +327,11 @@ sealed class AppEffect {
      * AUTOMATION fire must be covered by a granted capability at the engine's
      * consent gate, while a USER fire is its own consent (#417); integrity
      * checks (tier, package, label, throttle) apply to both.
+     *
+     * [offer] (#1239) is the offer an offer-control tap ([RuleAction.actsOnOffer]) was armed for:
+     * its hash, presentation key, presentation instance and evaluation version. An AUTOMATION fire
+     * of such an action is refused when it is null or no longer the platform's live presented
+     * offer at dispatch. A USER fire carries it but is not gated on it.
      */
     data class PerformRuleAction(
         val action: RuleAction,
@@ -333,6 +339,7 @@ sealed class AppEffect {
         val targetRef: NodeRef,
         val sourceRuleId: String?,
         val trigger: ActionTrigger,
+        val offer: OfferTapBinding? = null,
     ) : AppEffect()
 
     /**

@@ -1,5 +1,6 @@
 package cloud.trotter.log.gig.domain.pipeline
 
+import cloud.trotter.log.gig.domain.action.OfferTapBinding
 import cloud.trotter.log.gig.domain.evaluation.ArrivalEstimate
 import cloud.trotter.log.gig.domain.evaluation.OfferEvaluation
 import kotlinx.serialization.SerialName
@@ -33,6 +34,8 @@ sealed interface ObservationPayload {
         /** Rule that supplied the target binding — consent provenance (#422). */
         val ruleId: String? = null,
         val target: NodeRef,
+        /** #1239: the offer an offer-control tap was armed for; null for a tap that acts on no offer. */
+        val offer: OfferTapBinding? = null,
     ) : ObservationPayload
 
     /**

@@ -7,10 +7,13 @@ import cloud.trotter.log.gig.core.data.strategy.StrategyRepository
 import cloud.trotter.log.gig.core.database.effects.EffectsFiredDao
 import cloud.trotter.log.gig.core.database.effects.EffectsFiredEntity
 import cloud.trotter.log.gig.domain.action.ActionTrigger
+import cloud.trotter.log.gig.domain.action.OfferTapBinding
+import cloud.trotter.log.gig.domain.action.logSuffix
 import cloud.trotter.log.gig.domain.action.RuleAction
 import cloud.trotter.log.gig.domain.capability.RuleCapabilityGrants
 import cloud.trotter.log.gig.domain.config.EvidenceCategory
 import cloud.trotter.log.gig.domain.model.chat.ChatPersona
+import cloud.trotter.log.gig.domain.state.AppState
 import cloud.trotter.log.gig.domain.state.Platform
 import cloud.trotter.log.gig.domain.model.state.StateEvent
 import cloud.trotter.log.gig.domain.model.state.TimeoutEvent
@@ -21,6 +24,7 @@ import cloud.trotter.log.gig.domain.pipeline.ScreenReadmission
 import cloud.trotter.log.gig.domain.pipeline.TimeoutType
 import cloud.trotter.log.gig.core.state.AppEffect
 import cloud.trotter.log.gig.core.state.EffectExecutor
+import cloud.trotter.log.gig.core.state.LiveAppState
 import cloud.trotter.log.gig.core.state.MetadataProvider
 import cloud.trotter.log.gig.domain.evaluation.ArrivalCorrection
 import cloud.trotter.log.gig.domain.di.DefaultDispatcher
@@ -45,6 +49,7 @@ import timber.log.Timber
 import java.time.Clock
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 import cloud.trotter.log.gig.domain.pipeline.Observation
@@ -78,6 +83,8 @@ class SideEffectEngine @Inject constructor(
     private val clock: Clock = Clock.systemUTC(),
     /** #1729: the first step of every offer evaluation; tests that wire no lookup get parsed miles. */
     private val offerDistance: OfferDistance = OfferDistance.PARSED_MILES_ONLY,
+    /** #1239: the state at dispatch. The default has no offer, so it refuses every automated offer tap. */
+    private val liveState: LiveAppState = LiveAppState { AppState() },
 ) : EffectExecutor {
 
     // 1. OUTPUT STREAM: Events going BACK to the StateMachine (The Loopback)
@@ -100,6 +107,11 @@ class SideEffectEngine @Inject constructor(
 
     // Action throttle tracker: effectKey → last fired timestamp
     private val actionLastFiredAt = ConcurrentHashMap<String, Long>()
+
+    private val offerTapRefusalCount = AtomicLong()
+
+    /** #1239: automated offer taps refused this process because their offer was not the live presented one. */
+    val offerTapRefusals: Long get() = offerTapRefusalCount.get()
 
     // Offer notifications waiting out their post delay, keyed by offerHash so
     // an offer-resolved CancelOfferNotification can abort the post (#436).
@@ -345,11 +357,26 @@ class SideEffectEngine @Inject constructor(
                     Timber.tag("Effects").i("Skipped %s — quick declines off (dasher confirms manually)", effect.action.wire)
                     return
                 }
+                // #1239: an automatic offer tap is for the offer it was armed for, checked against the state NOW:
+                // after every suspending read above, so nothing suspends between this check and the tap.
+                val staleOffer = if (effect.trigger == ActionTrigger.AUTOMATION && effect.action.actsOnOffer) {
+                    OfferTapBinding.refusal(effect.offer, liveState.current().regions.platforms[effect.platform])
+                } else null
+                if (staleOffer != null) {
+                    Timber.tag("Effects").w(
+                        "Denied %s on %s — not the live presented offer (%s; offer %s, instance %s; %d refused; fail closed)",
+                        effect.action.wire, effect.platform.wire, staleOffer, effect.offer?.offerHash,
+                        effect.offer?.instanceKey, offerTapRefusalCount.incrementAndGet(),
+                    )
+                    return
+                }
                 // #1102: remember what the throttle held BEFORE this attempt. A tap that never
                 // lands must not start (or extend) the window — see the restore below.
                 val priorStamp = actionLastFiredAt[throttleKey]
                 stampThrottle(throttleKey, now)
-                Timber.tag("Effects").i("Performing %s on %s", effect.action.wire, effect.platform.wire)
+                Timber.tag("Effects").i(
+                    "Performing %s on %s%s", effect.action.wire, effect.platform.wire, effect.offer.logSuffix(),
+                )
                 // #602: performVerifiedClick is suspend because it bounded-retries a
                 // transient "no live windows" read (a SystemUI shade/lock takeover
                 // between a notification tap and the re-resolve). We're already inside
@@ -374,7 +401,7 @@ class SideEffectEngine @Inject constructor(
                     // A USER tap keeps this stamp even when it FAILED (#1102 review): its
                     // bounded #602 retry can exhaust ~1.5 s, and rolling the window back would
                     // let a queued duplicate start another retry that could land on a
-                    // REPLACEMENT offer's button — PerformRuleAction carries no offer identity.
+                    // REPLACEMENT offer's button — a USER tap is not gated on its offer binding.
                     stampThrottle(throttleKey, clock.millis())
                 } else {
                     // #1102: a tap that did NOT land is not a fire. The fielded receipt failures

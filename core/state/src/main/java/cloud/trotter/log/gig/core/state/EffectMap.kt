@@ -3,6 +3,7 @@ package cloud.trotter.log.gig.core.state
 import cloud.trotter.log.gig.core.state.model.StepDecisions
 import cloud.trotter.log.gig.core.state.model.RegionDecisions
 import cloud.trotter.log.gig.domain.action.ActionTrigger
+import cloud.trotter.log.gig.domain.action.OfferTapBinding
 import cloud.trotter.log.gig.domain.action.RuleAction
 import cloud.trotter.log.gig.domain.model.cards.FlowCardSnapshot
 import cloud.trotter.log.gig.domain.format.Formats
@@ -368,6 +369,7 @@ class EffectMap @Inject constructor(
                     platform = flowObs.platform.wire,
                     ruleId = flowObs.ruleId,
                     target = target,
+                    offer = OfferTapBinding.of(presented),
                 ),
             ),
         )
@@ -424,6 +426,7 @@ class EffectMap @Inject constructor(
                 // The app decided this tap on its own — it must be covered by
                 // a granted capability at the engine's consent gate (#417).
                 trigger = ActionTrigger.AUTOMATION,
+                offer = deferred.offer,
             ),
         )
     }

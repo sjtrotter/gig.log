@@ -1,8 +1,10 @@
 package cloud.trotter.log.gig.domain.evaluation
 
+import cloud.trotter.census.contract.sha256OrNull
 import cloud.trotter.log.gig.domain.model.offer.OfferQuoteBasis
 import cloud.trotter.log.gig.domain.model.offer.ParsedOffer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
 @Serializable
 
@@ -94,6 +96,18 @@ data class OfferEvaluation(
      */
     val hasPayMetrics: Boolean get() = hasDistanceMetrics && payKnown
 }
+
+/**
+ * #1239: the identity of this evaluation, the sha256 of its serialized form. The evaluator and its configuration carry
+ * no version of their own, so the evaluation they produced is the provenance an offer tap records: an automated tap
+ * carries the version of the evaluation its offer held when the tap was armed, and the outcome event's own
+ * `evaluation` yields the same value through this function. Null when the digest fails.
+ */
+fun OfferEvaluation.version(): String? =
+    runCatching { sha256OrNull(VersionJson.encodeToString(OfferEvaluation.serializer(), this)) }.getOrNull()
+
+/** Encodes a non-finite figure instead of throwing, as the default [Json] would. */
+private val VersionJson = Json { allowSpecialFloatingPointValues = true }
 
 /**
  * This evaluation when its pay-derived figures ([OfferEvaluation.hasPayMetrics]) are measurements of [offer], else

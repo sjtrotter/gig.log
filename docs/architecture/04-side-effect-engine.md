@@ -17,6 +17,28 @@ Before the grant lookup, an AUTOMATION fire of an action with no automatic trigg
 (`RuleAction.hasAutomaticTrigger` false: Accept, Decline) is refused with a WARN (#1457); a grant on
 such an action never authorizes a tap, and `AutomationTriggerGuardTest` pins the `EffectMap`
 `DeferredAction` sites (the only AUTOMATION source) to flagged actions.
+
+**An automated offer tap is for the offer it was armed for (#1239).** `RuleAction.actsOnOffer` marks the controls that
+decide an offer (Accept, Decline, Confirm decline; not the receipt's expand arrow). A `PerformRuleAction` of such an
+action carries an `OfferTapBinding`: the offer's hash, its `presentationKey`, its presentation instance
+(`PendingOffer.instanceKey`) and the version of the evaluation it held (`OfferEvaluation.version()`, the sha256 of the
+serialized evaluation, since neither the evaluator nor its configuration has a version of its own; null before an
+evaluation lands). The confirm-decline arm binds the offer presented under the sheet and the binding rides the
+`DeferredAction` payload to the `SETTLE_UI` fire; a dasher's press from the bubble or the heads-up binds the offer it
+resolved. After the grant lookup, an AUTOMATION fire of an offer action is refused unless its binding names the
+platform region's presented offer in the state the engine reads AT DISPATCH (`LiveAppState`, bound to
+`StateManagerV2.state`; never the state the effect was built from): a different hash (a refreshed or replaced card), a
+different presentation key, a different instance (the same offer presented again), no presented offer, or no binding at
+all is a refusal (`OfferTapRefusal`). A refusal is a WARN under `Effects` naming the action, platform, refusal,
+offer hash and instance key, with the process's running count (`SideEffectEngine.offerTapRefusals`); the tap is not
+attempted and the throttle is not stamped, so the dasher acts by hand. A null `presentationKey` is part of the
+identity, not a missing one: a rule that declares no presentation identity gives every card a null key, and on such a
+card any hash change is already a new presentation. USER taps carry the binding and are not gated on it; tier,
+throttle, package, label and click checks are unchanged for both. The evaluation version is provenance only, never a
+gate. The `OFFER_ACCEPTED` and `OFFER_DECLINED` payloads (`OfferPayload`) already carried the identity analytics
+needs to join a tap to its outcome: `offerHash`, `parsedOffer.presentationKey`, `offerInstanceId` (the instance key)
+and the `evaluation`, whose `version()` reproduces the tap's evaluation version; the tap itself is the `Performing …
+for offer …` INFO line, not an `app_events` row, so no payload, Room schema or `PROJECTOR_VERSION` changed.
 Handlers: `OdometerEffectHandler`, `ScreenShotHandler`, `TipEffectHandler`, `TtsEffectHandler`,
 `UiInteractionHandler` (package-scoped, label-verified `RuleAction` taps — the only path that ever
 clicks a third-party app, #425), `OfferActionReceiver` (notification Accept/Decline actions).
@@ -224,7 +246,7 @@ the throttle: the stamp is taken before the click (#618 F3's queued-duplicate gu
 prior value when `performVerifiedClick` returns false — for AUTOMATION taps only. A USER tap keeps its
 completion stamp even when it failed: its #602 bounded retry can spend ~1.5 s, and rolling the window
 back would let a queued duplicate start another retry that could land on a REPLACEMENT offer's button
-(`PerformRuleAction` carries no offer identity). For the automated path nothing widens — every retry is
+(a USER tap carries its offer's binding but is not gated on it, #1239). For the automated path nothing widens — every retry is
 a full re-resolve behind the same package, label and consent gates, and only a newly ADMITTED frame can
 arm one. Two roads not taken, both reviewed:
 raising `expandSettleMs` (500 → 900 ms) cannot repair a ref whose bounds were frozen mid-slide — the tap
