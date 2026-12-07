@@ -32,6 +32,7 @@ class RichNodePredicateTest {
         isHeading = true,
         isScreenReaderFocusable = true,
         hasClickAction = true,
+        isEditable = true,
     )
     private val bare = UiNode(text = "Accept")
 
@@ -70,6 +71,17 @@ class RichNodePredicateTest {
         assertMatchesOnlyRich("""{ "hasClickAction": true }""")
         assertTrue(pred("""{ "isVisibleToUser": true }""")(bare))
         assertTrue(pred("""{ "hasClickAction": false }""")(bare))
+        assertMatchesOnlyRich("""{ "isEditable": true }""")
+        assertTrue(pred("""{ "isEditable": false }""")(bare))
+        assertFalse(pred("""{ "isEditable": false }""")(rich))
+    }
+
+    /** #1228: `isEditable` takes the same strict boolean as the #1147 flags. */
+    @Test
+    fun `isEditable rejects quoted booleans, null and numbers`() {
+        for (bad in listOf("\"true\"", "\"false\"", "null", "1", "0")) {
+            expectFails("""{ "isEditable": $bad }""", contains = "requires a boolean value")
+        }
     }
 
     @Test

@@ -191,7 +191,7 @@ internal object ShadowFuel {
             "hasClickActionLabel", "hasClickActionLabelContaining" -> { n -> len(n.clickActionLabel) }
             "hasHintText", "hasHintTextContaining" -> { n -> len(n.hintText) }
             "isClickable", "isEnabled", "isChecked", "hasChildren", "isLeaf", "isVisibleToUser", "isSelected",
-            "isCheckable", "isHeading", "isScreenReaderFocusable", "hasClickAction", "all", "any", "not",
+            "isCheckable", "isHeading", "isScreenReaderFocusable", "hasClickAction", "isEditable", "all", "any", "not",
             -> NO_COST
             // A predicate added without a price here is charged every string the node carries: over, never under.
             else -> { n -> n.scrubbableStrings().sumOf { len(it.second) } + len(n.viewIdResourceName) + len(n.className) }

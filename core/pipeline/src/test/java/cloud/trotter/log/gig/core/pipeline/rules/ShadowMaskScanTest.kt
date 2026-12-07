@@ -99,6 +99,24 @@ class ShadowMaskScanTest {
         assertEquals(CandidateOutcome.Matched(null, null, MaskScan.HIT), scan(candidate("")))
     }
 
+    /** #1228: the scan reads the candidate's mask through the same `apply`, so an owned input subtree is clean. */
+    @Test
+    fun `a draft drawn inside an owned input is clean, and inside an input masked alone is a hit`() {
+        val inputFrame = UiNode(
+            children = listOf(UiNode(isEditable = true, hintText = "Message", children = listOf(UiNode(text = "Deliver to Riley S.")))),
+        ).restoreParents()
+        fun outcome(entry: String) =
+            ShadowCandidateEngine.evaluate(candidate(""", "redact": [ $entry ]"""), inputFrame, FuelMeter(1_000_000L))
+        assertEquals(
+            CandidateOutcome.Matched(null, null, MaskScan.CLEAN),
+            outcome("""{ "find": { "isEditable": true }, "plainMask": true, "maskSubtree": true }"""),
+        )
+        assertEquals(
+            CandidateOutcome.Matched(null, null, MaskScan.HIT),
+            outcome("""{ "find": { "isEditable": true }, "plainMask": true }"""),
+        )
+    }
+
     @Test
     fun `fuel that runs out mid-scan leaves the scan incomplete`() {
         val candidate = candidate(masking)

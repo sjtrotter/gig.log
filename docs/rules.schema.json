@@ -407,6 +407,26 @@
           "minLength": 1,
           "maxLength": 200,
           "description": "Optional (#1217). Removes a trailing match of this pattern from the HASH PREIMAGE only: after the keepPrefix strip and trim, before 'normalize'. The masked value is unchanged (the whole remainder still masks to one token), so 'For John by 12:28' masks to 'For [redacted:<4hex>]' with the hex of 'John'. Anchor the pattern with '$': a match that does not reach the end of the token is ignored and the whole token is hashed. If the pattern cannot be evaluated, or nothing is left after the strip, the remainder masks to the plain '[redacted]' constant, never the raw value. Mutually exclusive with 'plainMask'. Compiled through RegexSafety: RE2 syntax, case-insensitive, max 200 chars, the COMPILED program at most 1000 instructions."
+        },
+        "maskSubtree": {
+          "type": "boolean",
+          "description": "Optional (#1228), default false. When true, the matched node owns its subtree: it and every descendant mask every present string field to the plain '[redacted]' constant (an absent field stays absent; ids, classes and structure stay), and no entry is evaluated below it, so a later entry's keepExact cannot reopen a descendant. For text inputs whose draft renders in a child node. Requires 'plainMask: true'; 'keepPrefix', 'keepExact', 'normalize' and 'stripSuffixRegex' are rejected beside it. Entries are first-match-wins, so put a maskSubtree entry ahead of any entry that could claim the same node. A selector that cannot be evaluated at or before the last maskSubtree entry masks the node's whole subtree plain."
+        }
+      },
+      "if": {
+        "properties": { "maskSubtree": { "const": true } },
+        "required": ["maskSubtree"]
+      },
+      "then": {
+        "required": ["plainMask"],
+        "properties": { "plainMask": { "const": true } },
+        "not": {
+          "anyOf": [
+            { "required": ["keepPrefix"] },
+            { "required": ["keepExact"] },
+            { "required": ["normalize"] },
+            { "required": ["stripSuffixRegex"] }
+          ]
         }
       }
     },
@@ -1579,6 +1599,10 @@
         {
           "required": ["hasClickAction"],
           "properties": { "hasClickAction": { "type": "boolean", "description": "Node advertises ACTION_CLICK in its action list iff this value (#1147; Compose controls often do without isClickable)." } }
+        },
+        {
+          "required": ["isEditable"],
+          "properties": { "isEditable": { "type": "boolean", "description": "Node's editable flag equals this value (#1228): a text input, including a Compose field that reports a generic class name." } }
         },
         {
           "required": ["all"],
