@@ -316,10 +316,12 @@ class AnalyticsProjector @Inject constructor(
             // logged before it run first, as they would have in an earlier batch; every other correction keeps the
             // order below (all corrections, then all resolutions).
             val pendingResolutions = ArrayDeque(resolutions.sortedBy { it.sequenceId })
+            suspend fun resolveNext() {
+                val task = pendingResolutions.removeFirst()
+                storeResolutionRunner.resolve(task.resolution, beforeSequenceId = task.sequenceId)
+            }
             suspend fun resolveBefore(sequenceId: Long) {
-                while ((pendingResolutions.firstOrNull()?.sequenceId ?: Long.MAX_VALUE) < sequenceId) {
-                    storeResolutionRunner.resolve(pendingResolutions.removeFirst().resolution)
-                }
+                while ((pendingResolutions.firstOrNull()?.sequenceId ?: Long.MAX_VALUE) < sequenceId) resolveNext()
             }
             (adjustments + receipts).sortedBy { it.sequenceId }.forEach { adj ->
                 val skipped = when (adj) {
@@ -381,9 +383,9 @@ class AnalyticsProjector @Inject constructor(
                 if (skipped) adjustmentSkips++
             }
             // #159: store resolution reads the just-committed rows for each triggered job and stamps the
-            // storeKey back onto them (resolve-from-rows, F1). sequenceId-ordered (M1) so incremental
-            // fold ≡ from-zero refold.
-            while (pendingResolutions.isNotEmpty()) storeResolutionRunner.resolve(pendingResolutions.removeFirst().resolution)
+            // storeKey back onto them (resolve-from-rows, F1). sequenceId-ordered (M1), and each task sees only the
+            // offers and jobs logged before its trigger (#1763), so incremental fold ≡ from-zero refold.
+            while (pendingResolutions.isNotEmpty()) resolveNext()
             analyticsDao.setWatermark(
                 AnalyticsProjectionStateEntity(watermarkSequenceId = lastSeq, projectorVersion = PROJECTOR_VERSION),
             )
@@ -794,6 +796,7 @@ class AnalyticsProjector @Inject constructor(
         // 20: #1733 — an offer whose pay never parsed folds unscored (null est pay figures and score, UNKNOWN quality)
         // 21: #1428 — a legacy PAY_ADJUSTMENT no longer puts pay back onto a SUSPECT_FULL_RECEIPT row
         // 22: #1330 — an unanchored job budget that measured nothing folds UNKNOWN; a float-noise shortfall stays LEG_SUM
-        private const val PROJECTOR_VERSION = 22
+        // 23: #1763 — store resolution sees only offers and jobs logged before its trigger, so a rebuild links as live did
+        private const val PROJECTOR_VERSION = 23
     }
 }

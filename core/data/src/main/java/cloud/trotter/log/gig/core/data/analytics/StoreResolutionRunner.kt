@@ -25,6 +25,9 @@ import timber.log.Timber
  * (+ the offer↔job link), and — since #887 — deletes the identity row a monotonic key UPGRADE superseded
  * once nothing references it any more. Because it reads committed rows only and the key is row-sourced +
  * monotonic, incremental fold ≡ from-zero refold (B1) and a re-run is a byte-identical no-op (L1).
+ * **#1763:** a batch writes every offer row before any resolution runs, so each resolution takes its trigger's
+ * `sequenceId` and sees only the offers (and, for a session trigger, the jobs) logged before it, as a one-event batch
+ * would.
  * **#1000:** a job with NO anchor at all — no pickup rows, or pickup rows whose only storeName(s) are
  * blank/`UNKNOWN_STORE` (#733) — still stamps its EXACT offer↔job `linkedJobId` from the trigger's own
  * carried offer hashes — `storeKey` stays fail-null (no anchor to key with) — see [linkAnchorlessJob].
@@ -37,19 +40,20 @@ internal class StoreResolutionRunner(private val dao: AnalyticsDao) {
     private val acceptedOutcome = AppEventType.OFFER_ACCEPTED.name
 
     /** Resolve one trigger: a job-scoped task ([StoreResolution.jobId] set) or a session-level task
-     *  (jobId null ⇒ enumerate the session's jobs, L2). */
-    suspend fun resolve(task: StoreResolution) {
+     *  (jobId null ⇒ enumerate the session's jobs, L2). [beforeSequenceId] is the trigger event's own
+     *  `sequenceId`: offer and job rows from events at or after it are not visible (#1763). */
+    suspend fun resolve(task: StoreResolution, beforeSequenceId: Long) {
         val sessionId = task.sessionId
         val taskJobId = task.jobId
         val jobIds: List<String> = when {
             taskJobId != null -> listOf(taskJobId)
-            sessionId != null -> dao.jobIdsForSession(sessionId)
+            sessionId != null -> dao.jobIdsForSession(sessionId, beforeSequenceId)
             else -> emptyList()
         }
-        for (jobId in jobIds) resolveJob(jobId, task)
+        for (jobId in jobIds) resolveJob(jobId, task, beforeSequenceId)
     }
 
-    private suspend fun resolveJob(jobId: String, task: StoreResolution) {
+    private suspend fun resolveJob(jobId: String, task: StoreResolution, beforeSequenceId: Long) {
         val pickups = dao.pickupRecordsForJob(jobId)
         // v1 (matches the field-verified shadow): anchors come from pickup rows. FIX 2: exclude the
         // UNKNOWN_STORE sentinel — a null-store pickup must not mint a `platform|unknown|` entity (the
@@ -64,7 +68,7 @@ internal class StoreResolutionRunner(private val dao: AnalyticsDao) {
         // for exactly this reason. But the DELIVERY_COMPLETED trigger's own offerHashes may still carry
         // the EXACT offer↔job link — stamp that link-only fact before giving up on the job (#1000).
         if (anchors.isEmpty()) {
-            linkAnchorlessJob(jobId, task)
+            linkAnchorlessJob(jobId, task, beforeSequenceId)
             return
         }
         val deliveries = dao.deliveryRecordsForJob(jobId)
@@ -80,7 +84,7 @@ internal class StoreResolutionRunner(private val dao: AnalyticsDao) {
         // Candidate offer(s) for the offer form + the offer↔job link (below). Exact via jobOfferHashes,
         // else the temporal nominee (F4). Their merchantName feeds the resolver's offerNameForm.
         val jobFirstAt = pickups.minOf { it.phaseStartedAt }
-        val offerRows = candidateOffers(task, jobId, jobFirstAt, hasDeliveryRows = deliveries.isNotEmpty())
+        val offerRows = candidateOffers(task, jobId, jobFirstAt, hasDeliveryRows = deliveries.isNotEmpty(), beforeSequenceId)
         val offerForms = offerRows.mapNotNull { it.merchantName }
 
         // Per-anchor address (#773): FIRST-NON-NULL storeAddress by eventSequenceId (pickups are
@@ -291,9 +295,9 @@ internal class StoreResolutionRunner(private val dao: AnalyticsDao) {
      * Idempotent + convergent: a hash whose only unclaimed row is gone (claimed by this job already, or
      * by another) is skipped, so incremental fold ≡ from-zero refold and a re-run is a no-op.
      */
-    private suspend fun linkAnchorlessJob(jobId: String, task: StoreResolution) {
+    private suspend fun linkAnchorlessJob(jobId: String, task: StoreResolution, beforeSequenceId: Long) {
         if (task.jobId != jobId) return // F5: per-job triggers only — see the KDoc precondition above.
-        val candidates = exactOfferCandidates(task, dao::unresolvedOfferRecordsByHashes)
+        val candidates = exactOfferCandidates(task, beforeSequenceId, dao::unresolvedOfferRecordsByHashes)
         if (candidates.isEmpty()) return
         for ((_, rows) in candidates.groupBy { it.offerHash }) {
             if (rows.any { it.linkedJobId == jobId }) continue // already claimed by this job — no-op.
@@ -306,17 +310,18 @@ internal class StoreResolutionRunner(private val dao: AnalyticsDao) {
     /**
      * #1000 F6b — the exact-hash offer lookup shared by the anchored resolution's exact arm
      * ([candidateOffers]) and the anchorless link arm ([linkAnchorlessJob]): given a trigger carrying a
-     * session AND at least one carried offer hash, run [lookup] scoped to it. Returns emptyList() when
-     * either is missing — temporal-fallback (for [candidateOffers]) / anchorless-no-op (for
-     * [linkAnchorlessJob]) territory the caller decides.
+     * session AND at least one carried offer hash, run [lookup] scoped to it, keeping only rows logged before
+     * [beforeSequenceId] (#1763). Returns emptyList() when either is missing — temporal-fallback (for
+     * [candidateOffers]) / anchorless-no-op (for [linkAnchorlessJob]) territory the caller decides.
      */
     private suspend fun exactOfferCandidates(
         task: StoreResolution,
+        beforeSequenceId: Long,
         lookup: suspend (hashes: List<String>, sessionId: String, outcome: String) -> List<OfferRecordEntity>,
     ): List<OfferRecordEntity> {
         val sessionId = task.sessionId ?: return emptyList()
         if (task.offerHashes.isEmpty()) return emptyList()
-        return lookup(task.offerHashes, sessionId, acceptedOutcome)
+        return lookup(task.offerHashes, sessionId, acceptedOutcome).filter { it.eventSequenceId < beforeSequenceId }
     }
 
     private suspend fun candidateOffers(
@@ -324,10 +329,11 @@ internal class StoreResolutionRunner(private val dao: AnalyticsDao) {
         jobId: String,
         jobFirstAt: Long,
         hasDeliveryRows: Boolean,
+        beforeSequenceId: Long,
     ): List<OfferRecordEntity> {
         // Exact path: the job's OWN accepted offer rows, scoped to session + accepted outcome (FIX 1a).
         if (task.offerHashes.isNotEmpty()) {
-            return exactOfferCandidates(task, dao::offerRecordsByHashes)
+            return exactOfferCandidates(task, beforeSequenceId, dao::offerRecordsByHashes)
         }
         val sessionId = task.sessionId ?: return emptyList()
         // #1000 F8: a job with NO delivery row is exactly the shape a re-mint (#499/#736) can leave
@@ -346,7 +352,7 @@ internal class StoreResolutionRunner(private val dao: AnalyticsDao) {
         // #526 D5 late-sweep shape); a DASH_STOP re-run of an already fully-keyed job still must not
         // claim a SECOND offer, which the storeKey-bearing count still catches exactly as before.
         if (dao.offerLinkCountForJob(jobId) > 0) return emptyList()
-        return listOfNotNull(dao.nominateOfferForJob(sessionId, jobFirstAt, jobId, acceptedOutcome))
+        return listOfNotNull(dao.nominateOfferForJob(sessionId, jobFirstAt, jobId, acceptedOutcome, beforeSequenceId))
     }
 
     private suspend fun upsertStore(

@@ -321,8 +321,8 @@ class OfferTieProjectorTest {
 
     /**
      * #1606 review round 2, the sequence Sol named: offer P and a demoted rival D tie on J1; once the guard lapses P links
-     * to later same-store work J5, keeping its tie list and its earlier leave time. Store resolution may link P to J1
-     * in one fold order; whatever it links, P is no answer, because no tie event was ever written.
+     * to later same-store work J5, keeping its tie list and its earlier leave time. P is no answer, because no tie event
+     * was ever written. Store resolution links P to J5 in every fold order (#1763).
      */
     private suspend fun Harness.claimedLog() {
         start(1_000)
@@ -353,8 +353,8 @@ class OfferTieProjectorTest {
         rebuild.projector.catchUp()
         suspend fun timeline(h: Harness) = ShiftTimelineRepository(h.db.analyticsDao()).timeline(SID, running = false).first()
 
-        // P's linkedJobId may differ between the two orders through store resolution; that is out of scope here and
-        // tracked separately. The cards and the tie read only what both orders agree on.
+        assertEquals(incremental.allOffers(), rebuild.allOffers())
+        assertEquals(J5, rebuild.allOffers().single { it.offerHash == "hP" }.linkedJobId)
         assertEquals(timeline(incremental), timeline(rebuild))
         for (h in listOf(incremental, rebuild)) {
             val p = h.allOffers().single { it.offerHash == "hP" }.eventSequenceId

@@ -977,6 +977,7 @@ class StoreResolutionProjectorTest {
         // precondition guard must reject it structurally, not rely on that incidental fact.
         StoreResolutionRunner(dao).resolve(
             StoreResolution(sessionId = "S1", platform = "DoorDash", jobId = null, offerHashes = listOf("HASH1")),
+            beforeSequenceId = Long.MAX_VALUE,
         )
 
         assertNull(
