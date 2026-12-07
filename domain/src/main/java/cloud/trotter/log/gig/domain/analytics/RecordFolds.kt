@@ -461,45 +461,13 @@ data class OfferOutcomeCorrectionFold(
  */
 object RecordFolds {
 
-    /**
-     * A correction describes a past row; its write-time odometer (if any) never measures
-     * the session or a job budget. Field corrections carry no odometer stamp today;
-     * their handlers retain their own liveness advances.
-     */
-    internal val BOOKKEEPING_EVENTS = setOf(
-        AppEventType.DELIVERY_RECEIPT_REPRICE,
-        // #1598: receipt evidence moves no money and measures nothing.
-        AppEventType.RECEIPT_OBSERVED,
-        AppEventType.PAY_ADJUSTMENT,
-        AppEventType.DELIVERY_ADJUSTMENT,
-        AppEventType.EXPENSE_LOGGED,
-        AppEventType.ODOMETER_READING,
-        AppEventType.DASH_VEHICLE,
-        AppEventType.FUEL_FILLUP,
-        AppEventType.LEDGER_ENTRY_VOIDED,
-        AppEventType.MANUAL_DELIVERY,
-        AppEventType.MANUAL_DELIVERY_REMOVED,
-        AppEventType.DELIVERY_SESSION_ASSIGN,
-        AppEventType.OFFER_OUTCOME_CORRECTION,
-        AppEventType.RECEIPT_MATCHED,
-        AppEventType.RECEIPT_MATCH_UNDONE,
-        // #1601: a machine settlement moves money onto existing rows; it measures nothing.
-        AppEventType.JOB_RECEIPT_SETTLED,
-        AppEventType.OFFER_TIE_ANSWERED,
-        AppEventType.OFFER_TIE_ANSWER_UNDONE,
-        AppEventType.SESSION_REPORT_CORRECTION,
-        AppEventType.SESSION_MILES_CORRECTION,
-    )
-
     fun foldEvent(
         event: SequencedAppEvent,
         context: SessionFoldContext?,
         currentCostPerMile: Double?,
     ): FoldOutcome {
+        foldBookkeeping(event, context, currentCostPerMile)?.let { return it }
         val e = event.event
-        if (e.type in BOOKKEEPING_EVENTS) {
-            return foldMeasuredEvent(event, context, currentCostPerMile)
-        }
         val sid = e.sessionId
         val odo = event.metadata?.odometer
         val jobId = when (val payload = e.payload) {
@@ -520,6 +488,39 @@ object RecordFolds {
             })
         }?.measureSession(odo) ?: jobContext
         return foldMeasuredEvent(event, measuredContext, currentCostPerMile)
+    }
+
+    /**
+     * Bookkeeping: corrections, ledger entries and evidence describe past rows or the dasher's own records, so they
+     * fold before measurement and a write-time odometer stamp never measures the session or a job budget. Null for
+     * every other event type, which [foldEvent] measures first.
+     */
+    private fun foldBookkeeping(
+        event: SequencedAppEvent,
+        context: SessionFoldContext?,
+        currentCostPerMile: Double?,
+    ): FoldOutcome? = when (event.event.type) {
+        AppEventType.MANUAL_DELIVERY -> CorrectionFolds.foldManualDelivery(event, context, currentCostPerMile)
+        AppEventType.MANUAL_DELIVERY_REMOVED -> OfferRepairFolds.removeManual(event, context)
+        AppEventType.PAY_ADJUSTMENT -> CorrectionFolds.foldPayAdjustment(event, context)
+        AppEventType.EXPENSE_LOGGED -> CorrectionFolds.foldExpenseLogged(event, context)
+        AppEventType.ODOMETER_READING -> FoldOutcome()
+        AppEventType.DASH_VEHICLE -> FoldOutcome()
+        AppEventType.FUEL_FILLUP -> CorrectionFolds.foldFuelFillup(event, context)
+        AppEventType.LEDGER_ENTRY_VOIDED -> CorrectionFolds.foldLedgerVoid(event, context)
+        AppEventType.DELIVERY_ADJUSTMENT -> CorrectionFolds.foldDeliveryAdjustment(event, context)
+        AppEventType.DELIVERY_RECEIPT_REPRICE -> CorrectionFolds.foldDeliveryReceiptReprice(event, context)
+        AppEventType.RECEIPT_OBSERVED -> ReceiptFolds.foldReceiptObserved(event, context)
+        AppEventType.SESSION_REPORT_CORRECTION -> CorrectionFolds.foldSessionReportCorrection(event, context)
+        AppEventType.SESSION_MILES_CORRECTION -> CorrectionFolds.foldSessionMilesCorrection(event, context)
+        AppEventType.DELIVERY_SESSION_ASSIGN -> CorrectionFolds.foldDeliverySessionAssign(event, context)
+        AppEventType.OFFER_OUTCOME_CORRECTION -> CorrectionFolds.foldOfferOutcomeCorrection(event, context)
+        AppEventType.RECEIPT_MATCHED -> ReceiptMatchFolds.foldMatched(event, context)
+        AppEventType.RECEIPT_MATCH_UNDONE -> ReceiptMatchFolds.foldUndone(event, context)
+        AppEventType.JOB_RECEIPT_SETTLED -> ReceiptMatchFolds.foldJobSettled(event, context)
+        AppEventType.OFFER_TIE_ANSWERED -> OfferTieFolds.foldAnswered(event, context)
+        AppEventType.OFFER_TIE_ANSWER_UNDONE -> OfferTieFolds.foldUndone(event, context)
+        else -> null
     }
 
     private fun foldMeasuredEvent(
@@ -549,26 +550,6 @@ object RecordFolds {
             AppEventType.TASK_UNASSIGNED -> LegFolds.foldTaskUnassigned(event, context)
                 .copy(offerUnassign = OfferRepairFolds.unassign(event))
             AppEventType.PICKUP_CONFIRMED -> DeliveryFolds.foldPickupConfirmed(event, context)
-            AppEventType.MANUAL_DELIVERY -> CorrectionFolds.foldManualDelivery(event, context, currentCostPerMile)
-            AppEventType.MANUAL_DELIVERY_REMOVED -> OfferRepairFolds.removeManual(event, context)
-            AppEventType.PAY_ADJUSTMENT -> CorrectionFolds.foldPayAdjustment(event, context)
-            AppEventType.EXPENSE_LOGGED -> CorrectionFolds.foldExpenseLogged(event, context)
-            AppEventType.ODOMETER_READING -> FoldOutcome()
-            AppEventType.DASH_VEHICLE -> FoldOutcome()
-            AppEventType.FUEL_FILLUP -> CorrectionFolds.foldFuelFillup(event, context)
-            AppEventType.LEDGER_ENTRY_VOIDED -> CorrectionFolds.foldLedgerVoid(event, context)
-            AppEventType.DELIVERY_ADJUSTMENT -> CorrectionFolds.foldDeliveryAdjustment(event, context)
-            AppEventType.DELIVERY_RECEIPT_REPRICE -> CorrectionFolds.foldDeliveryReceiptReprice(event, context)
-            AppEventType.RECEIPT_OBSERVED -> ReceiptFolds.foldReceiptObserved(event, context)
-            AppEventType.SESSION_REPORT_CORRECTION -> CorrectionFolds.foldSessionReportCorrection(event, context)
-            AppEventType.SESSION_MILES_CORRECTION -> CorrectionFolds.foldSessionMilesCorrection(event, context)
-            AppEventType.DELIVERY_SESSION_ASSIGN -> CorrectionFolds.foldDeliverySessionAssign(event, context)
-            AppEventType.OFFER_OUTCOME_CORRECTION -> CorrectionFolds.foldOfferOutcomeCorrection(event, context)
-            AppEventType.RECEIPT_MATCHED -> ReceiptMatchFolds.foldMatched(event, context)
-            AppEventType.RECEIPT_MATCH_UNDONE -> ReceiptMatchFolds.foldUndone(event, context)
-            AppEventType.JOB_RECEIPT_SETTLED -> ReceiptMatchFolds.foldJobSettled(event, context)
-            AppEventType.OFFER_TIE_ANSWERED -> OfferTieFolds.foldAnswered(event, context)
-            AppEventType.OFFER_TIE_ANSWER_UNDONE -> OfferTieFolds.foldUndone(event, context)
             // #810 B2 Tier 1: emit the orphan-reconcile trigger (the orchestrator runs the store-evidence
             // join against committed rows in-transaction) AND still advance liveness exactly as the old
             // read-model-inert `else` arm did (the #810 B1 tripwire mints no record itself).

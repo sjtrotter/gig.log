@@ -21,8 +21,4 @@ class RecordFoldsOdometerTest {
         assertNull(result.context)
         assertNull(result.skip)
     }
-    @Test fun `is a bookkeeping event`() {
-        // Membership keeps odometer readings on the bookkeeping bypass.
-        assertTrue(AppEventType.ODOMETER_READING in RecordFolds.BOOKKEEPING_EVENTS)
-    }
 }

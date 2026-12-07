@@ -13,7 +13,6 @@ import cloud.trotter.log.gig.domain.model.event.payload.SessionReportCorrectionP
 import cloud.trotter.log.gig.domain.state.Platform
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** #1599: the receipt match and undo folds judge an ended shift at their log position and carry no context. */
@@ -40,11 +39,6 @@ class ReceiptMatchFoldsTest {
 
     private fun foldMatch(payload: AppEventPayload?, context: SessionFoldContext? = ended, envelope: String? = "S1") =
         RecordFolds.foldEvent(ev(AppEventType.RECEIPT_MATCHED, payload, envelope), context, null)
-
-    @Test fun `both events are bookkeeping`() {
-        assertTrue(AppEventType.RECEIPT_MATCHED in RecordFolds.BOOKKEEPING_EVENTS)
-        assertTrue(AppEventType.RECEIPT_MATCH_UNDONE in RecordFolds.BOOKKEEPING_EVENTS)
-    }
 
     @Test fun `a good match folds the decision with no context, covered in payload order`() { // non-vacuous
         val outcome = foldMatch(match())

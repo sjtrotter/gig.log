@@ -12,7 +12,6 @@ import cloud.trotter.log.gig.domain.model.event.payload.SessionEndSource
 import cloud.trotter.log.gig.domain.state.Platform
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SessionMilesCorrectionFoldTest {
@@ -27,11 +26,6 @@ class SessionMilesCorrectionFoldTest {
     )
 
     private fun set(miles: Double?) = SessionMilesCorrectionPayload("1152", SessionMilesOperation.SET, miles)
-
-    @Test
-    fun `is a bookkeeping event`() {
-        assertTrue(AppEventType.SESSION_MILES_CORRECTION in RecordFolds.BOOKKEEPING_EVENTS)
-    }
 
     @Test
     fun `SET and RESTORE_MACHINE dispatch a decision and carry no context back`() {
