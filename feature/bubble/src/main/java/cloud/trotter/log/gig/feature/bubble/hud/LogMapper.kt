@@ -11,12 +11,17 @@ import cloud.trotter.log.gig.domain.state.UNKNOWN_STORE
 import cloud.trotter.log.gig.domain.model.vehicle.Vehicle
 import cloud.trotter.log.gig.feature.bubble.hud.vehicle.chipName
 
-/** Pure presentation fold. Projection values own money and voids; events own attribution and times. */
+/**
+ * Pure presentation fold. Projection values own money and voids; events own attribution and times.
+ * [platformLabels] is `BubbleCards.platformLabels` (card id to chip text, empty with one live shift); a job card
+ * takes the label of any of its cards.
+ */
 object LogMapper {
     fun map(
         cards: CardStack, data: LogData, chat: List<ChatMessage>, live: StateCardModel?,
         pendingTips: List<PendingCashTip> = emptyList(), undo: UndoWindow? = null,
         liveLinks: Map<String, Set<String>> = emptyMap(),
+        platformLabels: Map<String, String> = emptyMap(),
         // The host supplies displayName for localized vehicle-type fallbacks.
         vehicleDisplayName: (Vehicle) -> String? = { it.identityName },
     ): List<LogItem> {
@@ -34,6 +39,9 @@ object LogMapper {
         val deliveryTasks = data.events.mapNotNull { it.payload as? DeliveryPayload }
             .groupBy { it.jobId }.mapValues { (_, deliveries) -> deliveries.map { it.taskId }.toSet() }
         val joined = groups.flatMap { it.offers }.mapTo(HashSet()) { it.id }
+        val jobPlatforms = (cards.completed + listOfNotNull(cards.active)).mapNotNull { card ->
+            card.jobId()?.let { job -> platformLabels[card.id]?.let { job to it } }
+        }.toMap()
         val rows = mutableListOf<LogItem>()
         groups.forEach { group ->
             val lines = mutableListOf<JobLine>()
@@ -81,13 +89,15 @@ object LogMapper {
                     score <= OfferEvaluator.DECLINE_THRESHOLD -> ScoreTone.BAD
                     else -> ScoreTone.WARN
                 }, sumKnown(group.offers.map { it.payAmount }), sumKnown(group.offers.map { it.distanceMiles }),
-                ordered + listOfNotNull(now), group.live, ordered.maxOfOrNull { it.at } ?: group.startedAt)
+                ordered + listOfNotNull(now), group.live, ordered.maxOfOrNull { it.at } ?: group.startedAt,
+                jobPlatforms[group.jobId] ?: group.offers.firstNotNullOfOrNull { platformLabels[it.id] })
         }
         cards.completed.filterIsInstance<FlowCardSnapshot.Offer>().filter { it.id !in joined }
             .forEach { offer ->
                 val outcome = offer.outcome ?: return@forEach
                 rows += OfferRow(offer.id, offer.phaseEndedAt ?: offer.phaseStartedAt,
-                    offer.storeNames.takeIf { it.isNotEmpty() }?.joinToString(" + "), offer.payAmount, offer.distanceMiles, outcome)
+                    offer.storeNames.takeIf { it.isNotEmpty() }?.joinToString(" + "), offer.payAmount, offer.distanceMiles, outcome,
+                    platformLabels[offer.id])
             }
         fun vehicleName(id: String?): String? = if (data.vehicles.size >= 2) {
             data.vehicles.firstOrNull { it.id == id }?.let(vehicleDisplayName)?.let { chipName(it) }

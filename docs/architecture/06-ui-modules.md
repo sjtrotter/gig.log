@@ -93,7 +93,9 @@ and `:feature:bubble` (#96/#867, the HUD redesign #1333 — the HUD's presentati
   name shape, a customer lead-in, a mask or a hash). Expenses and fuel read the ledger projection, never a
   per-session event fold, so voids apply. `LogView` is a bottom-anchored reverse `LazyColumn` with a top fade and the
   compact hero + goal pill above it. `BubbleViewModel.logData` follows `presentation.cardSources` and only the log
-  slot subscribes to it. Chat lines (`chat_messages`) older than `ChatRetention.MAX_AGE` (30 days) are deleted once
+  slot subscribes to it. While two or more shifts are live, `LogMapper` carries `BubbleCards.platformLabels` (card id
+  to `Platform.shortName`) onto each job card (the label of any of its cards) and offer row, rendered as an `AppChip`;
+  with one live shift the map is empty and no chip shows (#867, #1760). Chat lines (`chat_messages`) older than `ChatRetention.MAX_AGE` (30 days) are deleted once
   per cold start (`ChatPruner`, called from `GigLogApplication.startApp`).
 - **Resting.** The last-shift card (`RestingCard`: ended ago, Earned/hr, deliveries, offers accepted of received,
   the time span) or the first-run card, the gas row (`GasRow`/`GasQuickEdit`) and the odometer footer

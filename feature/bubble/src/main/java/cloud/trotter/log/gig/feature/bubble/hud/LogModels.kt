@@ -30,14 +30,16 @@ data class LogData(
 }
 
 sealed interface LogItem { val key: String; val at: Long }
+
+/** [platform] is the card's platform chip, set only while two or more shifts are live (`BubbleCards.platformLabels`). */
 data class JobCardModel(
     val jobId: String, val store: String, val score: Int?, val scoreTone: ScoreTone,
     val pay: Double?, val miles: Double?, val lines: List<JobLine>, val live: Boolean,
-    override val at: Long,
+    override val at: Long, val platform: String? = null,
 ) : LogItem { override val key get() = "job:$jobId" }
 data class OfferRow(
     override val key: String, override val at: Long, val store: String?, val pay: Double?,
-    val miles: Double?, val outcome: AppEventType,
+    val miles: Double?, val outcome: AppEventType, val platform: String? = null,
 ) : LogItem { val dimmed get() = outcome != AppEventType.OFFER_ACCEPTED }
 data class ExpenseRow(
     val sequenceId: Long, override val at: Long, val category: ExpenseCategory,

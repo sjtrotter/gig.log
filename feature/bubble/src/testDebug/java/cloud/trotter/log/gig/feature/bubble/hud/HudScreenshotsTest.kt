@@ -3,6 +3,7 @@ package cloud.trotter.log.gig.feature.bubble.hud
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -137,6 +138,22 @@ internal class HudScreenshotsTest(theme: String) : HudShotFixture(theme) {
             compose.onNodeWithText("Gas $38.40").assertIsDisplayed()
             compose.onNodeWithText("$3.19/gal").assertIsDisplayed()
         }) {
+            HudScreen(s, ribbon(RibbonKind.DROPOFF), {}, onGoalClick = {},
+                log = { LogView(items, {}, {}) })
+        }
+    }
+
+    /** Merged mode with two live shifts: every job card and offer row carries its platform chip. */
+    @Test fun logMerged() {
+        val s = state(vehicleChip = chip, flow = Flow.TaskDropoffArrived, logOpen = true)
+        val items = logItems().map {
+            when (it) {
+                is JobCardModel -> it.copy(platform = if (it.jobId == "job1") Platform.DoorDash.shortName else Platform.Uber.shortName)
+                is OfferRow -> it.copy(platform = Platform.Uber.shortName)
+                else -> it
+            }
+        }
+        shot("log-merged", { compose.onAllNodesWithTag("hud.log.platform")[0].assertIsDisplayed() }) {
             HudScreen(s, ribbon(RibbonKind.DROPOFF), {}, onGoalClick = {},
                 log = { LogView(items, {}, {}) })
         }

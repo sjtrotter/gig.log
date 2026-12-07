@@ -12,7 +12,10 @@ import cloud.trotter.log.gig.domain.model.event.AppEvent
 import cloud.trotter.log.gig.domain.model.event.payload.DeliveryPayload
 import cloud.trotter.log.gig.domain.state.TaskPhase
 import cloud.trotter.log.gig.domain.model.event.payload.TaskUnassignedPayload
+import cloud.trotter.log.gig.feature.bubble.cards.CardStackAssembler
 import cloud.trotter.log.gig.feature.bubble.cards.FlowCardMapper
+import cloud.trotter.log.gig.feature.bubble.session.CardSource
+import cloud.trotter.log.gig.domain.state.Platform
 import cloud.trotter.log.gig.domain.model.chat.ChatPersona
 import cloud.trotter.log.gig.domain.model.event.AppEventType
 import org.junit.Assert.*
@@ -32,6 +35,31 @@ class LogMapperTest {
         assertEquals("accepted, \$15/hr \$1/mi", text.text)
         assertEquals(listOf(10 to 13, 17 to 19), text.spanStyles.map { it.start to it.end })
         assertEquals(listOf(numberStyle, numberStyle), text.spanStyles.map { it.item })
+    }
+
+    /** Merged mode's inputs: a live DoorDash job, and an Uber shift with a finished job and a declined offer. */
+    private fun merged(labelsVisible: Boolean): List<LogItem> {
+        val uber = listOf(logOffer("decline", 500, AppEventType.OFFER_DECLINED), logOffer("second", 20_000),
+            logPickup("job2", "pickup2", 21_000), logDelivery("job2", "drop2", 23_000), logPost("job2", "drop2", 28_000))
+        val sources = listOf(CardSource("dash", Platform.DoorDash) to listOf(logOffer(), logPickup()))
+            .plus(if (labelsVisible) listOf(CardSource("uber", Platform.Uber) to uber) else emptyList())
+        val cards = CardStackAssembler.assemble(sources, logDelivery().copy(phaseEndedAt = null), Platform.DoorDash,
+            labelsVisible)
+        return LogMapper.map(cards.stack, LogData(events = listOf(logLink(), logLink("job2", listOf("second"), 21_000))),
+            emptyList(), logLive(), platformLabels = cards.platformLabels)
+    }
+
+    @Test fun `with two live shifts every card names its platform`() {
+        val items = merged(labelsVisible = true)
+        assertEquals(mapOf("job" to Platform.DoorDash.shortName, "job2" to Platform.Uber.shortName),
+            items.filterIsInstance<JobCardModel>().associate { it.jobId to it.platform })
+        assertEquals(Platform.Uber.shortName, items.filterIsInstance<OfferRow>().single().platform)
+    }
+
+    @Test fun `with one live shift no card names a platform`() {
+        val items = merged(labelsVisible = false)
+        assertTrue(items.isNotEmpty())
+        assertTrue(items.filterIsInstance<JobCardModel>().all { it.platform == null })
     }
 
     @Test fun `accepted offer pickup and delivery of one job group into one card`() {

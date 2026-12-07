@@ -36,9 +36,14 @@ internal fun LogThinRow(item: LogItem) {
             LogTime(rememberTimeFormatter()(item.at))
             Box(Modifier.weight(1f)) {
                 when (item) {
-                    is OfferRow -> Text(stringResource(offerRowLabel(item.outcome),
-                        item.store ?: stringResource(R.string.hud_log_offer_unknown_store)),
-                        color = if (item.dimmed) c.neutral else c.text2, fontSize = 14.sp)
+                    is OfferRow -> Row(verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(stringResource(offerRowLabel(item.outcome),
+                            item.store ?: stringResource(R.string.hud_log_offer_unknown_store)),
+                            Modifier.weight(1f, fill = false),
+                            color = if (item.dimmed) c.neutral else c.text2, fontSize = 14.sp)
+                        item.platform?.let { LogPlatformChip(it) }
+                    }
                     is ExpenseRow -> {
                         val category = stringResource(ExpensePick.Expense(item.category).labelResource)
                         val label = item.note?.takeIf { it.isNotBlank() }?.let { "$category · $it" } ?: category
