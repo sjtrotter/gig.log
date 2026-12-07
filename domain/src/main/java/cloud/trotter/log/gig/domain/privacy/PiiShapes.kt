@@ -73,7 +73,10 @@ object PiiShapes {
      * can never disagree about what a lead-in is (#1064). Longest match wins (#1021) among the
      * unconditional prefixes; the gated ones (tail predicate must pass) are consulted only when no
      * unconditional prefix matched, so a gate can never weaken an unconditional mask. A nonempty tail
-     * is required.
+     * is required. Last (#1320), a structured `For <customer> • <store>` / `For <customer> by <h:mm>`
+     * line ([CustomerAttribution]) keeps `For `. It stays out of [GATED_NAME_PREFIXES] on purpose: the
+     * census authoring vocabulary mirrors that map's keys and refuses every anchor literal opening with one,
+     * which would refuse chrome such as `For the next 3 days`.
      */
     fun customerLeadIn(text: String): String? {
         var longest: String? = null
@@ -95,6 +98,7 @@ object PiiShapes {
                 longest = p
             }
         }
+        if (longest == null && CustomerAttribution.isRawAttribution(text)) return CustomerAttribution.LEAD_IN
         return longest
     }
 
@@ -246,8 +250,18 @@ object PiiShapes {
         // #1127: the "Can't hand order to customer" page's `Contact <First L>` step title. Gated on the
         // name shape so the chrome rows ('Contact support', the 8.98.5 'Contact Customer') never match;
         // this is what lets intake (SnapshotRedactor) and the FIX 4 corpus guard see the slot at all.
-        "Contact " to { tail -> FIRST_LAST_INITIAL.matches(tail) },
+        CONTACT_LEAD_IN to { tail -> isContactNameTail(tail) },
     )
+
+    /** The `Contact <First L>` step title's lead-in (#1127). */
+    const val CONTACT_LEAD_IN: String = "Contact "
+
+    /**
+     * The `Contact ` lead-in's tail gate: the whole tail is the first-name + last-initial shape, so the chrome rows
+     * (`Contact support`, `Contact Customer`) never match. Shared by [GATED_NAME_PREFIXES] and the runtime
+     * recognized-envelope belt (#1320, `CustomerTextMarkers.scrubRecognized`).
+     */
+    fun isContactNameTail(tail: String): Boolean = FIRST_LAST_INITIAL.matches(tail)
 
     /**
      * The census step-7 predicate (ADR-0011 §2): the WHOLE value is the anchored redact-side name

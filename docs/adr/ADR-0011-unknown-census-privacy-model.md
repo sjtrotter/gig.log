@@ -162,7 +162,8 @@ SSOTs the redact side uses, in this order, and **any hit withholds the hash**:
 2. length > 40 characters — **this cap runs before any pattern in this list**, so every step below
    runs on bounded input on the device (the #803 instruction-body class never hashes);
 3. `CustomerTextMarkers.unredactedMarker` hits;
-4. `PiiShapes.customerLeadIn` hits (the intake prefix rule, incl. `GATED_NAME_PREFIXES`);
+4. `PiiShapes.customerLeadIn` hits (the intake prefix rule, incl. `GATED_NAME_PREFIXES` and, since #1320, the
+   structured `For <customer> • <store>` / `For <customer> by <h:mm>` attribution);
 5. the value CONTAINS a mask ANYWHERE — `PiiShapes.containsMask`, one shared predicate covering every
    mask the redact side and the corpus intake emit, matched as a substring so composite values such
    as `Apt [redacted]` or `For [redacted:eacf]` (both `words:N` after punctuation stripping) are
