@@ -236,7 +236,10 @@ notification, and a live LOCATION-permission check before each start; GPS goes o
 withdrawn, so a notification failure cannot keep GPS on). `OdometerRepository` serializes start, stop and every
 fix, and takes a fix only from the run that collected it. `OdometerFixPolicy`, the raw cumulative
 `metadata.odometer` stamp and the frozen economics are unchanged; the event stamps still ride `LogEvent`, so an
-outage still loses attribution, and the heartbeat below is what the desk rebuilds it from.
+outage still loses attribution, and the heartbeat below is what the desk rebuilds it from. One stamp does not ride the
+queue (#1708): each admitted screen carries the odometer total `StateManagerV2` read before stepping it (`OdometerReader`,
+journaled with the frame), and a stale shift's `DASH_STOP` carries the last online screen's reading as its
+`mileageCutoff`, which the fold prefers to the stop's own execution-time `metadata.odometer` (05 § Shift miles).
 
 The recorder writes INFO readings under `Odometer` directly through Timber:
 `Odometer <start|resume|end|beat> total_m=<m> session=<id> anchor_m=<m|missing> tracking=<0|1> expected=<0|1>`, a

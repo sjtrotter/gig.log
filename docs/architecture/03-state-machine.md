@@ -406,8 +406,9 @@ for 7.5 h no Uber screen arrived, then Uber's offline home armed the ordinary en
 "Finding trips" seven seconds later hit the Offline→Online arm that treats any non-authoritative standing end as a
 transient flash and cancels it. The evening shift merged into the noon one. The rule (`StaleShiftEnd.kt`):
 
-- **Anchor.** `PlatformRegion.lastOnlineEvidenceAt` is the `obs.timestamp` of the live shift's latest own
-  `Observation.Screen` whose flow is non-null and resolves to Online (offers and task flows included). Clicks,
+- **Anchor.** `PlatformRegion.lastOnlineEvidence` is the `OdometerWitness` (`obs.timestamp` plus the frame's
+  odometer total, #1708) of the live shift's latest own `Observation.Screen` whose flow is non-null and resolves to
+  Online (offers and task flows included). Clicks,
   notifications (a promo push), timeouts and flow-less frames never stamp; a foreign platform's observation never
   reaches the region. It never moves backwards and is cleared at both session boundaries (`endSession` and the mint
   in `applyModeTransition`), so each shift measures from its own evidence. `stampOnlineEvidence` runs in the step
@@ -431,12 +432,24 @@ transient flash and cancels it. The evening shift merged into the noon one. The 
   authoritative end stands over a live session, a lapsed Offline-origin start is kept (`startWaitsForEnd`), never
   committed against the old shift; the frame or wake that commits the end commits it next, in the same step, with
   its first-hint `since`. This also covers a summary end whose deadline an absorbed retire pushed past the start's.
-- **Timer-started shifts keep their evidence.** `PendingModeResume.evidenceAt` carries the latest online evidence
+- **Timer-started shifts keep their evidence.** `PendingModeResume.evidence` carries the latest online evidence
   among the screens that armed the start, and the mint installs it as the new shift's anchor.
+- **Miles stop at the last evidence (#1708).** The end time stays the offline frame, but the odometer kept counting
+  through the silence. `StateManagerV2.processEvent` reads the live total once per admitted screen through the
+  injected `OdometerReader` (`:app` binds `OdometerRepository.totalMiles`, null until loaded) and puts it on the frame
+  (`Observation.Screen.odometerMiles`) before the step and the journal append; the journal stores it
+  (`InternalObsPayload.odometerMiles`) and a replay reads it back, never the reader. The stale arm freezes
+  `prev.lastOnlineEvidence` as `PendingDestructive.mileageCutoff` (`installSessionEnd`). The pending is copied, never
+  re-read, so a summary tightening it, recovery hygiene and the snapshot keep it, and next-shift screens that stamp the
+  region's evidence during the grace (the old session is still live) cannot move it; a task frame that cancels the end
+  takes it along. `diffMode` puts it on the stop (`SessionStopPayload.mileageCutoff`, early-offline and summary
+  branches; a manual end and an ordinary end carry none). A frame with no reading (odometer not loaded, a hand-built
+  or pre-#1708 frame) freezes a cutoff with a null total: the shift's miles fold unknown (§5 of the read model), never
+  the late total. No interpolation of unobserved driving; the dasher's miles correction stays the repair path.
+  `StaleShiftEndTest` (freeze, missing reading, next-shift evidence, summary, either wake order, cancel by work),
+  `CrashRestartE2ETest.staleMileageWitnessSurvivesRestart`.
 
-Residuals. Miles: a session's recorded miles are the odometer at commit minus its start anchor, so miles driven
-during the silence stay on the old shift; an odometer witness at each evidence observation is a follow-up beside
-#1507. Replay: a journal tail recorded before this rule shipped replays through it, so a tail holding both a 30-min
+Residuals. Replay: a journal tail recorded before this rule shipped replays through it, so a tail holding both a 30-min
 Uber silence and an offline frame would replay to a different end than the live run recorded (no schema bump; the
 single-user alpha accepts it). A shift started only by flow-less hints has no anchor until its first online screen.
 
