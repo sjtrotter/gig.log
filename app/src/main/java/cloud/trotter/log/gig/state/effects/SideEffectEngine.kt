@@ -161,7 +161,7 @@ class SideEffectEngine @Inject constructor(
      * @param recovering When true (crash-recovery replay):
      *   - External effects (UI, sound, clicks) are suppressed.
      *   - Keyed effects are checked against `effects_fired` for idempotency.
-     *   - Loopback effects (timers, evaluations) replay deterministically.
+     *   - Loopback timers replay deterministically; an offer evaluation does not run (#1773, `OfferDistance`).
      */
     /**
      * Backstop for the **detached** coroutines this engine spawns (timers, delayed notification
@@ -532,7 +532,7 @@ class SideEffectEngine @Inject constructor(
 
             // #1729: ONE pipeline for every offer. The trip distance resolves by the basis its rule declared (parsed
             // miles now, or after the store leg's bounded wait), then [emitEvaluation] runs the unchanged evaluator.
-            is AppEffect.EvaluateOffer -> offerDistance.resolve(engineScope, effect) { trip -> emitEvaluation(effect, trip) }
+            is AppEffect.EvaluateOffer -> offerDistance.resolve(engineScope, effect, recovering) { trip -> emitEvaluation(effect, trip) }
 
             is AppEffect.PostOfferNotification -> {
                 // The bubble can't auto-expand from the background (#110 field test), so surface the

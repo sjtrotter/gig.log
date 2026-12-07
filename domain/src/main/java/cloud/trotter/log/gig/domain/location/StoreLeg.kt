@@ -236,6 +236,9 @@ enum class StoreLegOutcome {
 
     /** The lookup outran [StoreLeg.LOOKUP_BUDGET_MS]; its answer, when it comes, only fills the cache. */
     TIMEOUT,
+
+    /** A cache-only read (the retry after a crash restore, #1773) found nothing cached; no request was sent. */
+    NOT_CACHED,
 }
 
 /**

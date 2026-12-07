@@ -3,6 +3,7 @@ package cloud.trotter.log.gig.state.effects
 import cloud.trotter.log.gig.core.state.AppEffect
 import cloud.trotter.log.gig.domain.model.offer.ParsedOffer
 import kotlinx.coroutines.CoroutineScope
+import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -33,8 +34,22 @@ data class ResolvedTrip(val offer: ParsedOffer, val instanceKey: String?)
 class OfferDistance @Inject constructor(
     private val deliveryLeg: StoreLegEvaluations,
 ) {
-    /** Resolves [effect]'s trip and calls [evaluate] once with it, or not at all for an address hand-over. */
-    suspend fun resolve(scope: CoroutineScope, effect: AppEffect.EvaluateOffer, evaluate: suspend (ResolvedTrip) -> Unit) {
+    /**
+     * Resolves [effect]'s trip and calls [evaluate] once with it, or not at all for an address hand-over or while
+     * [recovering]: a journal replay runs no evaluation (#1773). A replayed result still lands from the journal; an offer
+     * left with none is marked unrequested by the recovery hygiene and asks again on its first live card frame, so a
+     * replayed computation never races that retry.
+     */
+    suspend fun resolve(
+        scope: CoroutineScope,
+        effect: AppEffect.EvaluateOffer,
+        recovering: Boolean = false,
+        evaluate: suspend (ResolvedTrip) -> Unit,
+    ) {
+        if (recovering) {
+            Timber.tag("Effects").d("Offer evaluation %s not run during the recovery replay", effect.offerHash.take(8))
+            return
+        }
         val leg = effect.pickupLeg
         if (leg == null) {
             evaluate(ResolvedTrip(effect.parsedOffer, instanceKey = null))

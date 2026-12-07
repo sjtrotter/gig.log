@@ -42,10 +42,12 @@ import javax.inject.Singleton
  *    result names its presentation so it lands only there.
  *
  * An address that arrives after the evaluation, or a lookup past its budget, only fills the cache: the next batch from
- * that store gets the leg at once. After a crash restore the leg is gone (it is transient) and no request is waiting:
- * a settled frame's address hand-over finds no request record and only fills the cache. The offer is evaluated again,
- * with the leg from the cache, only when the batch is reopened or replaced. Turning the switch off ends every wait at once (the evaluation proceeds on the
- * parsed miles). A failure of any kind is caught here, so none reaches the engine's ERROR handler.
+ * that store gets the leg at once. After a crash restore the leg is gone (it is transient) and no request is waiting;
+ * the restored offer's first card frame asks for one retry ([AppEffect.EvaluateOffer.recoveryRetry], #1773). It takes
+ * the same address wait, then reads the leg from the cache only ([StoreLegLookup.cachedLeg]): no request is sent, and
+ * on a cold start, whose cache is empty, it evaluates on the parsed miles. Turning the switch off ends every wait at
+ * once (the evaluation proceeds on the parsed miles). A failure of any kind is caught here, so none reaches the
+ * engine's ERROR handler.
  *
  * Logs ONE DEBUG line per evaluation under `StoreLeg`: the outcome, miles and counts, never an address, a coordinate
  * or provider text.
@@ -114,7 +116,7 @@ class StoreLegEvaluations @Inject constructor(
         val start = elapsedRealtime.millis()
         val parsed = effect.parsedOffer
         val result = try {
-            resolveLeg(request, leg)
+            resolveLeg(request, leg, cacheOnly = effect.recoveryRetry)
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
@@ -126,7 +128,7 @@ class StoreLegEvaluations @Inject constructor(
         return ResolvedTrip(total, effect.instanceKey)
     }
 
-    private suspend fun resolveLeg(request: Request, leg: PickupLeg): StoreLegResult {
+    private suspend fun resolveLeg(request: Request, leg: PickupLeg, cacheOnly: Boolean): StoreLegResult {
         val waited = unlessOff { withTimeoutOrNull(StoreLeg.ADDRESS_WAIT_MS) { request.address.await() } }
         val address = when (waited) {
             is Gate.Off -> {
@@ -136,6 +138,7 @@ class StoreLegEvaluations @Inject constructor(
             // The wait ran out: close it. If an address won the race at the boundary, it is used.
             is Gate.Done -> waited.value ?: if (request.address.complete(null)) null else request.address.await()
         } ?: return StoreLegResult(if (leg.ambiguous) StoreLegOutcome.AMBIGUOUS_ADDRESS else StoreLegOutcome.NO_ADDRESS)
+        if (cacheOnly) return lookup.cachedLeg(address)
         // The lookup owns the deadline and says why it gave up (NO_FIX, TIMEOUT); this guard is strictly longer, so it
         // only catches a lookup that ignores its budget.
         return when (val looked = unlessOff {

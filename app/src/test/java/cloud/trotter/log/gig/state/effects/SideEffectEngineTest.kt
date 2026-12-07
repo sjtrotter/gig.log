@@ -1604,7 +1604,7 @@ class SideEffectEngineTest {
     }
 
     @Test
-    fun `EvaluateArrival follows EvaluateOffer recovery gating`() = runTest {
+    fun `EvaluateArrival runs during a recovery replay`() = runTest {
         val engine = buildEngine(StandardTestDispatcher(testScheduler))
         val collected = mutableListOf<StateEvent>()
         backgroundScope.launch { engine.events.collect { collected += it } }

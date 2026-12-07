@@ -11,6 +11,7 @@ import cloud.trotter.log.gig.domain.model.offer.PickupAddress
 import cloud.trotter.log.gig.domain.model.offer.PickupLeg
 import cloud.trotter.log.gig.domain.pipeline.Observation
 import cloud.trotter.log.gig.domain.pipeline.ObservationPayload
+import cloud.trotter.log.gig.domain.state.AppState
 import cloud.trotter.log.gig.domain.state.Flow
 import cloud.trotter.log.gig.domain.state.FlowRegion
 import cloud.trotter.log.gig.domain.state.Mode
@@ -20,6 +21,7 @@ import cloud.trotter.log.gig.domain.state.Platform
 import cloud.trotter.log.gig.domain.state.PlatformRegion
 import cloud.trotter.log.gig.domain.state.PooledOffer
 import cloud.trotter.log.gig.domain.state.PoolEntryVia
+import cloud.trotter.log.gig.domain.state.Regions
 import cloud.trotter.log.gig.domain.state.Session
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -37,6 +39,9 @@ import org.junit.Test
  * - An offer with no leg emits nothing new on a same-hash frame.
  * - A result that waited lands only on the presentation that asked; one without an instance key lands as before.
  * - A snapshot of a pending offer drops the leg.
+ *
+ * #1773 — a restore of an offer whose evaluation was still at the edge asks for it once more: the first card frame
+ * after the restore emits one full retry for the same presentation, and nothing else changes.
  */
 class StoreLegOfferStateTest {
 
@@ -51,7 +56,13 @@ class StoreLegOfferStateTest {
 
     private fun fields(hash: String, leg: PickupLeg?) = ParsedFields.OfferFields(parsedOffer = parsed(hash), pickupLeg = leg)
 
-    private fun pending(hash: String, leg: PickupLeg?, presentedAt: Long = 1_000L, evaluation: OfferEvaluation? = null) =
+    private fun pending(
+        hash: String,
+        leg: PickupLeg?,
+        presentedAt: Long = 1_000L,
+        evaluation: OfferEvaluation? = null,
+        firstEvalLandedAt: Long? = null,
+    ) =
         PendingOffer(
             offerHash = hash,
             offerFields = fields(hash, leg),
@@ -60,6 +71,7 @@ class StoreLegOfferStateTest {
             returnFlow = Flow.Idle,
             sourceRuleId = "instacart.screen.batch_offer",
             instanceId = "instacart:$presentedAt",
+            firstEvalLandedAt = firstEvalLandedAt,
         )
 
     private fun region(vararg offers: PendingOffer) = PlatformRegion(
@@ -86,6 +98,17 @@ class StoreLegOfferStateTest {
         timestamp = t, effect = Observation.Loopback.EFFECT_OFFER_EVALUATED, targetPlatform = platform,
         payload = ObservationPayload.EvaluationResult(OfferAction.ACCEPT.name, hash, evaluation(), instanceKey),
     )
+
+    /** [crashed] through a snapshot round trip (the leg is transient) and the recovery hygiene, as a restart sees it. */
+    private fun restored(crashed: PlatformRegion, nowMs: Long = 30_000L): PlatformRegion =
+        snapshotted(crashed).asState().recoveryHygiene(nowMs).regions.platforms.getValue(platform)
+
+    private fun snapshotted(region: PlatformRegion): PlatformRegion {
+        val json = StateJson.encodeToString(AppState.serializer(), region.asState())
+        return StateJson.decodeFromString(AppState.serializer(), json).regions.platforms.getValue(platform)
+    }
+
+    private fun PlatformRegion.asState() = AppState(regions = Regions(platforms = mapOf(platform to this)), timestamp = 1_200L)
 
     private fun step(prev: PlatformRegion, obs: Observation): Pair<PlatformRegion, List<AppEffect>> {
         val step = stepper.stepWithDecisions(
@@ -178,6 +201,89 @@ class StoreLegOfferStateTest {
         val restored = StateJson.decodeFromString(PendingOffer.serializer(), json)
         assertNull(restored.offerFields.pickupLeg)
         assertEquals(withLeg.copy(offerFields = withLeg.offerFields.copy(pickupLeg = null)), restored)
+        assertFalse("the request marker is never persisted", json.contains("evaluationRequested"))
+    }
+
+    @Test
+    fun `a restored offer with no evaluation asks once on its first card frame, then only hands the address over`() {
+        val back = restored(region(pending("H1", PickupLeg(null))))
+        val crashedInstance = back.presentedOffer()!!.instanceKey
+        assertFalse("its request died with the process", back.presentedOffer()!!.evaluationRequested)
+
+        val (first, fx1) = step(back, frame(31_000L, "H1", PickupLeg(null)))
+        val retry = fx1.filterIsInstance<AppEffect.EvaluateOffer>().single()
+        assertTrue(retry.recoveryRetry)
+        assertFalse(retry.addressRefresh)
+        assertEquals("the same presentation asks", crashedInstance, retry.instanceKey)
+        assertEquals(PickupLeg(null), retry.pickupLeg)
+        assertFalse("no second receive", fx1.any { it is AppEffect.LogEvent })
+        assertFalse(fx1.any { it is AppEffect.CancelOfferNotification })
+        assertEquals(1_000L, first.presentedOffer()!!.presentedAt)
+        assertEquals(crashedInstance, first.presentedOffer()!!.instanceKey)
+
+        val (second, fx2) = step(first, frame(31_200L, "H1", PickupLeg(null)))
+        assertTrue("a repeated frame asks nothing", fx2.none { it is AppEffect.EvaluateOffer })
+
+        val (_, fx3) = step(second, frame(31_400L, "H1", PickupLeg(address)))
+        val handOver = fx3.filterIsInstance<AppEffect.EvaluateOffer>().single()
+        assertTrue("the address frame hands over to the retry waiting at the edge", handOver.addressRefresh)
+        assertFalse(handOver.recoveryRetry)
+    }
+
+    @Test
+    fun `a first card frame after the restore that already shows the address is the retry alone, carrying it`() {
+        val back = restored(region(pending("H1", PickupLeg(address))))
+        assertNull("the leg is transient", back.presentedOffer()!!.offerFields.pickupLeg)
+        val (_, fx) = step(back, frame(31_000L, "H1", PickupLeg(address)))
+        val request = fx.filterIsInstance<AppEffect.EvaluateOffer>().single()
+        assertTrue(request.recoveryRetry)
+        assertFalse(request.addressRefresh)
+        assertEquals(address, request.pickupLeg?.address)
+    }
+
+    @Test
+    fun `the retry's result lands on the restored presentation and speaks once, keeping the speak-once marker`() {
+        val (asked, _) = step(restored(region(pending("H1", PickupLeg(null)))), frame(31_000L, "H1", PickupLeg(null)))
+        val key = asked.presentedOffer()!!.instanceKey
+        val (landed, fx) = step(asked, loopback(32_000L, "H1", key))
+        assertNotNull(landed.presentedOffer()!!.evaluation)
+        assertEquals(1, fx.count { it is AppEffect.SpeakOffer })
+        assertEquals(1, fx.count { it is AppEffect.PostOfferChat })
+
+        // A variant's re-evaluation was in flight at the crash: the presentation already spoke, so its retry does not.
+        val spoken = restored(region(pending("H1", PickupLeg(null), firstEvalLandedAt = 1_500L)))
+        val (askedAgain, _) = step(spoken, frame(31_000L, "H1", PickupLeg(null)))
+        val (_, fxAgain) = step(askedAgain, loopback(32_000L, "H1", key))
+        assertTrue(fxAgain.none { it is AppEffect.SpeakOffer || it is AppEffect.PostOfferChat })
+        assertEquals(1, fxAgain.count { it is AppEffect.PostOfferNotification })
+    }
+
+    @Test
+    fun `a restored whole-trip offer with no evaluation retries on its parsed miles`() {
+        val (_, fx) = step(restored(region(pending("H1", null))), frame(31_000L, "H1", null))
+        val retry = fx.filterIsInstance<AppEffect.EvaluateOffer>().single()
+        assertTrue(retry.recoveryRetry)
+        assertNull("no leg: the edge evaluates at once on the parsed miles", retry.pickupLeg)
+    }
+
+    @Test
+    fun `a restored offer that has its evaluation does not ask again`() {
+        // Evaluated before the snapshot.
+        val evaluated = restored(region(pending("H1", PickupLeg(address), evaluation = evaluation(), firstEvalLandedAt = 1_500L)))
+        val (_, fx1) = step(evaluated, frame(31_000L, "H1", PickupLeg(address)))
+        assertTrue(fx1.none { it is AppEffect.EvaluateOffer && !it.addressRefresh })
+
+        // Evaluated by a result the journal tail replays over the snapshot, before the hygiene runs.
+        val snapshot = snapshotted(region(pending("H1", PickupLeg(address))))
+        val (replayed, _) = step(snapshot, loopback(1_100L, "H1", snapshot.presentedOffer()!!.instanceKey))
+        val back = replayed.asState().recoveryHygiene(nowMs = 30_000L).regions.platforms.getValue(platform)
+        assertNotNull(back.presentedOffer()!!.evaluation)
+        val (_, fx2) = step(back, frame(31_000L, "H1", PickupLeg(address)))
+        assertTrue(fx2.none { it is AppEffect.EvaluateOffer && !it.addressRefresh })
+
+        // A live whole-trip offer never retries on a same-hash frame.
+        val (_, fx3) = step(region(pending("H1", null)), frame(1_300L, "H1", null))
+        assertTrue(fx3.none { it is AppEffect.EvaluateOffer })
     }
 
     @Test

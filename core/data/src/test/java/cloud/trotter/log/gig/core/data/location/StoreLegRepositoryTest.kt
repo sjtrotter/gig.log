@@ -259,6 +259,40 @@ class StoreLegRepositoryTest {
         assertEquals("a fix of the new run is used", StoreLegOutcome.LEG, result.await().outcome)
     }
 
+    @Test
+    fun `the cache read answers from the cache alone and sends nothing`() = runTest {
+        val repo = repo()
+        assertEquals("a cold cache", StoreLegOutcome.NOT_CACHED, repo.cachedLeg(address).outcome)
+        assertTrue(geocoder.calls.isEmpty())
+
+        val looked = repo.leg(address, StoreLeg.LOOKUP_BUDGET_MS)
+        val cached = repo.cachedLeg(address)
+        assertEquals(StoreLegOutcome.CACHED, cached.outcome)
+        assertEquals(looked.legMiles, cached.legMiles)
+        assertEquals("only the lookup asked", 1, geocoder.calls.size)
+
+        fix.value = StoreLegFix(Coordinates(40.0, -80.0, accuracyMeters = 8.0, monotonicMs = 0L), RUN)
+        assertEquals("a store outside the current area is not used", StoreLegOutcome.NOT_CACHED, repo.cachedLeg(address).outcome)
+        assertEquals(1, geocoder.calls.size)
+    }
+
+    @Test
+    fun `the cache read keeps the lookup's gates, fix rule and remembered no-match`() = runTest {
+        geocoder.answer = listOf(store.copy(street = "Other Street"))
+        val repo = repo()
+        repo.leg(address, StoreLeg.LOOKUP_BUDGET_MS)
+        assertEquals("a remembered no-match", StoreLegOutcome.NO_MATCH, repo.cachedLeg(address).outcome)
+
+        fix.value = null
+        assertEquals(StoreLegOutcome.NO_FIX, repo.cachedLeg(address).outcome)
+        switch.value = false
+        assertEquals(StoreLegOutcome.OFF, repo.cachedLeg(address).outcome)
+        switch.value = true
+        geocoder.available = false
+        assertEquals(StoreLegOutcome.NO_GEOCODER, repo.cachedLeg(address).outcome)
+        assertEquals(1, geocoder.calls.size)
+    }
+
     private companion object {
         const val RUN = 3L
     }

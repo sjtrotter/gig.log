@@ -129,7 +129,9 @@ private fun PlatformRegionStepper.pushOrReplaceOffer(
         offerFields == null || newHash == null -> return region
 
         // Same hash → update enrichment; refresh action targets (#425) when re-bound (fresher
-        // fingerprints aim better).
+        // fingerprints aim better). #1773: a card frame of a presentation whose request died with the
+        // process (crash recovery cleared the marker) marks it requested; `OfferEffects` asks for the retry
+        // on that edge, and later frames keep the marker.
         presented != null && presented.offerHash == newHash ->
             region.pendingOffers.map {
                 if (it === presented) presented.copy(
@@ -138,6 +140,7 @@ private fun PlatformRegionStepper.pushOrReplaceOffer(
                     sourceRuleId = obs.ruleId ?: presented.sourceRuleId,
                     countdownExpiresAt = countdownExpiresAt(obs, offerFields) ?: presented.countdownExpiresAt,
                     lastCardFrameAt = obs.timestamp,
+                    evaluationRequested = true,
                 ) else it
             }
 
@@ -163,6 +166,7 @@ private fun PlatformRegionStepper.pushOrReplaceOffer(
                     evaluation = null,
                     countdownExpiresAt = countdownExpiresAt(obs, offerFields) ?: presented.countdownExpiresAt,
                     lastCardFrameAt = obs.timestamp,
+                    evaluationRequested = true,
                 ) else it
             }
 

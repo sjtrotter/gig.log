@@ -13,6 +13,7 @@ import cloud.trotter.log.gig.domain.location.StoreLegFix
 import cloud.trotter.log.gig.domain.location.StoreLegLookup
 import cloud.trotter.log.gig.domain.location.StoreLegOutcome
 import cloud.trotter.log.gig.domain.location.StoreLegResult
+import cloud.trotter.log.gig.domain.model.location.Coordinates
 import cloud.trotter.log.gig.domain.model.offer.ParsedOffer
 import cloud.trotter.log.gig.domain.model.offer.PickupAddress
 import cloud.trotter.log.gig.domain.model.offer.PickupLeg
@@ -44,6 +45,8 @@ import timber.log.Timber
  * #1729 — the delivery-leg arm of the one offer pipeline, on virtual time: one evaluation per presentation, the address
  * handed over atomically, a bounded wait, a late answer only filling the cache, the switch ending every wait, and one
  * DEBUG line per evaluation with no address in it.
+ *
+ * #1773: the retry after a crash restore reads the leg from the cache only, and a recovery replay runs no evaluation.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class StoreLegEvaluationsTest {
@@ -70,6 +73,9 @@ class StoreLegEvaluationsTest {
         override fun warm(address: PickupAddress) {
             warmed += address
         }
+
+        override suspend fun cachedLeg(address: PickupAddress): StoreLegResult =
+            throw AssertionError("only the real repository answers a cache read here")
     }
 
     private class Lines : Timber.Tree() {
@@ -98,6 +104,36 @@ class StoreLegEvaluationsTest {
 
     private suspend fun TestScope.send(h: Harness, effect: AppEffect.EvaluateOffer) =
         h.distance.resolve(h.engine, effect) { trips += testScheduler.currentTime to it }
+
+    private fun retry(leg: PickupLeg) = effect(leg).copy(recoveryRetry = true)
+
+    private val here = Coordinates(32.7512, -97.3311, accuracyMeters = 8.0, monotonicMs = 0L)
+
+    /** Answers every request with the store; counts what left the phone. */
+    private class CountingGeocoder : StoreGeocoder {
+        override var available = true
+        val sent = mutableListOf<String>()
+        override suspend fun lookup(address: String, box: SearchBox, allowed: () -> Boolean): List<GeocodeCandidate>? {
+            sent += address
+            return listOf(GeocodeCandidate(32.7712, -97.3311, "300", "Sample Street"))
+        }
+    }
+
+    /** The evaluations over the REAL repository (its gates, fix rule and cache), on [geocoder]. */
+    private fun TestScope.real(
+        geocoder: CountingGeocoder,
+        fix: StoreLegFix? = StoreLegFix(here, trackingRun = 1L),
+        switch: MutableStateFlow<Boolean> = MutableStateFlow(true),
+    ): Harness {
+        val odometer = mock<OdometerRepository> {
+            on { latestSensorFix } doReturn MutableStateFlow(fix)
+            on { trackingRun } doReturn 1L
+        }
+        val gate = mock<StoreLegSwitch> { on { enabled } doReturn switch }
+        val elapsed = ElapsedRealtime { testScheduler.currentTime }
+        val evaluations = StoreLegEvaluations(StoreLegRepository(geocoder, odometer, gate, elapsed, backgroundScope), elapsed)
+        return Harness(evaluations, OfferDistance(evaluations), CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob()))
+    }
 
     @Test
     fun `a whole-trip offer evaluates now on its parsed miles, unpinned`() = runTest {
@@ -339,5 +375,79 @@ class StoreLegEvaluationsTest {
             "outcome=LEG batch=3.4 leg=1.8 total=5.2 results=3 inBox=2 houseMatch=1 streetMatch=1 fixAgeS=4 fixAccM=8 waitedMs=0",
             lines.lines.single().second,
         )
+    }
+
+    @Test
+    fun `a recovery replay runs no evaluation, whatever the basis`() = runTest {
+        val h = harness()
+        h.distance.resolve(h.engine, effect(leg = null), recovering = true) { trips += testScheduler.currentTime to it }
+        h.distance.resolve(h.engine, effect(PickupLeg(address)), recovering = true) { trips += testScheduler.currentTime to it }
+        advanceUntilIdle()
+        assertTrue(trips.isEmpty())
+        assertEquals(0, h.evaluations.waiting)
+        assertTrue(lookup.asked.isEmpty())
+        h.engine.cancel()
+    }
+
+    @Test
+    fun `recoveryUsesCachedLegOrParsedMiles - a cached leg is used and nothing is sent for the retry`() = runTest {
+        val geocoder = CountingGeocoder()
+        val h = real(geocoder)
+        // An earlier batch from this store, after the restart, filled the cache.
+        send(h, effect(PickupLeg(address), instance = "instacart:500"))
+        advanceUntilIdle()
+        assertEquals(1, geocoder.sent.size)
+        trips.clear()
+
+        send(h, retry(PickupLeg(address)))
+        advanceUntilIdle()
+        assertEquals(1, trips.size)
+        assertEquals(5.2, trips.single().second.offer.distanceMiles!!, 1e-9)
+        assertEquals("pinned to the restored presentation", "instacart:1000", trips.single().second.instanceKey)
+        assertEquals("the retry sent nothing", 1, geocoder.sent.size)
+        assertTrue(lines.lines.last().second.startsWith("outcome=CACHED"))
+        h.engine.cancel()
+    }
+
+    @Test
+    fun `recoveryUsesCachedLegOrParsedMiles - nothing cached evaluates on the parsed miles after the address hand-over`() = runTest {
+        val geocoder = CountingGeocoder()
+        val h = real(geocoder)
+        send(h, retry(PickupLeg(null)))
+        runCurrent()
+        assertTrue("the retry waits for the address like any request", trips.isEmpty())
+        send(h, effect(PickupLeg(address), refresh = true))
+        runCurrent()
+        assertEquals(listOf(offer), trips.map { it.second.offer })
+        assertEquals("instacart:1000", trips.single().second.instanceKey)
+        assertTrue("no lookup leaves the phone", geocoder.sent.isEmpty())
+        assertTrue(lines.lines.single().second.startsWith("outcome=NOT_CACHED"))
+        advanceUntilIdle()
+        assertEquals(1, trips.size)
+        assertTrue(geocoder.sent.isEmpty())
+        h.engine.cancel()
+    }
+
+    @Test
+    fun `recoveryUsesCachedLegOrParsedMiles - no usable fix evaluates on the parsed miles without waiting for one`() = runTest {
+        val geocoder = CountingGeocoder()
+        val h = real(geocoder, fix = null)
+        send(h, retry(PickupLeg(address)))
+        runCurrent()
+        assertEquals(listOf(offer), trips.map { it.second.offer })
+        assertTrue(geocoder.sent.isEmpty())
+        assertTrue(lines.lines.single().second.startsWith("outcome=NO_FIX"))
+        h.engine.cancel()
+    }
+
+    @Test
+    fun `recoveryUsesCachedLegOrParsedMiles - switch off or no geocoder evaluates now on the parsed miles`() = runTest {
+        val off = CountingGeocoder()
+        send(real(off, switch = MutableStateFlow(false)), retry(PickupLeg(address)))
+        val none = CountingGeocoder().apply { available = false }
+        send(real(none), retry(PickupLeg(address)))
+        assertEquals(listOf(offer, offer), trips.map { it.second.offer })
+        assertTrue(off.sent.isEmpty() && none.sent.isEmpty())
+        assertEquals(listOf("OFF", "NO_GEOCODER"), lines.lines.map { it.second.substringAfter("outcome=").substringBefore(' ') })
     }
 }

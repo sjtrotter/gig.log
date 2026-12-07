@@ -237,6 +237,11 @@ sealed class AppEffect {
          * evaluation already waiting for it and is never evaluated on its own; the engine drops it otherwise.
          */
         val addressRefresh: Boolean = false,
+        /**
+         * #1773: the one retry for a presentation whose request died with the process. A full evaluation, but its store
+         * leg comes from the in-memory cache only (no lookup is sent); without one, the parsed miles.
+         */
+        val recoveryRetry: Boolean = false,
     ) : AppEffect()
 
     /**

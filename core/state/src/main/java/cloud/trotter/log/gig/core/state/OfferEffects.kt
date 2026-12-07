@@ -160,9 +160,15 @@ internal fun EffectMap.diffOfferLifecycle(
     // small per-frame drifts accumulate past the armed end and fire the stale timer on a live offer
     // (Astra r4). The (type, platform) timer key makes each arm a supersede.
     if (prevOffer != null && nextOffer != null && prevOffer.offerHash == nextOffer.offerHash) {
-        // #1729: the same presentation's frame that first shows the store's address (a parsed field, whatever the
-        // platform) hands it to the evaluation waiting at the edge. No receive, no cancel, no second evaluation.
-        if (prevOffer.offerFields.pickupLeg?.address == null && nextOffer.offerFields.pickupLeg?.address != null) {
+        // #1773: the first card frame after a restore of a presentation whose request died with the process asks for
+        // its one retry: a full evaluation of the same instance, with no receive and no cancel. It carries this
+        // frame's store leg, so it is never also an address hand-over.
+        // #1729: otherwise the same presentation's frame that first shows the store's address (a parsed field,
+        // whatever the platform) hands it to the evaluation waiting at the edge. No receive, no cancel, no second
+        // evaluation.
+        if (!prevOffer.evaluationRequested && nextOffer.evaluationRequested && nextOffer.evaluation == null) {
+            add(evaluateOffer(nextOffer, recoveryRetry = true))
+        } else if (prevOffer.offerFields.pickupLeg?.address == null && nextOffer.offerFields.pickupLeg?.address != null) {
             add(evaluateOffer(nextOffer, addressRefresh = true))
         }
         val newEnd = nextOffer.countdownExpiresAt
@@ -321,14 +327,16 @@ private fun offerCardOf(offer: PendingOffer, evaluation: OfferEvaluation): FlowC
  * `distanceBasis: "delivery_leg"`) and its presentation's instance key, all plain data. The edge decides the trip
  * distance from them; the platform is the offer's own provenance (#438 8a).
  */
-private fun evaluateOffer(offer: PendingOffer, addressRefresh: Boolean = false) = AppEffect.EvaluateOffer(
-    parsedOffer = offer.offerFields.parsedOffer,
-    offerHash = offer.offerHash,
-    platform = offer.platform,
-    pickupLeg = offer.offerFields.pickupLeg,
-    instanceKey = offer.instanceKey,
-    addressRefresh = addressRefresh,
-)
+private fun evaluateOffer(offer: PendingOffer, addressRefresh: Boolean = false, recoveryRetry: Boolean = false) =
+    AppEffect.EvaluateOffer(
+        parsedOffer = offer.offerFields.parsedOffer,
+        offerHash = offer.offerHash,
+        platform = offer.platform,
+        pickupLeg = offer.offerFields.pickupLeg,
+        instanceKey = offer.instanceKey,
+        addressRefresh = addressRefresh,
+        recoveryRetry = recoveryRetry,
+    )
 
 private fun EffectMap.cancelOfferExpiry(platform: Platform): List<AppEffect> =
     listOf(AppEffect.CancelTimeout(TimeoutType.OFFER_EXPIRY, platform))
