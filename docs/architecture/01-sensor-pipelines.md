@@ -71,7 +71,11 @@ key — and the rule-INDEPENDENT
 **short-token floor** (#889), which degrades any sub-4-char token's suffix to plain `[redacted]`
 (the floor bounds LENGTH where `plainMask` bounds alphabet). `normalize: customerName` entries are
 EXEMPT from the floor: their hex must stay equal to the first 4 hex of the `customerNameHash` the
-parse already persists (#623/#733). `dropoff_reminder`'s `Deliver to door of` slot plain-masks.
+parse already persists (#623/#733). A screen redact entry may declare `stripSuffixRegex` (#1217): a trailing match
+(it must reach the token's end) is removed from the hash preimage after the prefix strip and trim and before
+`normalize`. It changes only which part of the masked remainder is hashed, never what masks; an unevaluable pattern
+or an empty result masks plain `[redacted]` (keepPrefix still honoured). Compile-rejected beside `plainMask`.
+`dropoff_reminder`'s `Deliver to door of` slot plain-masks.
 The subpremise family (`Apt <n>` fused or `Apt/Suite: <n>`
 label-split) is ratcheted by a **structural scan** over both platforms' generated assets — any
 redact entry whose own predicate/keepPrefix strings name `Apt` or a `subpremise_line` id
@@ -230,7 +234,9 @@ cannot break it and the help sheet's same-worded menu row cannot claim it; the `
 masks with `keepPrefix: ["Contact "]` + `normalize: customerName`, `Contact support` excluded; priority 161,
 behind every other dropoff rule), `pickup_order_picker` (#1139 — the stacked-job "Select an Order" picker,
 `header` id + text AND an `instructions` row; each row's `For <name> by <h:mm>` masks whole behind the
-kept `For `, keyed to the customer's hash; `instructions` is deliberately NOT added to `ID_MARKERS` — generic
+kept `For `, keyed to the customer's hash (#1217: the entry's `stripSuffixRegex` drops the ` by <h:mm>` due time
+from the hash preimage, so a first-name-only `For John by 12:28` keys to the pickup card's `john`, not `john b`;
+`PickerCustomerMaskTest`); `instructions` is deliberately NOT added to `ID_MARKERS` — generic
 id — so an UNKNOWN render is the recorded residual), and the `pickup_resolution_options` anchor widened to
 the 8.99.20 sheet (#1128 — `What do you want to do next?` header + the `Ask the store to place the order` /
 `Order not found in system` options; the existing `For ` redact masks the fused line). All three are
