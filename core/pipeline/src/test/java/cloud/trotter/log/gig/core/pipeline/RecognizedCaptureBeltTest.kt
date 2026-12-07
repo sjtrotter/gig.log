@@ -97,14 +97,17 @@ class RecognizedCaptureBeltTest {
     }
 
     @Test
-    fun `the venue rule leaves the city line, an id-bearing line above it, and a hashed venue alone`() {
+    fun `the venue pair masks its raw city line too, keeps a hashed venue, and skips an id-bearing line above`() {
         val tree = root(
             UiNode(children = listOf(leaf("Pickup from Sample Store", "store_header"), leaf("5510 Sample Road, Sampleton, 78240 TX"))),
-            UiNode(children = listOf(leaf("[redacted:ab12]"), leaf("Sampleton, TX 78200"))),
+            UiNode(children = listOf(leaf("[redacted:ab12]"), leaf("Sampleton, 78200"))),
         )
         val out = belt(tree)
-        assertSame(tree, out.tree)
-        assertTrue(out.reasons.isEmpty())
+        assertEquals(
+            listOf(null, null, "Pickup from Sample Store", "5510 Sample Road, Sampleton, 78240 TX", null, "[redacted:ab12]", "[redacted]"),
+            texts(out.tree),
+        )
+        assertEquals(setOf(BeltReason.VENUE), out.reasons)
     }
 
     @Test
@@ -118,6 +121,30 @@ class RecognizedCaptureBeltTest {
     fun `a text input is not judged here - the rule keeps its authority over it`() {
         val tree = root(UiNode(className = "android.widget.EditText", isEditable = true, text = "running five minutes late"))
         assertSame(tree, belt(tree).tree)
+    }
+
+    @Test
+    fun `a message_input owns its subtree - a draft in a child is masked, exact masks and nulls kept`() {
+        val tree = root(
+            UiNode(
+                className = "android.widget.EditText",
+                viewIdResourceName = id("message_input"),
+                hintText = "Message",
+                children = listOf(
+                    UiNode(className = "android.widget.TextView", text = "Quinn Smith wants oat milk"),
+                    UiNode(className = "android.widget.TextView", text = "[redacted]", contentDescription = "Typed [redacted]"),
+                ),
+            ),
+            leaf("Send"),
+        )
+        val out = belt(tree)
+        val box = out.tree.children[0]
+        assertEquals("[redacted]", box.hintText)
+        assertNull(box.text)
+        assertEquals(listOf("[redacted]", "[redacted]"), box.children.map { it.text })
+        assertEquals("a typed trailing mask is user text", "[redacted]", box.children[1].contentDescription)
+        assertEquals("Send", out.tree.children[1].text)
+        assertEquals(setOf(BeltReason.ID), out.reasons)
     }
 
     @Test

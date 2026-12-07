@@ -28,7 +28,7 @@ import org.junit.runners.Parameterized
  * recognized-frame belt (`CustomerTextMarkers.scrubRecognized`) runs after the winner's redact on every recognized
  * screen envelope and every click whose screen a rule recognized.
  *
- * Each case is a base surface ([Base]: `dropoff_pre_arrival`, priority 73, and `dropoff_handoff`, 64) with one
+ * Each case is a base surface ([Base]: `dropoff_navigation` 61, `dropoff_pre_arrival` 73, `dropoff_handoff` 64) with one
  * overlay shape from the issue's table appended ([Overlay]). Through the production ruleset and the real
  * [CaptureWriter]: the base rule still wins with the same parse output, and neither the screen envelope nor a click
  * envelope on the overlay (recognized or UNKNOWN) carries an injected customer value, while the overlay's chrome stays.
@@ -148,6 +148,10 @@ class CombinedRecognizedCaptureTest(
 
         private val BASES = listOf(
             Base(
+                "navigation sheet (61)", "doordash.screen.dropoff_navigation",
+                listOf(tv("Deliver to Riley P", "bottom_sheet_task_title"), tv("Directions")),
+            ),
+            Base(
                 "drop-off card (73)", "doordash.screen.dropoff_pre_arrival",
                 listOf(tv("Deliver to Riley P"), tv("Directions"), tv("Deliver by 7:45 PM")),
             ),
@@ -208,6 +212,24 @@ class CombinedRecognizedCaptureTest(
                     ),
                 ),
                 secrets = listOf("Avery", "Blair K", "4417", "2468", "five minutes"),
+                chrome = emptyList(),
+            ),
+            Overlay(
+                "composite chat boxes, draft in a child",
+                listOf(
+                    UiNode(
+                        className = "android.widget.EditText",
+                        viewIdResourceName = "$PKG:id/message_input",
+                        hintText = "Message",
+                        children = listOf(tv("Quinn Smith wants oat milk")),
+                    ),
+                    UiNode(
+                        className = "android.view.View",
+                        viewIdResourceName = "$PKG:id/message_input",
+                        children = listOf(UiNode(className = "android.view.View", children = listOf(tv("leave it by the blue gate")))),
+                    ),
+                ),
+                secrets = listOf("Quinn Smith", "oat milk", "blue gate"),
                 chrome = emptyList(),
             ),
             Overlay(

@@ -428,13 +428,13 @@ class CaptureScrubTest {
     }
 
     @Test
-    fun `the address-block backstop is UNKNOWN-only - a recognized frame gets only the belt's venue line (#1116, #1320)`() {
+    fun `the address-block backstop is UNKNOWN-only - a recognized frame gets only the belt's venue pair (#1116, #1320)`() {
         val recognized = unknownObs().copy(ruleId = "doordash.screen.test", target = "pickup_navigation")
         writer.captureScreen(recognized, screenEvent(addressSheet()), NoRedaction)
 
         val json = offeredEnvelope()
         assertFalse("the line above the city line is masked by the belt", json.contains("Sample Ridge"))
-        assertTrue("the city line is the rule's to mask", json.contains("78200"))
+        assertFalse("and the city line it is paired with", json.contains("78200"))
         assertTrue("the quoted note is the rule's to mask", json.contains("sample gnome"))
         assertEquals(0L, stats.unknownCustomerScrubCount)
         assertEquals(1L, stats.recognizedBeltScrubCount)

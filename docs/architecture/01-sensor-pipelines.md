@@ -437,10 +437,13 @@ it was the per-rule-memory pattern review loops kept rediscovering, so the fix i
 only: recognition precedence, lifecycle and parse output are unchanged. `CaptureWriter.scrubCustomerPii` runs
 `CustomerTextMarkers.scrubRecognized(original, envelope)` on every recognized screen envelope and on every click
 envelope whose click or screen a rule recognized (an UNKNOWN tap on a recognized screen included), AFTER the winning
-rule's redact and the text-marker scrub. Per node, on the envelope: a runtime `ID_MARKERS` id, or the id-less line
-directly above a city/ZIP line, has every non-empty field that does not already end with a mask token
+rule's redact and the text-marker scrub. Per node, on the envelope: a runtime `ID_MARKERS` id, or a venue pair (the
+id-less line directly above a city/ZIP line, and that city line), has every non-empty field that does not already end with a mask token
 (`MaskTokens.endsWithMask`) replaced by plain `[redacted]` — a rule's hash or kept-prefix output stays byte-for-byte
-and a raw companion field beside it masks; any other field that is a structured attribution
+and a raw companion field beside it masks; an `ID_MARKER_TABLE` row with `ownsSubtree` (`message_input`) masks its node
+and every descendant, #1228's `maskSubtree` semantics, keeping only exact mask tokens (`MaskTokens.isMask`; a typed
+trailing `[redacted]` is user text) and absent fields absent, because a composite box draws its draft in a child that
+a winner without an input entry (73, 64, 61) never selected; any other field that is a structured attribution
 (`domain.privacy.CustomerAttribution`: `For <non-blank customer> • <non-blank store>` or `For <customer> by <h:mm>`,
 never a bare `For `, and not when the customer slot is already a mask) keeps `For ` and masks the rest; and a
 `Contact <First L>` title (`PiiShapes.isContactNameTail`, the #1127 intake gate) keeps `Contact ` and masks the rest
@@ -448,9 +451,12 @@ never a bare `For `, and not when the customer slot is already a mask) keeps `Fo
 index (redaction rewrites fields, never structure), because the winner may already have masked the city line it is
 anchored on (the state-less `Sampleton,  78200` render `dropoff_pre_arrival`'s state-requiring venue entry misses);
 its anchor regex is `dropoff_workflow_sheet`'s own bytes (`CustomerTextMarkers.VENUE_CITY_LINE_PATTERN`, pinned by
-`DropoffSheetRedactionParityTest`). The city line itself is left to the rule: the same shape matches a store's address
-on an offer card and a store number such as `Taco Bell - 031131`. Text inputs are not judged (a rule keeps authority
-over an input; #1228's input subtrees are already all masks). A hit counts `recognizedBeltScrubs` (summary suffix,
+`DropoffSheetRedactionParityTest`). The city line is masked too, failing closed: `dropoff_navigation` (61), whose city
+mask needs an id, kept an id-less `Sampleton, 78200` raw while 73 and 64 hid the gap with their own ZIP entries. The
+accepted cost: the same shape matches a store's address on an offer card, a store number such as `Taco Bell - 031131`
+and the notifications list's event line, and those lose their debug triage text the way a merchant under `user_name`
+does. Text inputs without a table id are not judged (a rule keeps authority over an input; #1228's input subtrees are
+already all masks). A hit counts `recognizedBeltScrubs` (summary suffix,
 absent at zero) and logs one line under `Pipeline` with fixed reason tokens and the rule id only (`name-id`, `id`,
 `attribution`, `contact`, `venue`): WARN when a reason is a customer slot by construction, DEBUG when only reused ids
 fired. Accepted cost: a reused id's non-customer value (the merchant in a pickup `user_name`, the dasher's greeting,
@@ -468,7 +474,7 @@ deliberately not a `GATED_NAME_PREFIXES` key, whose keys the census authoring vo
 text), so intake masks it, the committed-corpus guard (FIX 4) flags it, and the census withholds it (one golden slot
 moved, the picker's `For John by 12:28`, from `mixed` to `withheld`). Every committed `For ` value was audited: the
 promo `For the next N days` and the produce `For loose produce, …` chrome stay outside. Pinned by
-`RecognizedCaptureBeltTest`, `CombinedRecognizedCaptureTest` (`dropoff_pre_arrival` and `dropoff_handoff` winners ×
+`RecognizedCaptureBeltTest`, `CombinedRecognizedCaptureTest` (`dropoff_navigation`, `dropoff_pre_arrival` and `dropoff_handoff` winners ×
 the issue's overlay shapes, through the production ruleset and the real `CaptureWriter`, screen plus recognized and
 UNKNOWN click envelopes, winner and parse unchanged), `CaptureBackstopCorpusTest` (raw-tree hits audited by file and
 preorder index, production hits a subset, an injected overlay masked in every recognized tree with every original node

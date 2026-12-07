@@ -245,7 +245,8 @@ object CustomerTextMarkers {
         // Was intake-only (NEVER); promoted to the runtime UNKNOWN scrub so the known instance is masked by
         // id even when the widget stops reporting editable semantics. The CLASS half is [unredactedInputNode].
         // CONTENT: seeds nothing for the census (free text, not an identity).
-        IdMarker("message_input", IdentityKind.CONTENT),
+        // #1320: it OWNS its subtree on the recognized belt — a composite box renders the draft in a child TextView.
+        IdMarker("message_input", IdentityKind.CONTENT, ownsSubtree = true),
         // #1397: the merchant's free-text pickup instructions on the pickup sheet (expanded and collapsed
         // states of one field). Usually store directions, but a fielded one named the customer, so the whole
         // node goes on an UNKNOWN frame; every pickup-section rule's `redact` masks it on a recognized one.
@@ -293,12 +294,15 @@ object CustomerTextMarkers {
      * where the value can plausibly be a name a test tag embeds (`customer_name`, `order_cx_name`,
      * `user_name`, `tvTitle`, `gift_recipient_name`, `list_communication_row_title_textview`); a chat reply (`tvLastMessage` "Ok") must not null `ok_button`, and an
      * address or content row never protects an id by its whole value.
+     * [ownsSubtree] (#1320): a text-input id whose node and every descendant the recognized belt masks, the
+     * #1228 `maskSubtree` semantics, because a composite input draws its draft in a child node.
      */
     data class IdMarker(
         val suffix: String,
         val kind: IdentityKind,
         val runtimeScrub: RuntimeScrub = RuntimeScrub.ALWAYS,
         val idProtect: Boolean = false,
+        val ownsSubtree: Boolean = false,
     )
 
     /** Whether the runtime UNKNOWN id scrub applies to an [IdMarker] (#1160 reviews TT1, ZZ1). */
@@ -632,7 +636,7 @@ object CustomerTextMarkers {
         /** A `Contact <First L>` step title ([PiiShapes.isContactNameTail]). */
         CONTACT("contact", true),
 
-        /** An id-less line directly above a city/ZIP line ([VENUE_CITY_LINE_PATTERN]). */
+        /** An id-less line directly above a city/ZIP line ([VENUE_CITY_LINE_PATTERN]), or that city line. */
         VENUE("venue", true),
     }
 
@@ -656,24 +660,25 @@ object CustomerTextMarkers {
      * [envelope], the tree after the winning rule's redact and the text-marker scrub, with [original], the tree
      * recognition read; the two have the same shape (redaction rewrites fields, never structure), so nodes are paired
      * by preorder index. Per node:
-     * - a runtime [ID_MARKERS] id, or a venue line selected on [original] (an id-less node whose next sibling's text
-     *   carries [VENUE_CITY_LINE_PATTERN]; the city line itself is left to the rule, because the same shape matches a
-     *   store's address on an offer card and a store number such as `Taco Bell - 031131`): every non-empty field that
-     *   does not already end with a mask token ([MaskTokens.endsWithMask]) becomes [CompiledRedact.REDACTED], so a rule's
+     * - a runtime [ID_MARKERS] id, or a venue pair selected on [original] (an id-less node whose next sibling's text
+     *   carries [VENUE_CITY_LINE_PATTERN], and that city line; fail closed: the same shape also matches a store's
+     *   address on an offer card and a store number such as `Taco Bell - 031131`, which lose their debug text the way
+     *   a merchant under `user_name` does): every non-empty field that does not already end with a mask token ([MaskTokens.endsWithMask]) becomes [CompiledRedact.REDACTED], so a rule's
      *   hash or kept-prefix output stays exactly as written and a raw companion field (a `state` beside a hashed
      *   `text`) is masked. Selection reads [original] because the winning rule may already have masked the city
      *   line the venue is anchored on;
+     * - an [IdMarker.ownsSubtree] id (`message_input`): the node AND every descendant, each present field that is not
+     *   exactly a mask token ([MaskTokens.isMask], the #919 input rule: a typed trailing `[redacted]` is user text);
      * - any other field: a [CustomerAttribution] line keeps `For ` and masks the rest, and a `Contact <First L>`
      *   title keeps `Contact ` and masks the rest ([PiiShapes.isContactNameTail]; `Contact support` stays).
-     * A null field stays null and an empty one empty. Text inputs are not judged here: a rule keeps its authority
-     * over an input (#919, #1228), and an input-owned subtree is already all masks. Returns the input tree object
-     * itself when nothing fired.
+     * A null field stays null and an empty one empty. Text inputs are otherwise not judged here: a rule keeps its
+     * authority over an input (#919, #1228). Returns the input tree object itself when nothing fired.
      */
     fun scrubRecognized(original: UiNode, envelope: UiNode): RecognizedScrub {
         val venue = HashSet<Int>()
         collectVenueLines(original, IntArray(1), venue)
         val reasons = EnumSet.noneOf(BeltReason::class.java)
-        val tree = scrubRecognized(envelope, venue, reasons, IntArray(1))
+        val tree = scrubRecognized(envelope, venue, reasons, IntArray(1), ownedBy = null)
         return RecognizedScrub(tree, reasons)
     }
 
@@ -687,6 +692,7 @@ object CustomerTextMarkers {
                 child.text?.let { VENUE_CITY_LINE.containsMatchIn(it) } == true
             ) {
                 out += previousIndex
+                out += childIndex
             }
             collectVenueLines(child, cursor, out)
             previous = child
@@ -694,22 +700,34 @@ object CustomerTextMarkers {
         }
     }
 
-    private fun scrubRecognized(node: UiNode, venue: Set<Int>, reasons: MutableSet<BeltReason>, cursor: IntArray): UiNode {
+    /** [ownedBy] is the reason of the nearest [IdMarker.ownsSubtree] ancestor-or-self, or null. */
+    private fun scrubRecognized(
+        node: UiNode,
+        venue: Set<Int>,
+        reasons: MutableSet<BeltReason>,
+        cursor: IntArray,
+        ownedBy: BeltReason?,
+    ): UiNode {
         val inVenue = cursor[0]++ in venue
         val idRow = runtimeIdRow(node.viewIdResourceName)
-        val wholeNode = when {
-            idRow != null -> if (idRow.kind == IdentityKind.NAME) BeltReason.NAME_ID else BeltReason.ID
-            inVenue -> BeltReason.VENUE
-            else -> null
-        }
+        val idReason = idRow?.let { if (it.kind == IdentityKind.NAME) BeltReason.NAME_ID else BeltReason.ID }
+        val owner = ownedBy ?: if (idRow?.ownsSubtree == true) idReason else null
+        val wholeNode = idReason ?: if (inVenue) BeltReason.VENUE else null
         var changed = false
         val masked = node.mapScrubbableStrings { value ->
-            maskRecognizedField(value, wholeNode, reasons).also { if (it !== value) changed = true }
+            val out = if (owner != null) maskOwnedField(value, owner, reasons) else maskRecognizedField(value, wholeNode, reasons)
+            out.also { if (it !== value) changed = true }
         }
-        val children = node.children.map { scrubRecognized(it, venue, reasons, cursor) }
+        val children = node.children.map { scrubRecognized(it, venue, reasons, cursor, owner) }
         val childrenChanged = children.indices.any { children[it] !== node.children[it] }
         if (!changed && !childrenChanged) return node
         return (if (changed) masked else node).copy(children = children)
+    }
+
+    private fun maskOwnedField(value: String?, owner: BeltReason, reasons: MutableSet<BeltReason>): String? {
+        if (value.isNullOrEmpty() || MaskTokens.isMask(value)) return value
+        reasons += owner
+        return CompiledRedact.REDACTED
     }
 
     private fun maskRecognizedField(value: String?, wholeNode: BeltReason?, reasons: MutableSet<BeltReason>): String? {
