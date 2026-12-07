@@ -1,6 +1,7 @@
 package cloud.trotter.log.gig.core.state
 
 import cloud.trotter.log.gig.domain.model.event.AppEventType
+import cloud.trotter.log.gig.domain.model.event.payload.DeclineEvidence
 import cloud.trotter.log.gig.domain.model.event.payload.OfferPayload
 import cloud.trotter.log.gig.domain.model.event.payload.OfferReceivedPayload
 import cloud.trotter.log.gig.domain.pipeline.Observation
@@ -67,6 +68,13 @@ class OfferOutcomeOnceTest {
 
     @Test fun `committed decline`() {
         assertEquals(listOf(AppEventType.OFFER_DECLINED), types(run(PF.card(1_000, "hA"), PF.decline(2_000), PF.idle(5_000))))
+    }
+
+    @Test fun `a sheet confirmed over 15 s after its one admitted frame declines once at the shift end (#1398)`() {
+        val d = run(PF.card(13_000, "hA", countdown = 44), PF.sheet(31_000), PF.idle(46_400))
+        val out = d.outcomePayloads().single()
+        assertEquals(AppEventType.OFFER_DECLINED, out.outcome)
+        assertEquals(DeclineEvidence.SHEET_WINDOW, out.declineEvidence)
     }
 
     @Test fun `latched accept through a leave, a replace and the shift end`() {

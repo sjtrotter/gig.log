@@ -79,8 +79,9 @@ data class OfferPayload(
 @Serializable
 enum class DeclineEvidence {
     /**
-     * The confirm-decline sheet, with no card frame after its last sighting: either seen shortly before a frame took
-     * the offer off the screen with time on its countdown, or standing until the expiry timer fired (#1610).
+     * The confirm-decline sheet, with no card frame after its last sighting: either seen before a frame took the
+     * offer off the screen with time on its countdown (however long the sheet stood, #1398), or standing until the
+     * expiry timer fired (#1610).
      */
     SHEET_WINDOW,
 }

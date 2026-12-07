@@ -87,9 +87,11 @@ data class PendingOffer(
     val firstEvalLandedAt: Long? = null,
     /**
      * When the platform's confirm-decline sheet was LAST observed over this presentation
-     * (#1104/#1114; every sighting overwrites it), preserved across enrich-as-variant. Never a
-     * commit: #1119 S2 reads it only at the leave, where a recent sighting with no later card frame
-     * ([lastCardFrameAt]) DEMOTES the pooled offer — it stays recorded but can never be linked.
+     * (#1104/#1114; every admitted sighting overwrites it), preserved across enrich-as-variant. The
+     * frame gate admits an unchanged sheet once, so this can be the sheet's first frame, not its
+     * last (#1398): its age is never read. Never a commit: #1119 S2 reads it only at the leave,
+     * where a sighting with no later card frame ([lastCardFrameAt]) DEMOTES the pooled offer — it
+     * stays recorded but can never be linked.
      */
     val declineSheetSeenAt: Long? = null,
     /**
