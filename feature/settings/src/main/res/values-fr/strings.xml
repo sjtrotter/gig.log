@@ -34,6 +34,10 @@
     <string name="data_export_log_success_format">giglog-bug-report.txt exporté. Informations privées retirées de %1$d lignes.</string>
     <string name="data_export_log_failed_read">Impossible de lire le journal de l\'app.</string>
     <string name="data_export_log_failed_write">Impossible d\'enregistrer le rapport de bug dans ce dossier. Réessayez avec un autre dossier.</string>
+    <string name="data_export_replace_title">Remplacer l\'export précédent ?</string>
+    <string name="data_export_replace_names">Déjà dans ce dossier : %1$s</string>
+    <string name="data_export_replace">Remplacer</string>
+    <string name="data_export_replace_cancel">Annuler</string>
     <string name="consent_title">Automatisation et consentement</string>
     <string name="consent_disclosure_heading">Appuis que gig.log peut faire</string>
     <string name="consent_disclosure_body">Chaque appui automatique reste désactivé jusqu\'à ce que vous l\'autorisiez, et gig.log redemande quand ses instructions pour trouver ce bouton changent. Vos propres appuis sur Accept et Decline fonctionnent dans les deux cas.</string>

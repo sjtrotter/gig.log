@@ -8,6 +8,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -57,7 +60,7 @@ import java.time.ZoneOffset
  * a varying, regional, unknown or covered slot is greyed with no word and no confirm control; any row takes a label;
  * Send stays off until something is chosen. The waiting list on Screen reviews turns a screen ready at the UTC day
  * boundary from the clock alone (Reactive UI rules 2 and 6). #1627: the Ask the developer button, its sheet and the
- * message after asking. Every value is fictional.
+ * message after asking. #1449: Delete asks first. Every value is fictional.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w411dp-h2000dp-420dpi")
@@ -139,6 +142,44 @@ class ContributorReviewScreenTest {
         send.performClick()
         assertEquals(setOf("root/0/text"), sent.single().confirmed)
         assertEquals(mapOf("root/4/text" to ContributorRole.TOTAL_PAY), sent.single().roles)
+    }
+
+    @Test fun `Delete asks first, Cancel keeps the review, and a review that goes away closes the question`() {
+        var deletes = 0
+        val state = mutableStateOf(ready())
+        compose.setContent {
+            GigLogTheme {
+                ContributorReviewContent(
+                    state = state.value, onBack = {}, onToggle = {}, onRole = { _, _ -> }, onSend = {}, onDelete = { deletes++ },
+                )
+            }
+        }
+        val question = string(SettingsR.string.census_review_screen_delete_confirmation)
+        val delete = string(SettingsR.string.census_review_screen_delete)
+        val confirm = compose.onNode(hasText(delete) and hasAnyAncestor(isDialog()))
+
+        compose.onNodeWithText(delete).performClick()
+        compose.onNodeWithText(question).assertExists()
+        assertEquals(0, deletes)
+        compose.onNodeWithText(string(SettingsR.string.census_review_screen_delete_cancel)).performClick()
+        compose.onNodeWithText(question).assertDoesNotExist()
+        compose.onNodeWithTag(rowTag("root/0/text")).assertExists()
+        assertEquals(0, deletes)
+
+        compose.onNodeWithText(delete).performClick()
+        confirm.performClick()
+        compose.onNodeWithText(question).assertDoesNotExist()
+        assertEquals(1, deletes)
+
+        compose.onNodeWithText(delete).performClick()
+        compose.onNodeWithText(question).assertExists()
+        state.value = ReviewUiState(phase = ReviewPhase.NOT_ALLOWED)
+        compose.waitForIdle()
+        compose.onNodeWithText(question).assertDoesNotExist()
+        state.value = ready()
+        compose.waitForIdle()
+        compose.onNodeWithText(question).assertDoesNotExist()
+        assertEquals(1, deletes)
     }
 
     @Test fun `a lost word and a missing release are said, and a shift hides the review`() {

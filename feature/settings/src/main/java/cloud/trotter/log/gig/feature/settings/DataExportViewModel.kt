@@ -60,6 +60,12 @@ class DataExportViewModel @Inject constructor(
         data class Success(val filesWritten: Int) : ExportState
 
         /**
+         * #1449: the chosen folder already holds [names], which the export would replace. Nothing in the folder is
+         * touched until [confirmReplace]; [cancelReplace] leaves it as it was.
+         */
+        data class ConfirmReplace(val names: List<String>) : ExportState
+
+        /**
          * #1448: which step failed, never the exception. The screen says it in plain words; the exception's class
          * goes to the log only (#944: a platform message can embed the SAF folder URI, a user path).
          */
@@ -73,6 +79,9 @@ class DataExportViewModel @Inject constructor(
         /** [scrubbedLines] = INFO+ lines the sink-gate redacted (surfaced for honesty). */
         data class Success(val scrubbedLines: Int) : LogExportState
 
+        /** #1449: the chosen folder already holds the bug report ([names]); nothing is touched until [confirmLogReplace]. */
+        data class ConfirmReplace(val names: List<String>) : LogExportState
+
         /** Which step failed, as [ExportState.Error]. */
         data class Error(val failure: ExportFailure) : LogExportState
     }
@@ -83,28 +92,68 @@ class DataExportViewModel @Inject constructor(
     private val _logState = MutableStateFlow<LogExportState>(LogExportState.Idle)
     val logState = _logState.asStateFlow()
 
-    /** Export all-time analytics into the SAF directory [treeUri] as five CSV files. */
+    /** What an export read, held with its folder while the dasher decides whether to replace the files there. */
+    private class PendingWrite<T>(val treeUri: Uri, val content: T)
+
+    /** The bug report's text and how many lines the sink redacted, held between reading and writing. */
+    private class LogContent(val text: String, val scrubbedLines: Int)
+
+    private var pendingCsv: PendingWrite<CsvExporter.Bundle>? = null
+    private var pendingLog: PendingWrite<LogContent>? = null
+
+    /**
+     * Export all-time analytics into the SAF directory [treeUri] as five CSV files. When the folder already holds any
+     * of them, the state asks first ([ExportState.ConfirmReplace]) and nothing is deleted or written yet.
+     */
     fun export(treeUri: Uri) {
         if (_state.value == ExportState.InProgress) return
+        pendingCsv = null
+        runCsv {
+            // Whole build (DB reads + string assembly) AND write off the main thread.
+            val bundle = withContext(ioDispatcher) {
+                exportStep(ExportFailure.READ) {
+                    analyticsRepository.buildCsvExport(
+                        zone = ZoneId.systemDefault(),
+                        generatedAtMillis = System.currentTimeMillis(),
+                        expenses = ledgerRepository.allExpenses(),
+                        fuel = ledgerRepository.allFuel(),
+                        dashVehicles = DashVehicles.perDash(dashVehicleRepository.stamps.first()),
+                        vehicles = garageRepository.garage.first().let { if (it.readable) it.vehicles else emptyList() },
+                    )
+                }
+            }
+            val existing = withContext(ioDispatcher) {
+                exportStep(ExportFailure.WRITE) { existingNames(treeUri, csvFiles(bundle).map { it.first }) }
+            }
+            if (existing.isEmpty()) {
+                writeCsv(treeUri, bundle)
+            } else {
+                pendingCsv = PendingWrite(treeUri, bundle)
+                ExportState.ConfirmReplace(existing)
+            }
+        }
+    }
+
+    /** #1449: replace the files [export] found, with what it read. */
+    fun confirmReplace() {
+        val pending = pendingCsv ?: return
+        if (_state.value !is ExportState.ConfirmReplace) return
+        pendingCsv = null
+        runCsv { writeCsv(pending.treeUri, pending.content) }
+    }
+
+    /** #1449: keep the folder as it is; nothing was deleted or written. */
+    fun cancelReplace() {
+        if (_state.value !is ExportState.ConfirmReplace) return
+        pendingCsv = null
+        _state.value = ExportState.Idle
+    }
+
+    private fun runCsv(block: suspend () -> ExportState) {
         _state.value = ExportState.InProgress
         viewModelScope.launch {
             _state.value = try {
-                // Whole build (DB reads + string assembly) AND write off the main thread.
-                val count = withContext(ioDispatcher) {
-                    val bundle = exportStep(ExportFailure.READ) {
-                        analyticsRepository.buildCsvExport(
-                            zone = ZoneId.systemDefault(),
-                            generatedAtMillis = System.currentTimeMillis(),
-                            expenses = ledgerRepository.allExpenses(),
-                            fuel = ledgerRepository.allFuel(),
-                            dashVehicles = DashVehicles.perDash(dashVehicleRepository.stamps.first()),
-                            vehicles = garageRepository.garage.first().let { if (it.readable) it.vehicles else emptyList() },
-                        )
-                    }
-                    exportStep(ExportFailure.WRITE) { writeBundle(treeUri, bundle) }
-                }
-                Timber.tag("Export").i("CSV export wrote %d files", count)
-                ExportState.Success(count)
+                block()
             } catch (e: ExportStepException) {
                 // P7: ERROR ships in exported bug reports. Platform exception messages can embed the SAF folder
                 // URI (a user path), so the step and the exception CLASS only.
@@ -114,7 +163,14 @@ class DataExportViewModel @Inject constructor(
         }
     }
 
+    private suspend fun writeCsv(treeUri: Uri, bundle: CsvExporter.Bundle): ExportState {
+        val count = withContext(ioDispatcher) { exportStep(ExportFailure.WRITE) { writeBundle(treeUri, bundle) } }
+        Timber.tag("Export").i("CSV export wrote %d files", count)
+        return ExportState.Success(count)
+    }
+
     fun reset() {
+        pendingCsv = null
         _state.value = ExportState.Idle
     }
 
@@ -131,21 +187,48 @@ class DataExportViewModel @Inject constructor(
      */
     fun exportLog(treeUri: Uri) {
         if (_logState.value == LogExportState.InProgress) return
+        pendingLog = null
+        runLog {
+            val scrubbed = logRepository.autoScrubbedLineCount
+            val content = withContext(ioDispatcher) {
+                exportStep(ExportFailure.READ) {
+                    val body = logRepository.shareableLogContents()
+                    val receipts = consentReceiptsSection(storedReceiptLines(), logRepository::scrubForExport)
+                    LogContent(buildLogFile(body, scrubbed, receipts), scrubbed)
+                }
+            }
+            val existing = withContext(ioDispatcher) {
+                exportStep(ExportFailure.WRITE) { existingNames(treeUri, listOf(LOG_FILENAME)) }
+            }
+            if (existing.isEmpty()) {
+                writeLog(treeUri, content)
+            } else {
+                pendingLog = PendingWrite(treeUri, content)
+                LogExportState.ConfirmReplace(existing)
+            }
+        }
+    }
+
+    /** #1449: replace the bug report [exportLog] found, with what it read. */
+    fun confirmLogReplace() {
+        val pending = pendingLog ?: return
+        if (_logState.value !is LogExportState.ConfirmReplace) return
+        pendingLog = null
+        runLog { writeLog(pending.treeUri, pending.content) }
+    }
+
+    /** #1449: keep the folder's bug report; nothing was deleted or written. */
+    fun cancelLogReplace() {
+        if (_logState.value !is LogExportState.ConfirmReplace) return
+        pendingLog = null
+        _logState.value = LogExportState.Idle
+    }
+
+    private fun runLog(block: suspend () -> LogExportState) {
         _logState.value = LogExportState.InProgress
         viewModelScope.launch {
-            val scrubbed = logRepository.autoScrubbedLineCount
             _logState.value = try {
-                withContext(ioDispatcher) {
-                    val content = exportStep(ExportFailure.READ) {
-                        val body = logRepository.shareableLogContents()
-                        val receipts = consentReceiptsSection(storedReceiptLines(), logRepository::scrubForExport)
-                        buildLogFile(body, scrubbed, receipts)
-                    }
-                    exportStep(ExportFailure.WRITE) { writeSingleFile(treeUri, LOG_FILENAME, "text/plain", content) }
-                }
-                // P7: counts only — never the log body. Non-zero scrub count is itself signal.
-                Timber.tag("Export").i("Bug-report log exported (auto-scrubbed=%d)", scrubbed)
-                LogExportState.Success(scrubbed)
+                block()
             } catch (e: ExportStepException) {
                 // P7 + #944: the step and the exception CLASS only — a message can embed the SAF folder URI.
                 Timber.tag("Export").e("Log export failed at %s: %s", e.failure, e.cause.javaClass.simpleName)
@@ -154,7 +237,17 @@ class DataExportViewModel @Inject constructor(
         }
     }
 
+    private suspend fun writeLog(treeUri: Uri, content: LogContent): LogExportState {
+        withContext(ioDispatcher) {
+            exportStep(ExportFailure.WRITE) { writeSingleFile(treeUri, LOG_FILENAME, "text/plain", content.text) }
+        }
+        // P7: counts only — never the log body. Non-zero scrub count is itself signal.
+        Timber.tag("Export").i("Bug-report log exported (auto-scrubbed=%d)", content.scrubbedLines)
+        return LogExportState.Success(content.scrubbedLines)
+    }
+
     fun resetLog() {
+        pendingLog = null
         _logState.value = LogExportState.Idle
     }
 
@@ -222,19 +315,22 @@ class DataExportViewModel @Inject constructor(
         } ?: error("Could not open $name for writing")
     }
 
+    /** Each CSV's file name and content, in write order. */
+    private fun csvFiles(bundle: CsvExporter.Bundle) = listOf(
+        CsvExporter.DELIVERIES_FILENAME to bundle.deliveriesCsv,
+        CsvExporter.SESSIONS_FILENAME to bundle.sessionsCsv,
+        CsvExporter.SUMMARY_FILENAME to bundle.summaryCsv,
+        CsvExporter.EXPENSES_FILENAME to bundle.expensesCsv,
+        CsvExporter.FUEL_FILENAME to bundle.fuelCsv,
+    )
+
     /** Writes the five CSVs into the tree, overwriting same-named files. Returns files written. */
     private fun writeBundle(treeUri: Uri, bundle: CsvExporter.Bundle): Int {
         val resolver = context.contentResolver
         val treeDocId = DocumentsContract.getTreeDocumentId(treeUri)
         val dirUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, treeDocId)
         var written = 0
-        listOf(
-            CsvExporter.DELIVERIES_FILENAME to bundle.deliveriesCsv,
-            CsvExporter.SESSIONS_FILENAME to bundle.sessionsCsv,
-            CsvExporter.SUMMARY_FILENAME to bundle.summaryCsv,
-            CsvExporter.EXPENSES_FILENAME to bundle.expensesCsv,
-            CsvExporter.FUEL_FILENAME to bundle.fuelCsv,
-        ).forEach { (name, content) ->
+        csvFiles(bundle).forEach { (name, content) ->
             // Replace any prior export of the same name so re-exporting isn't cumulative clutter.
             deleteIfExists(treeUri, treeDocId, name)
             val fileUri = DocumentsContract.createDocument(resolver, dirUri, "text/csv", name)
@@ -247,25 +343,26 @@ class DataExportViewModel @Inject constructor(
         return written
     }
 
+    /** #1449: which of [names] the folder already holds, in [names]' order. Reads the listing only; deletes nothing. */
+    private fun existingNames(treeUri: Uri, names: List<String>): List<String> {
+        val present = childDocuments(treeUri, DocumentsContract.getTreeDocumentId(treeUri)).mapTo(HashSet()) { it.second }
+        return names.filter { it in present }
+    }
+
+    /** The folder's direct children as (document id, display name); empty when the provider returns no listing. */
+    private fun childDocuments(treeUri: Uri, treeDocId: String): List<Pair<String, String?>> {
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, treeDocId)
+        val projection = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+        return context.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+            buildList { while (cursor.moveToNext()) add(cursor.getString(0) to cursor.getString(1)) }
+        }.orEmpty()
+    }
+
     /** Best-effort delete of a prior same-named file in the tree so we overwrite, not duplicate. */
     private fun deleteIfExists(treeUri: Uri, treeDocId: String, displayName: String) {
-        val resolver = context.contentResolver
-        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, treeDocId)
         runCatching {
-            resolver.query(
-                childrenUri,
-                arrayOf(
-                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                ),
-                null, null, null,
-            )?.use { cursor ->
-                while (cursor.moveToNext()) {
-                    if (cursor.getString(1) == displayName) {
-                        val childUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, cursor.getString(0))
-                        DocumentsContract.deleteDocument(resolver, childUri)
-                    }
-                }
+            childDocuments(treeUri, treeDocId).filter { it.second == displayName }.forEach { (id, _) ->
+                DocumentsContract.deleteDocument(context.contentResolver, DocumentsContract.buildDocumentUriUsingTree(treeUri, id))
             }
         }
     }

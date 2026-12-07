@@ -64,6 +64,7 @@
     <string name="wizard_vehicle_choice_add_title">Ajouter un nouveau véhicule</string>
     <string name="wizard_vehicle_choice_add_desc">Ajoute un véhicule avec ces données et en fait le véhicule actif. %1$s reste dans Garage sans changement.</string>
     <string name="economy_settings_vehicle_costs_format">Coûts du véhicule : %1$s</string>
+    <string name="economy_settings_reset_confirmation">Réinitialiser les prix du carburant et de l\'électricité, le forfait téléphonique et les estimations de temps ? Les coûts de chaque véhicule restent.</string>
     <!-- #1448 -->
     <string name="home_today_could_not_load_what">les chiffres d\'aujourd\'hui</string>
     <string name="garage_could_not_load_what">les véhicules enregistrés</string>

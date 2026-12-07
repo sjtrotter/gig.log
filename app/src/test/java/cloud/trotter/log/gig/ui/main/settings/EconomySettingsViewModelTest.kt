@@ -125,6 +125,21 @@ class EconomySettingsViewModelTest {
         verify(garage, never()).updateProfile(any(), any<(VehicleProfile) -> VehicleProfile>())
     }
 
+    /** #1449: a confirmed reset that fails keeps its recovery path: Retry runs the same reset again. */
+    @Test fun `a failed reset reports Retry and retry runs the reset again`() = runTest {
+        var attempts = 0
+        whenever(preferences.resetSharedEconomyDefaults()).doSuspendableAnswer {
+            if (++attempts == 1) throw IllegalStateException()
+        }
+        val vm = model()
+        assertEquals(GarageWriteFailure.RETRY, vm.resetDefaults())
+        assertEquals(GarageWriteFailure.RETRY, vm.failure.value)
+        vm.retry()
+        runCurrent()
+        assertEquals(GarageWriteFailure.NONE, vm.awaitIdle())
+        assertEquals(2, attempts)
+    }
+
     @Test fun `a failed shared write prevents leave until retry or discard`() = runTest {
         whenever(preferences.updatePhoneTotal(eq(125.0), any())).thenThrow(IllegalStateException())
         val vm = model()

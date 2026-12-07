@@ -23,7 +23,7 @@ import cloud.trotter.log.gig.feature.settings.R as SettingsR
 
 /**
  * #1448: a failed export says which step failed in plain words, with no exception name, and its Retry opens that
- * export's folder picker again.
+ * export's folder picker again. #1449: a folder that already holds an export's files asks once, naming them.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -33,16 +33,39 @@ class DataExportScreenTest {
     private val context = RuntimeEnvironment.getApplication()
     private var csvPicks = 0
     private var logPicks = 0
+    private val answers = mutableListOf<String>()
 
     private fun show(state: ExportState, logState: LogExportState) {
         compose.setContent {
             GigLogTheme {
                 DataExportContent(
                     state = state, logState = logState,
-                    onExportCsv = { csvPicks++ }, onExportLog = { logPicks++ }, onBack = {},
+                    onExportCsv = { csvPicks++ }, onExportLog = { logPicks++ },
+                    onConfirmReplace = { answers += "csv replace" }, onCancelReplace = { answers += "csv cancel" },
+                    onConfirmLogReplace = { answers += "log replace" }, onCancelLogReplace = { answers += "log cancel" },
+                    onBack = {},
                 )
             }
         }
+    }
+
+    @Test fun `a folder with earlier CSVs asks once, naming only the files it replaces`() {
+        show(ExportState.ConfirmReplace(listOf("deliveries.csv", "summary.csv")), LogExportState.Idle)
+
+        compose.onNodeWithText(context.getString(SettingsR.string.data_export_replace_title)).assertExists()
+        compose.onNodeWithText(context.getString(SettingsR.string.data_export_replace_names, "deliveries.csv, summary.csv"))
+            .assertExists()
+        compose.onNodeWithText(context.getString(SettingsR.string.data_export_replace_cancel)).performClick()
+        compose.onNodeWithText(context.getString(SettingsR.string.data_export_replace)).performClick()
+        assertEquals(listOf("csv cancel", "csv replace"), answers)
+    }
+
+    @Test fun `a folder with an earlier bug report asks before replacing it`() {
+        show(ExportState.Idle, LogExportState.ConfirmReplace(listOf("giglog-bug-report.txt")))
+
+        compose.onNodeWithText(context.getString(SettingsR.string.data_export_replace_names, "giglog-bug-report.txt")).assertExists()
+        compose.onNodeWithText(context.getString(SettingsR.string.data_export_replace)).performClick()
+        assertEquals(listOf("log replace"), answers)
     }
 
     @Test fun `failed exports offer recovery in plain words`() {

@@ -53,6 +53,9 @@ home/empty 1078 2399
 settings/garage-loading 1078 2399
 settings/garage-unreadable 1078 2399
 settings/export-failed 1078 2399
+settings/export-replace-confirm 1078 2399
+settings/costs-reset-confirm 1078 2399
+settings/census-review-delete-confirm 1078 2399
 recap/week 1078 2399
 recap/week-font-200 1078 2399
 recap/past-week 1078 2399
