@@ -34,6 +34,10 @@
     <string name="data_export_log_success_format">Se exportó giglog-bug-report.txt. Datos privados quitados de %1$d líneas.</string>
     <string name="data_export_log_failed_read">No se pudo leer el registro de la app.</string>
     <string name="data_export_log_failed_write">No se pudo guardar el informe de errores en esa carpeta. Reintenta con otra carpeta.</string>
+    <string name="data_export_replace_title">¿Reemplazar la exportación anterior?</string>
+    <string name="data_export_replace_names">En esta carpeta ya hay: %1$s</string>
+    <string name="data_export_replace">Reemplazar</string>
+    <string name="data_export_replace_cancel">Cancelar</string>
     <string name="consent_title">Automatización y consentimiento</string>
     <string name="consent_disclosure_heading">Toques que gig.log puede hacer</string>
     <string name="consent_disclosure_body">Cada toque automático queda desactivado hasta que lo permitas, y gig.log vuelve a preguntar cuando cambian sus instrucciones para encontrar ese botón. Tus propios toques en Accept y Decline funcionan en ambos casos.</string>

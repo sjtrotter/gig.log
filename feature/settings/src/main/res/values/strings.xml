@@ -42,6 +42,11 @@
     <string name="data_export_log_success_format">Exported giglog-bug-report.txt. Private details removed from %1$d lines.</string>
     <string name="data_export_log_failed_read">Couldn\'t read the app\'s log.</string>
     <string name="data_export_log_failed_write">Couldn\'t save the bug report to that folder. Retry with another folder.</string>
+    <!-- The chosen folder already holds this export's files; %1$s lists their names, for example "deliveries.csv, summary.csv". -->
+    <string name="data_export_replace_title">Replace earlier export?</string>
+    <string name="data_export_replace_names">Already in this folder: %1$s</string>
+    <string name="data_export_replace">Replace</string>
+    <string name="data_export_replace_cancel">Cancel</string>
     <string name="consent_title">Automation &amp; consent</string>
     <string name="consent_disclosure_heading">Taps gig.log may make</string>
     <string name="consent_disclosure_body">Each automatic tap stays off until you allow it, and gig.log asks again when its instructions for finding that button change. Your own Accept and Decline presses work either way.</string>

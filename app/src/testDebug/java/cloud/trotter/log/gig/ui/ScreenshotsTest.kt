@@ -581,7 +581,8 @@ class ScreenshotsTest(private val theme: String) {
         DataExportContent(
             state = DataExportViewModel.ExportState.Error(ExportFailure.WRITE),
             logState = DataExportViewModel.LogExportState.Error(ExportFailure.READ),
-            onExportCsv = {}, onExportLog = {}, onBack = {},
+            onExportCsv = {}, onExportLog = {}, onConfirmReplace = {}, onCancelReplace = {},
+            onConfirmLogReplace = {}, onCancelLogReplace = {}, onBack = {},
         )
     }
 

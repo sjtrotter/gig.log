@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -63,6 +64,10 @@ fun DataExportScreen(
         logState = logState,
         onExportCsv = { viewModel.reset(); pickFolder.launch(null) },
         onExportLog = { viewModel.resetLog(); pickLogFolder.launch(null) },
+        onConfirmReplace = viewModel::confirmReplace,
+        onCancelReplace = viewModel::cancelReplace,
+        onConfirmLogReplace = viewModel::confirmLogReplace,
+        onCancelLogReplace = viewModel::cancelLogReplace,
         onBack = onBack,
     )
 }
@@ -70,6 +75,7 @@ fun DataExportScreen(
 /**
  * The export screen, stateless: each export's button, then its progress, result or failure (#1448). A failure names
  * the step in plain words and offers Retry, which opens the folder picker again; the exception stays in the log.
+ * A folder that already holds an export's files asks once before they are replaced (#1449).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -78,8 +84,17 @@ fun DataExportContent(
     logState: DataExportViewModel.LogExportState,
     onExportCsv: () -> Unit,
     onExportLog: () -> Unit,
+    onConfirmReplace: () -> Unit,
+    onCancelReplace: () -> Unit,
+    onConfirmLogReplace: () -> Unit,
+    onCancelLogReplace: () -> Unit,
     onBack: () -> Unit,
 ) {
+    if (state is DataExportViewModel.ExportState.ConfirmReplace) {
+        ReplaceFilesDialog(state.names, onConfirm = onConfirmReplace, onDismiss = onCancelReplace)
+    } else if (logState is DataExportViewModel.LogExportState.ConfirmReplace) {
+        ReplaceFilesDialog(logState.names, onConfirm = onConfirmLogReplace, onDismiss = onCancelLogReplace)
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -144,7 +159,7 @@ fun DataExportContent(
                     },
                     onRetry = onExportCsv,
                 )
-                DataExportViewModel.ExportState.Idle -> Unit
+                is DataExportViewModel.ExportState.ConfirmReplace, DataExportViewModel.ExportState.Idle -> Unit
             }
 
             Spacer(Modifier.height(32.dp))
@@ -191,12 +206,24 @@ fun DataExportContent(
                     },
                     onRetry = onExportLog,
                 )
-                DataExportViewModel.LogExportState.Idle -> Unit
+                is DataExportViewModel.LogExportState.ConfirmReplace, DataExportViewModel.LogExportState.Idle -> Unit
             }
 
             Spacer(Modifier.height(16.dp))
         }
     }
+}
+
+/** The export's own file names already in the chosen folder; Replace writes over them, Cancel leaves them. */
+@Composable
+private fun ReplaceFilesDialog(names: List<String>, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.data_export_replace_title)) },
+        text = { Text(stringResource(R.string.data_export_replace_names, names.joinToString(", "))) },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.data_export_replace_cancel)) } },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.data_export_replace)) } },
+    )
 }
 
 /** One failure line in the error colour, then Retry. */

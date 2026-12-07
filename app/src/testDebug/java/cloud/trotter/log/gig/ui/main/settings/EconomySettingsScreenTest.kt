@@ -5,6 +5,7 @@ import cloud.trotter.feed.contract.FeedRefusal
 import cloud.trotter.log.gig.core.data.feed.FeedError
 import cloud.trotter.log.gig.core.data.feed.FeedState
 import cloud.trotter.log.gig.core.data.fuel.FuelPriceRepository
+import cloud.trotter.log.gig.R
 import cloud.trotter.log.gig.core.datastore.settings.StoredPreference
 import cloud.trotter.log.gig.core.designsystem.time.LocalNowProvider
 import cloud.trotter.log.gig.domain.fuel.FuelArea
@@ -33,6 +34,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.*
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.time.Clock
 import java.time.Instant
@@ -152,6 +154,51 @@ class EconomySettingsScreenTest {
         compose.onNodeWithText("Lines saved").assertDoesNotExist()
     }
 
+    /** #1449: Reset clears Undo and unfinished edits, so it asks first; Cancel keeps both, Confirm resets once. */
+    @Test fun `reset waits for confirmation`() {
+        val economy = MutableStateFlow(UserEconomy(phonePlanTotal = 125.0, phonePlanLines = 2, phoneBusinessPercent = 45.0))
+        val preferences: AppPreferencesRepository = mock<AppPreferencesRepository> {
+            on { userEconomy } doReturn economy
+            on { isGasPriceAuto } doReturn flowOf(false)
+        }.stubFuelPrice()
+        runBlocking {
+            whenever(preferences.updatePhoneLines(any(), any())).doAnswer {
+                val previous = economy.value.phonePlanLines
+                economy.value = economy.value.copy(phonePlanLines = it.getArgument<Int>(0))
+                StoredPreference(previous, true)
+            }
+            whenever(preferences.updatePhoneTotal(any(), any())).doAnswer {
+                val previous = economy.value.phonePlanTotal
+                economy.value = economy.value.copy(phonePlanTotal = it.getArgument<Double>(0))
+                StoredPreference(previous, true)
+            }
+        }
+        show(null, preferences)
+        compose.onNodeWithText("Phone & data").performScrollTo().performClick()
+        val lines = compose.onNode(hasSetTextAction() and hasText("Lines"))
+        lines.performScrollTo().performTextReplacement("3")
+        lines.performImeAction()
+        compose.onNodeWithText("Lines saved").assertIsDisplayed()
+        val total = compose.onNode(hasSetTextAction() and hasText("Plan total"))
+        total.performScrollTo().performTextReplacement("140")
+
+        val question = RuntimeEnvironment.getApplication().getString(R.string.economy_settings_reset_confirmation)
+        compose.onNodeWithText("Reset to estimates").performClick()
+        compose.onNodeWithText(question).assertExists()
+        runBlocking { verify(preferences, never()).resetSharedEconomyDefaults() }
+        compose.onNode(hasText("Cancel") and hasAnyAncestor(isDialog())).performClick()
+        compose.onNodeWithText(question).assertDoesNotExist()
+        total.assertTextContains("140")
+        assertNotNull(vm.lastSaveUndo.value)
+        runBlocking { verify(preferences, never()).resetSharedEconomyDefaults() }
+
+        compose.onNodeWithText("Reset to estimates").performClick()
+        compose.onNode(hasText("Reset to estimates") and hasAnyAncestor(isDialog())).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(question).assertDoesNotExist()
+        runBlocking { verify(preferences, times(1)).resetSharedEconomyDefaults() }
+        assertNull(vm.lastSaveUndo.value)
+    }
 
     // --- the fuel price area and the source line ---
 

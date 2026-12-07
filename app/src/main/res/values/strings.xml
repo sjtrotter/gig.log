@@ -846,6 +846,7 @@
     <string name="vehicle_facts_registration">Extra registration</string>
     <string name="vehicle_details_reset">Reset to estimates</string>
     <string name="vehicle_details_reset_confirmation">Reset this vehicle\'s costs to the estimates? Its name, type and fuel economy stay.</string>
+    <string name="economy_settings_reset_confirmation">Reset the gas and electricity prices, phone plan and time estimates? Each vehicle\'s costs stay.</string>
     <string name="economy_shared_gas_price">Gas price</string>
     <string name="economy_shared_auto_gas_price">Auto gas price</string>
     <!-- The Costs screen's fuel price area (Settings > Costs). The area is chosen on the phone and never sent. -->

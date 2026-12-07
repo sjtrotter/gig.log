@@ -42,6 +42,8 @@
     <string name="census_review_screen_send">Send</string>
     <string name="census_review_screen_sending">Sending</string>
     <string name="census_review_screen_delete">Delete</string>
+    <string name="census_review_screen_delete_confirmation">Delete this review from the phone? It can\'t be sent after that.</string>
+    <string name="census_review_screen_delete_cancel">Cancel</string>
     <string name="census_review_screen_ask">Ask the developer</string>
 
     <string name="census_review_key_text">Text</string>
