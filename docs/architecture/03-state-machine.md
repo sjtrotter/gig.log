@@ -343,8 +343,10 @@ grace carries `absorbedRetireSince` across recovery, pinned by `StateManagerV2Re
 `OdometerArbiter.demand(state)` (the live session ids and whether GPS should run: any live session moving → on,
 every live session parked at an arrived task → paused, none → off; paused and grace-window sessions are live) to
 `OdometerControl.onStateInstalled` right after each live `_state.value` write, before the step's effects are
-enqueued, and once for the final restored state in `finishRestore` (`restored = true`), never for a replayed tail
-step. The level replaces the #438 B5 edge diff (`diffCrossPlatform`) and the first-live-observation recovery
+enqueued, and for the restored state in `finishRestore` (`restored = true`), never for a replayed tail step. The
+restored demand is taken from the folded state and handed over BEFORE the `awaitProcessed` drain barrier, so a
+worker wedged during the replay cannot keep a live shift's GPS off; the cleaned state's demand follows only if the
+hygiene changed it. No live demand can overtake it: the event loop starts after the restore returns. The level replaces the #438 B5 edge diff (`diffCrossPlatform`) and the first-live-observation recovery
 reconcile (`recoveryReconcilePending`), both removed with the four odometer effects. The call never suspends; the
 `:app` implementation queues each distinct demand on its own worker (§4).
 

@@ -54,11 +54,18 @@ class OdometerRecorder internal constructor(
 
     private val work = Channel<Work>(Channel.UNLIMITED)
 
-    /** The last demand handed over; read and written only by the state manager's event loop. */
-    private var offered: OdometerDemand? = null
+    /**
+     * The last demand installed without a failure; written by the worker only after a successful install, so a failed
+     * one is retried by the next identical demand.
+     */
+    @Volatile
+    private var applied: OdometerDemand? = null
 
     // Worker-only from here.
     private val live = LinkedHashSet<String>()
+
+    /** Sessions handed over in a restored demand and not yet installed: they are restored, never anchored anew. */
+    private val restoring = HashSet<String>()
     private var expected = false
     private var heartbeat: Job? = null
 
@@ -80,29 +87,35 @@ class OdometerRecorder internal constructor(
     }
 
     override fun onStateInstalled(demand: OdometerDemand, restored: Boolean) {
-        if (!restored && demand == offered) return
-        offered = demand
+        if (!restored && demand == applied) return
         work.trySend(Work.Install(demand, restored))
     }
 
     private suspend fun install(demand: OdometerDemand, restored: Boolean) {
+        if (restored) {
+            restoring.addAll(demand.liveSessionIds)
+        } else if (demand == applied) {
+            return
+        }
         odometer.awaitLoaded()
         val started = demand.liveSessionIds.filterNot { it in live }
         val ended = live.filterNot { it in demand.liveSessionIds }
         for (id in started) {
-            if (!restored) {
+            if (id !in restoring) {
                 odometer.anchorSession(id)
             } else if (odometer.restoreSessionAnchor(id) == null) {
                 Timber.tag(TAG).w("Odometer anchor missing for restored session %s — its miles cannot be measured", id)
             }
         }
+        expected = demand.tracking
+        if (demand.liveSessionIds.isEmpty()) gps.shutDown() else gps.track(demand.tracking)
         live.removeAll(ended.toSet())
         live.addAll(started)
-        expected = demand.tracking
-        if (live.isEmpty()) gps.shutDown() else gps.track(demand.tracking)
-        started.forEach { reading(if (restored) "resume" else "start", it) }
+        started.forEach { reading(if (it in restoring) "resume" else "start", it) }
         ended.forEach { reading("end", it) }
+        restoring.clear()
         scheduleHeartbeat()
+        applied = demand
     }
 
     private fun scheduleHeartbeat() {

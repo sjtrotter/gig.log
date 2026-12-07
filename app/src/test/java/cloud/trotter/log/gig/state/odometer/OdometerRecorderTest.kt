@@ -6,6 +6,7 @@ import cloud.trotter.log.gig.test.util.RecordingTree
 import cloud.trotter.log.gig.test.util.ReplayEdges
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -73,6 +74,26 @@ class OdometerRecorderTest {
         rig.install("A")
         assertEquals(listOf("track true"), rig.gps.calls)
         assertEquals(1, tree.records.count { it.priority == Log.INFO && it.message.startsWith("Odometer start") })
+        rig.stop()
+    }
+
+    @Test
+    fun `a failed install is retried by the next identical demand and keeps its anchor`() = runTest {
+        val rig = OdometerTestRig(this)
+        rig.gps.failNextTrack = true
+        rig.install("A")
+        assertNull("the failed install left GPS off", rig.repo.trackingRun)
+        val anchor = rig.repo.sessionAnchorMeters("A")!!
+
+        rig.install("A")
+        assertNotNull("the same demand again is not discarded", rig.repo.trackingRun)
+        assertEquals("the retry does not re-anchor", anchor, rig.repo.sessionAnchorMeters("A")!!, 0.0)
+        assertEquals(listOf("track true", "track true"), rig.gps.calls)
+        assertEquals(1, tree.records.count { it.message.startsWith("Odometer start total_m=") })
+
+        advanceTimeBy(OdometerRecorder.HEARTBEAT_MS)
+        runCurrent()
+        assertTrue("…and the heartbeat runs", tree.records.any { it.message.startsWith("Odometer beat ") })
         rig.stop()
     }
 

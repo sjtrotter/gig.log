@@ -327,13 +327,19 @@ class StateManagerV2 @Inject constructor(
      * The rest of the order is unchanged: checkpoint first, because dropping stale evidence and
      * re-basing the grace is only DURABLE if the cleaned state is the next replay base (#1052);
      * then arm, before `_state.value`, so no live observation can be interleaved between the state
-     * the timers describe and the timers themselves; then hand the installed state to the odometer
-     * (#917), which restores every live session's anchor and GPS level from it.
+     * the timers describe and the timers themselves. The odometer (#917) gets the folded state's demand first of
+     * all, ahead of the drain barrier, and the cleaned state's only if the hygiene changed it.
      *
      * No cancels here since round 5 — `SideEffectEngine` skips a [TimeoutType.REGION_TIMERS] arm
      * while `recovering == true`, so the replay never armed one to cancel.
      */
     private suspend fun finishRestore(restored: AppState) {
+        // #917: the odometer gets the folded state's demand BEFORE the drain barrier, so a worker wedged during the
+        // replay cannot keep a live shift's GPS off. No live demand can overtake it: the event loop starts only after
+        // the restore returns. The hygiene leaves sessions and acted flows alone, so the demand below is normally the
+        // same one; the recorder applies a changed one in order.
+        val folded = OdometerArbiter.demand(restored)
+        odometerControl.onStateInstalled(folded, restored = true)
         // #1271 scenario 4: the checkpoint makes the replayed tail unreachable to the next restart,
         // so the effects that tail replay re-issued (a `LogEvent` the crash cut off before it ran)
         // must have EXECUTED first. Awaited before the clock read, so draining them does not come
@@ -343,7 +349,7 @@ class StateManagerV2 @Inject constructor(
         checkpointRecovery(cleaned)
         rearmRecoveredTimers(cleaned)
         _state.value = cleaned
-        odometerControl.onStateInstalled(OdometerArbiter.demand(cleaned), restored = true)
+        OdometerArbiter.demand(cleaned).takeIf { it != folded }?.let { odometerControl.onStateInstalled(it, restored = true) }
     }
 
     /**

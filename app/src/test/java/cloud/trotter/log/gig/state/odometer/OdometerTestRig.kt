@@ -77,8 +77,15 @@ internal class OdometerTestRig(
         /** True: a start is refused, as with the location permission revoked. */
         var refuseStart = false
 
+        /** True: the next [track] throws, as a failed GPS or notification call would. */
+        var failNextTrack = false
+
         override fun track(moving: Boolean) {
             calls += "track $moving"
+            if (failNextTrack) {
+                failNextTrack = false
+                error("GPS refused")
+            }
             if (moving && !refuseStart) repo.startTracking() else repo.stopTracking()
         }
 

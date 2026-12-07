@@ -255,8 +255,11 @@ Restart app (§6). Neither the alarm nor the HUD goes through the queue. Both re
 use `AppRelauncher`, once per process: it opens `RestartActivity`, non-exported, in the private `:restart` process
 where `GigLogApplication.onCreate` returns before Hilt injection, which ends the main process, opens `MainActivity`
 in a fresh task and ends its own process; nothing in storage is touched, and the new process's crash recovery
-restores the shift. A residual stays: a worker wedged before `finishRestore` drains holds the whole restore
-(`awaitProcessed`), so neither the state nor the odometer starts until it frees.
+restores the shift. A worker wedged during a relaunch's replay still holds the restore's drain barrier
+(`awaitProcessed`), so the state machine waits; the odometer does not, because `finishRestore` hands it the folded
+state's demand before that barrier (`RestoreWithHeldDrainTest`). The recorder marks a demand applied only after an
+install succeeds, so a failed install (a throwing anchor read or GPS call) is retried by the next identical demand;
+anchors are never replaced on the retry.
 
 **The offer voice is the family's fifth member (#991).** `TtsEffectHandler` built its `TextToSpeech`
 once in `init` and latched `isReady` true forever, so a dropped engine binder lost every utterance
