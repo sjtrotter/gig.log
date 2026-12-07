@@ -31,7 +31,7 @@ fun Keypad(onDigit: (Int) -> Unit, onPoint: (() -> Unit)?, onBackspace: () -> Un
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 row.forEach { key ->
                     val enabled = key != Key.Point || onPoint != null
-                    Box(Modifier.widthIn(min = 60.dp).heightIn(min = 38.dp)
+                    Box(Modifier.widthIn(min = 60.dp).heightIn(min = 48.dp)
                         .testTag(when (key) {
                             Key.Point -> "keypad.point"
                             Key.Backspace -> "keypad.backspace"

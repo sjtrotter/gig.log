@@ -2,9 +2,9 @@
 <!-- #1333 S2g option B. RemoteViews widgets only; decorated style supplies side padding. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="wrap_content"
-    android:orientation="vertical" android:paddingTop="4dp" android:paddingBottom="12dp">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="28dp"
-        android:orientation="horizontal" android:gravity="center_vertical">
+    android:orientation="vertical" android:paddingTop="4dp" android:paddingBottom="8dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:minHeight="28dp" android:orientation="horizontal" android:gravity="center_vertical">
         <TextView android:id="@+id/notif_offer_store" android:layout_width="0dp"
             android:layout_height="wrap_content" android:layout_weight="1" android:textSize="18sp"
             android:ellipsize="end" android:maxLines="1" />
@@ -13,8 +13,8 @@
         <TextView android:id="@+id/notif_offer_left" android:layout_width="wrap_content"
             android:layout_height="wrap_content" android:layout_marginStart="4dp" android:textSize="13sp" />
     </LinearLayout>
-    <LinearLayout android:layout_width="match_parent" android:layout_height="64dp"
-        android:layout_marginTop="10dp" android:orientation="horizontal" android:gravity="center_vertical">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:minHeight="64dp" android:layout_marginTop="10dp" android:orientation="horizontal" android:gravity="center_vertical">
         <TextView android:id="@+id/notif_offer_hero" android:layout_width="0dp"
             android:layout_height="wrap_content" android:layout_weight="1" android:maxLines="1"
             android:includeFontPadding="false" android:textStyle="bold" />
@@ -25,7 +25,8 @@
     <ImageView android:id="@+id/notif_offer_bar" android:layout_width="match_parent"
         android:layout_height="34dp" android:layout_marginTop="12dp" android:scaleType="fitXY" />
     <LinearLayout android:id="@+id/notif_offer_rates" android:layout_width="match_parent"
-        android:layout_height="24dp" android:layout_marginTop="12dp" android:orientation="horizontal"
+        android:layout_height="wrap_content" android:minHeight="24dp" android:layout_marginTop="12dp"
+        android:orientation="horizontal"
         android:gravity="center_vertical">
         <TextView android:id="@+id/notif_offer_rate_0" android:layout_width="0dp"
             android:layout_height="wrap_content" android:layout_weight="1" android:gravity="start"
@@ -42,17 +43,18 @@
     </LinearLayout>
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="40dp"
+        android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:layoutDirection="ltr"
-        android:layout_marginTop="14dp">
+        android:layout_marginTop="10dp">
 
         <!-- #1254: Accept LEFT, Decline RIGHT — both platforms' native decline is a right-side
              target (DoorDash top-right, Uber card top-right X); our banner floats over DoorDash's. -->
         <TextView
             android:id="@+id/notif_btn_accept"
             android:layout_width="0dp"
-            android:layout_height="40dp"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
             android:layout_weight="1"
             android:background="@drawable/notif_btn_accept"
             android:gravity="center"
@@ -64,7 +66,8 @@
         <TextView
             android:id="@+id/notif_btn_decline"
             android:layout_width="0dp"
-            android:layout_height="40dp"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
             android:layout_weight="1"
             android:layout_marginStart="24dp"
             android:background="@drawable/notif_btn_decline"

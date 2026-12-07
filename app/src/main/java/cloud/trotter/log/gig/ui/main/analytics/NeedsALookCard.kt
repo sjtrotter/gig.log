@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -205,7 +206,8 @@ internal fun ReviewList(items: List<ReviewItem>, modifier: Modifier = Modifier) 
                         if (action == null) {
                             base
                         } else {
-                            base.clickable(onClickLabel = action.label, role = Role.Button) { action.onClick() }
+                            base.heightIn(min = 48.dp)
+                                .clickable(onClickLabel = action.label, role = Role.Button) { action.onClick() }
                         }
                     },
             ) {

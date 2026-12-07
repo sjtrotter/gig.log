@@ -22,13 +22,42 @@ class OfferNotificationButtonOrderGuardTest {
         checkButtonRow("notif_offer_expanded.xml")
     }
 
-    private fun checkButtonRow(name: String) {
+    /** DESIGN.md: no row holding sp text has a fixed height, and Accept and Decline are at least 48 dp tall. */
+    @Test
+    fun `offer pop-up rows grow with their text and the actions are 48 dp`() {
+        for (name in listOf("notif_offer_compact.xml", "notif_offer_expanded.xml")) {
+            val elements = elements(name)
+            val texts = setOf("TextView", "Chronometer")
+            for (element in elements.filter { it.tagName in texts || hasDescendant(it, texts) }) {
+                val height = element.getAttributeNS(androidNamespace, "layout_height")
+                assertTrue("$name: ${element.tagName} ${element.getAttributeNS(androidNamespace, "id")} holds text " +
+                    "at a fixed height $height", !height.endsWith("dp") && !height.endsWith("sp"))
+            }
+            for (id in listOf("@+id/notif_btn_accept", "@+id/notif_btn_decline")) {
+                val button = elements.single { it.getAttributeNS(androidNamespace, "id") == id }
+                val minHeight = button.getAttributeNS(androidNamespace, "minHeight").removeSuffix("dp").toFloatOrNull()
+                assertTrue("$name: $id needs a minHeight of at least 48dp", minHeight != null && minHeight >= 48f)
+            }
+        }
+    }
+
+    private fun hasDescendant(element: Element, tags: Set<String>): Boolean {
+        val children = element.childNodes
+        return (0 until children.length).map { children.item(it) }.filterIsInstance<Element>()
+            .any { it.tagName in tags || hasDescendant(it, tags) }
+    }
+
+    private fun elements(name: String): List<Element> {
         val document = DocumentBuilderFactory.newInstance()
             .apply { isNamespaceAware = true }
             .newDocumentBuilder()
             .parse(File(RepoRoot.locate(), "app/src/main/res/layout/$name"))
         val nodes = document.getElementsByTagName("*")
-        val elements = (0 until nodes.length).map { nodes.item(it) as Element }
+        return (0 until nodes.length).map { nodes.item(it) as Element }
+    }
+
+    private fun checkButtonRow(name: String) {
+        val elements = elements(name)
         val message = "#1254 $name"
         val accepts = elements.filter { it.getAttributeNS(androidNamespace, "id") == "@+id/notif_btn_accept" }
         val declines = elements.filter { it.getAttributeNS(androidNamespace, "id") == "@+id/notif_btn_decline" }

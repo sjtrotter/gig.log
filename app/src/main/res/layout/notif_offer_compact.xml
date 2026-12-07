@@ -3,8 +3,8 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="wrap_content"
     android:orientation="vertical" android:paddingTop="2dp" android:paddingBottom="2dp">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="40dp"
-        android:orientation="horizontal" android:gravity="center_vertical">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:minHeight="40dp" android:orientation="horizontal" android:gravity="center_vertical">
         <TextView android:id="@+id/notif_offer_hero" android:layout_width="wrap_content"
             android:layout_height="wrap_content" android:layout_marginStart="10dp"
             android:maxLines="1" android:includeFontPadding="false" android:textStyle="bold" />
@@ -20,17 +20,17 @@
     </LinearLayout>
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="36dp"
+        android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:layoutDirection="ltr"
-        android:layout_marginTop="6dp">
+        android:layoutDirection="ltr">
 
         <!-- #1254: Accept LEFT, Decline RIGHT — both platforms' native decline is a right-side
              target (DoorDash top-right, Uber card top-right X); our banner floats over DoorDash's. -->
         <TextView
             android:id="@+id/notif_btn_accept"
             android:layout_width="0dp"
-            android:layout_height="36dp"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
             android:layout_weight="1"
             android:background="@drawable/notif_btn_accept"
             android:gravity="center"
@@ -42,7 +42,8 @@
         <TextView
             android:id="@+id/notif_btn_decline"
             android:layout_width="0dp"
-            android:layout_height="36dp"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
             android:layout_weight="1"
             android:layout_marginStart="24dp"
             android:background="@drawable/notif_btn_decline"

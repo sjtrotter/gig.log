@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -113,7 +114,7 @@ fun PlanProgressCard(
                 onClickLabel = stringResource(R.string.playbook_plan_open_click_label),
                 role = Role.Button,
                 onClick = onOpenPlan,
-            ),
+            ).minimumInteractiveComponentSize(),
         )
     }
 }
@@ -191,7 +192,7 @@ private fun NoPlanBody(onOpenPlan: () -> Unit) {
                 onClickLabel = stringResource(R.string.playbook_plan_open_click_label),
                 role = Role.Button,
                 onClick = onOpenPlan,
-            ),
+            ).minimumInteractiveComponentSize(),
         )
     }
 }

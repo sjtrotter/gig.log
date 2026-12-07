@@ -84,7 +84,7 @@ fun ColumnScope.OdometerSheet(
 @Composable
 internal fun OdometerTitle(title: String, onBack: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack, modifier = Modifier.size(32.dp)) {
+        IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
             Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, stringResource(R.string.hud_odometer_back), tint = AppTheme.colors.text2)
         }
         Icon(Icons.Outlined.Speed, null, tint = AppTheme.colors.text, modifier = Modifier.size(22.dp))

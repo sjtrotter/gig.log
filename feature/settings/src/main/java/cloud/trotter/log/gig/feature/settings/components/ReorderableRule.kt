@@ -1,11 +1,11 @@
 package cloud.trotter.log.gig.feature.settings.components
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,11 +18,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import cloud.trotter.log.gig.core.designsystem.theme.AppTheme
 import androidx.compose.ui.unit.dp
@@ -50,19 +53,24 @@ fun DraggableRuleRow(
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Row(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.padding(top = 12.dp, end = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // FIX 2: Apply the drag logic ONLY to this Icon
-            Icon(
-                imageVector = Icons.Default.DragHandle,
-                contentDescription = stringResource(R.string.reorderable_rule_content_desc_reorder),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                modifier = modifier // <--- The magic happens here
-                    .size(24.dp)
-            )
-
-            Spacer(modifier = Modifier.width(12.dp))
+            // The drag logic applies ONLY to the handle: a 48 dp grip around the 24 dp icon.
+            val reorder = stringResource(R.string.reorderable_rule_content_desc_reorder)
+            Box(
+                modifier = modifier
+                    .semantics { contentDescription = reorder }
+                    .minimumInteractiveComponentSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.DragHandle,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                    modifier = Modifier.size(24.dp)
+                )
+            }
 
             // Content (Sliders & Text) - Safe to touch/scroll now!
             Column(modifier = Modifier.weight(1f)) {
@@ -148,7 +156,6 @@ fun MetricContent(
                 onUpdate(rule.copy(targetValue = newValue))
             },
             valueRange = range,
-            modifier = Modifier.height(24.dp) // Compact slider
         )
     }
 }
