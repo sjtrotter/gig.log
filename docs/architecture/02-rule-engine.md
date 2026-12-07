@@ -499,6 +499,11 @@ label merged into its clickable row), so a message whose text equals a picker la
 anchor exemption kept the whole node (Sol round 1 on PR #1765). The negative-corpus frame `…__c1778e.json` (the checkout's sparse first
 frame) is the documented unblocked residual. `InstacartOrderPrivacyTest`, `InstacartOrderScreensReplayTest`.
 
+**Rules contract 4 (#1049).** A named parse field may carry `optional: true` (a strict boolean, never on a nested
+expression or a shape-required field; `01-sensor-pipelines.md` #1036/#1049 has the shortfall semantics). A contract-3
+compiler ignores the key, but a contract-3 `RemoteRuleAdmission` refuses a hashed notification customer field that
+carries it (the key is outside its `NOTIFICATION_KEYS`), so `RuleEngineConstants.RULES_CONTRACT` is 4.
+
 **Rules contract 3 (#1730).** The `isScreenReaderFocusable` node predicate and the redact entry's `keepExact` list
 joined the vocabulary. A rule using the predicate fails to load on a contract-2 compiler, so
 `RuleEngineConstants.RULES_CONTRACT` is 3. An older compiler ignores `keepExact` and masks the labels too (fail

@@ -574,7 +574,7 @@ object RuleCompiler {
         val parse: BranchParse<TInput> = when (context) {
             RuleContext.SCREEN -> {
                 if (parseBlock != null) {
-                    val compiled = ParseExpressionCompiler.compileScreenParseBlock(parseBlock)
+                    val compiled = ParseExpressionCompiler.compileScreenParseBlock(parseBlock, parseAs, ruleId)
                     BranchParse(
                         parser = { input, bindings -> compiled.parse(input as UiNode, bindings) },
                         evidenceFields = compiled.evidenceFields,
@@ -586,7 +586,7 @@ object RuleCompiler {
             }
             RuleContext.NOTIFICATION -> {
                 if (parseBlock != null) {
-                    val compiled = ParseExpressionCompiler.compileNotificationParseBlock(parseBlock)
+                    val compiled = ParseExpressionCompiler.compileNotificationParseBlock(parseBlock, parseAs, ruleId)
                     BranchParse(
                         parser = { input, _ -> compiled.parse(input as RawNotificationData) },
                         evidenceFields = compiled.evidenceFields,

@@ -60,6 +60,7 @@ internal object ParseExpressionCompiler {
      * [evidenceFields] holds only the fields that say something about THIS frame —
      * [ParseFieldKind.CONSTANT] fields are dropped, because a constant can neither evidence rot
      * on its own nor be allowed to MASK a dead extraction beside it by staying non-null forever.
+     * A field the rule declares `optional` (#1049) is dropped too: its null is a designed absence.
      */
     data class CompiledScreenParse(
         val parse: (UiNode, Bindings) -> Map<String, Any?>,
@@ -74,16 +75,16 @@ internal object ParseExpressionCompiler {
 
     /**
      * Compile a `parse:` block for screen rules.
-     * Operates on UiNode tree with optional bindings.
+     * Operates on UiNode tree with optional bindings. [shape] is the branch's resolved `as` (#1049: an `optional`
+     * field is checked against it).
      */
-    fun compileScreenParseBlock(parseObj: JsonObject): CompiledScreenParse {
+    fun compileScreenParseBlock(parseObj: JsonObject, shape: String?, ruleId: String?): CompiledScreenParse {
         val fieldsObj = parseObj["fields"]?.jsonObject
             ?: return CompiledScreenParse({ _, _ -> emptyMap() }, emptyMap())
 
+        val fields = ParseFieldOptionality.namedFields(fieldsObj, shape, ruleId)
         val compiledFields: List<Pair<String, ScreenExpr>> =
-            fieldsObj.entries.map { (fieldName, fieldSpec) ->
-                fieldName to compileParseExpression(fieldSpec)
-            }
+            fields.map { it.name to compileParseExpression(it.expression) }
 
         return CompiledScreenParse(
             parse = { tree, bindings ->
@@ -93,14 +94,21 @@ internal object ParseExpressionCompiler {
                 }
                 result
             },
-            evidenceFields = evidenceFieldsOf(compiledFields.map { it.first to it.second.kind }),
+            evidenceFields = evidenceFieldsOf(fields, compiledFields.map { it.second.kind }),
         )
     }
 
-    /** Drop the constants; keep declaration order so a rendered field list is stable. */
-    private fun evidenceFieldsOf(kinds: List<Pair<String, ParseFieldKind>>): Map<String, ParseFieldKind> =
-        kinds.filterNot { it.second == ParseFieldKind.CONSTANT }
-            .toMap(LinkedHashMap())
+    /**
+     * Drop the constants and the `optional` fields (#1049); keep declaration order so a rendered field list is
+     * stable. An optional field is out whether or not it resolves, so a resolved one cannot hide a dead one beside it.
+     */
+    private fun evidenceFieldsOf(
+        fields: List<ParseFieldOptionality.NamedField>,
+        kinds: List<ParseFieldKind>,
+    ): Map<String, ParseFieldKind> =
+        fields.zip(kinds)
+            .filterNot { (field, kind) -> field.optional || kind == ParseFieldKind.CONSTANT }
+            .associateTo(LinkedHashMap<String, ParseFieldKind>()) { (field, kind) -> field.name to kind }
 
     // ==========================================================================
     //  Notification parse block compiler
@@ -120,13 +128,15 @@ internal object ParseExpressionCompiler {
      */
     fun compileNotificationParseBlock(
         parseObj: JsonObject,
+        shape: String?,
+        ruleId: String?,
     ): CompiledNotifParse {
         val fieldsObj = parseObj["fields"]?.jsonObject
             ?: return CompiledNotifParse({ emptyMap() }, emptyMap())
 
-        val extractors: List<Pair<String, NotifExpr>> = fieldsObj.entries.map { (fieldName, fieldSpec) ->
-            fieldName to compileNotifParseExpression(fieldSpec)
-        }
+        val fields = ParseFieldOptionality.namedFields(fieldsObj, shape, ruleId)
+        val extractors: List<Pair<String, NotifExpr>> =
+            fields.map { it.name to compileNotifParseExpression(it.expression) }
 
         return CompiledNotifParse(
             parse = { raw ->
@@ -136,7 +146,7 @@ internal object ParseExpressionCompiler {
                 }
                 result
             },
-            evidenceFields = evidenceFieldsOf(extractors.map { it.first to it.second.kind }),
+            evidenceFields = evidenceFieldsOf(fields, extractors.map { it.second.kind }),
         )
     }
 
@@ -243,6 +253,13 @@ internal object ParseExpressionCompiler {
 
         val obj = spec as? JsonObject
             ?: throw RuleCompileException("Parse expression must be an object or string literal")
+        // A named field's flag is removed before its expression compiles, so one here sits on a nested expression.
+        if (ParseFieldOptionality.KEY in obj) {
+            throw RuleCompileException(
+                "'${ParseFieldOptionality.KEY}' belongs on a named parse field, not a nested expression",
+                isolable = true,
+            )
+        }
 
         // Validate transform specs at compile time (fail fast on typos)
         obj["transform"]?.let { TransformRegistry.validateTransformSpec(it) }
