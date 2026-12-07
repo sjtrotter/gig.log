@@ -4,6 +4,8 @@ import cloud.trotter.log.gig.core.state.model.RegionDecisions
 import cloud.trotter.log.gig.domain.format.Formats
 import cloud.trotter.log.gig.domain.model.event.AppEventType
 import cloud.trotter.log.gig.domain.model.event.payload.DeliveryPayload
+import cloud.trotter.log.gig.domain.model.event.payload.JobOfferPayAttributedPayload
+import cloud.trotter.log.gig.domain.model.event.payload.JobOfferPayLine
 import cloud.trotter.log.gig.domain.pipeline.Observation
 import cloud.trotter.log.gig.domain.pipeline.TransitionTrigger
 import cloud.trotter.log.gig.domain.state.DestructiveKind
@@ -324,6 +326,8 @@ internal fun EffectMap.diffDeliveryCompletion(
                 emittedThisStep = emittedThisStep,
             ).describedBy(p.lastPostTaskCoverage),
         )
+        // #1490: what the plan gave each drop this close mints, for the one correction after the loop.
+        val attributed = ArrayList<JobOfferPayLine>()
         // #1119 r3: a pre-step copy is evidence only if it was already delivery-evidenced before this step;
         // a displacement stamp alone never resurrects an evicted mark.
         for (task in (next.recentTasks + p.recentTasks.filter { it.isDeliveredEvidenced() }).distinctBy { it.taskId }) {
@@ -410,8 +414,38 @@ internal fun EffectMap.diffDeliveryCompletion(
                 )
             )
             emittedThisStep.add(task.taskId)
+            offerResult.share?.let { attributed += JobOfferPayLine(task.taskId, Formats.cents(it)) }
         }
+        jobOfferPayAttribution(closedJob, sessionId, attributed, obs.timestamp)?.let { add(it) }
     }
+}
+
+/**
+ * #1490: the close's attribution as one correction, after the close's completions. A drop an earlier PostTask exit
+ * minted with no price keeps its permanent completion key, so the close-out's copy of it above is deduped and its
+ * share would be lost; the projector fills that row from this event instead. Emitted whenever the plan priced a drop
+ * this close mints (the state machine cannot know which earlier rows persisted unpriced, #1033 round 8); nothing on a
+ * receipt-suppressed plan or one that priced no drop. Ids and cents only (P7).
+ */
+private fun EffectMap.jobOfferPayAttribution(
+    job: Job,
+    sessionId: String?,
+    lines: List<JobOfferPayLine>,
+    at: Long,
+): AppEffect? {
+    if (lines.isEmpty() || sessionId == null) return null
+    val quote = job.offerPayTotal ?: return null
+    val payload = JobOfferPayAttributedPayload(
+        sessionId = sessionId, jobId = job.jobId, quoteCents = Formats.cents(quote), lines = lines,
+    )
+    Timber.tag("StateMachine").d(
+        "#1490 close attribution: job %s, %d drop(s), %d¢ of %d¢",
+        job.jobId, lines.size, lines.sumOf { it.cents }, payload.quoteCents,
+    )
+    return logEffect(
+        sessionId, AppEventType.JOB_OFFER_PAY_ATTRIBUTED, at, payload,
+        effectKeyOverride = "log:${AppEventType.JOB_OFFER_PAY_ATTRIBUTED}:${job.jobId}",
+    )
 }
 
 private fun EffectMap.deliveryCompletedPayload(

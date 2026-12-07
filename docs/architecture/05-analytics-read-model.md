@@ -74,8 +74,8 @@ stamp (`jobOfferHashes` carries the whole add-on CHAIN on every row, so the log 
 join at all). No fold consumer today (the `jobOfferHashes` precedent), for #756's settlement split
 and a per-offer #975. Standing
 residuals: history keeps its wrong-but-flagged `OFFER_PAY` shares until #756 (or a driver
-`DELIVERY_ADJUSTMENT`), and a mid-stack pay-less PostTask exit still rides unattributed (#691
-FIX-1). Miles from `metadata.odometer` partition deltas, time from timestamps. **Economics are FROZEN per
+`DELIVERY_ADJUSTMENT`). A mid-stack pay-less PostTask exit still mints its drop unpriced (#691 FIX-1), and the
+close's attribution prices it afterwards (`JOB_OFFER_PAY_ATTRIBUTED`, #1490, below). Miles from `metadata.odometer` partition deltas, time from timestamps. **Economics are FROZEN per
 record, never recomputed** (dev decision): each `delivery_record` stores `netProfit` +
 `frozenCostPerMile` + its frozen `frozenFuelPerMile`/`frozenNonFuelPerMile` split (#659, the 4-step
 true-net waterfall Gross → −Fuel → −Non-fuel → Net; the split rides the SAME frozen
@@ -1041,6 +1041,47 @@ the decision all or nothing. With no `JOB_RECEIPT_SETTLED` in the log every row 
   tip/base split per drop (the lines' tip and base fields stay empty). A settled row's pay source reads "Receipt split"
   on the shift page (its basis is `DROP_SHARE`).
 
+### Close attribution (#1490, no schema change, no projector bump)
+
+A drop that leaves a pay-less receipt while a resolved sibling is still undelivered mints inline with no price (the
+#691 FIX-1 final-shape gate) under its permanent key `log:DELIVERY_COMPLETED:<taskId>`. The terminal close computes the
+whole job's attribution (`OfferPayFallback.closeAttribution`) and re-emits that drop's completion with its share, but
+the engine dedups the key, so the share used to be lost: a \$12 two-drop job recorded \$6.
+
+- **Event.** At the terminal close, after the close-out's completions, `diffDeliveryCompletion` emits one
+  `JOB_OFFER_PAY_ATTRIBUTED` (`JobOfferPayAttributedPayload`: the shift, the job, the accepted quotes summed in cents,
+  and one line per drop the close-out loop priced, with the plan's cents). Effect key
+  `log:JOB_OFFER_PAY_ATTRIBUTED:<jobId>`. It is built from the same plan the close-out completions carry, so the two
+  cannot disagree. Nothing is emitted on a receipt-suppressed plan, a plan that priced no drop, or a close with no
+  shift. The state machine cannot know which earlier rows persisted unpriced (the #1033 round 8 lesson), so the event is
+  written for every priced receipt-less close; on most jobs it fills nothing. A drop the exit block minted on the close
+  step itself is not a line: its row already carries that step's inline answer. Ids and cents only (P7).
+- **Fold.** `JobOfferPayFolds.foldAttributed`, dispatched by `RecordFolds.foldBookkeeping` (it measures no mileage):
+  the shift must exist at the event's log position, and the outcome carries no context. A blank id, a quote of 0 or
+  less, no lines, a blank or repeated task, a negative share, or shares past the quote is a counted fold skip.
+- **Apply** (`JobOfferPayApply`, in the batch transaction, in event order, over the job's rows sequenced before the
+  event; the decision is the pure `CloseEstimateFill.plan`):
+  - **refuse the whole job**, writing nothing, when a receipt match (the dasher's or a settlement's) names a row of the
+    job, when a row's current or first-fold basis is receipt evidence (`PayBasis.RECEIPT_EVIDENCE`), or when a row's pay
+    is the dasher's (`MANUAL`, `USER_CORRECTED`, `RECEIPT_MATCHED`): the #691 no-mixing guard;
+  - **fill only an unpriced machine row**: basis `NONE`, no pay, no `driverAdjustedAt` (a tip- or miles-only edit owns
+    the row), not moved into the shift. `DeliveryCorrections.applyOfferEstimate` writes basis `OFFER_PAY` and net
+    against the row's own frozen cost; `originalPayBasis` (`NONE`), tips, cash, miles, times and counters are kept.
+    Every other row, including the close-out's own priced rows, is left as recorded;
+  - **ceiling**: the job's existing `OFFER_PAY` estimates plus the fills must not pass the quote. Past it the whole
+    attribution is refused; no residual split is invented (an inline pooled share on the sibling can leave the
+    unpriced drop at `NONE`, the honest answer);
+  - a line whose task has no single row (never written, or written after the event) is a counted skip; the other
+    lines still fill.
+  Every refusal or missing target is a WARN of ids. A later driver edit wins its row by log order; a later receipt
+  re-price, match or settlement treats the fill like any other offer estimate.
+- **No `PROJECTOR_VERSION` bump.** The event type cannot exist in folded history and no existing fold changes, so
+  rebuild equals the incremental fold (`JobOfferPayProjectorTest`). Rows an older build left unpriced stay unpriced:
+  their logs carry no attribution.
+- **Tests.** `PaylessStackCloseE2ETest` (emitter, engine dedup, Room, projector: \$6 + \$6, one completion per drop,
+  no count or mileage moved), `JobOfferPayProjectorTest` (ownership, cents, incremental = refold, the recorded-pay
+  read), `JobOfferPayFoldsTest`, and the emission cases in `OfferPayFallbackEffectMapTest`.
+
 ### Tie answers (#1606, no schema change, no projector bump)
 
 A job the offer pool left unmatched (two or more pooled offers tied at its store, `ShiftCheck.OfferNotMatched`) gets
@@ -1502,7 +1543,8 @@ Automated build/migration/export-drift checks and two field confirmations are se
 `DeliveryCorrections` (`:core:data`, `analytics/DeliveryCorrections.kt`) owns the single-row decisions of the three
 delivery corrections: `applyPay` (legacy `PAY_ADJUSTMENT`), `applyDelivery` (`DELIVERY_ADJUSTMENT`) and
 `applyReceiptReprice` (`DELIVERY_RECEIPT_REPRICE`), and of the receipt match (#1599): `applyReceiptShare`,
-`clearEstimate` and `restoreBeforeMatch`, and of the tie answer (#1606): `applyOfferEstimate`, each a `row.copy` of the
+`clearEstimate` and `restoreBeforeMatch`, and of the tie answer (#1606) and the close attribution (#1490):
+`applyOfferEstimate`, each a `row.copy` of the
 money columns it names. The re-price's driver-owned
 guard refuses `MANUAL`, `USER_CORRECTED`, `RECEIPT_MATCHED` and any `driverAdjustedAt`. Each takes the row the projector already read and returns
 `CorrectionOutcome.Write(row, followUps)` or, for a re-price only, `Skip(DriverOwned | AlreadyPriced)`. Pay and delivery

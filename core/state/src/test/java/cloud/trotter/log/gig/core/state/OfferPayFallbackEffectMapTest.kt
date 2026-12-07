@@ -3,6 +3,8 @@ package cloud.trotter.log.gig.core.state
 import cloud.trotter.log.gig.domain.capture.ReplayMetadata
 import cloud.trotter.log.gig.domain.model.event.AppEventType
 import cloud.trotter.log.gig.domain.model.event.payload.DeliveryPayload
+import cloud.trotter.log.gig.domain.model.event.payload.JobOfferPayAttributedPayload
+import cloud.trotter.log.gig.domain.model.event.payload.JobOfferPayLine
 import cloud.trotter.log.gig.domain.model.pay.ParsedPay
 import cloud.trotter.log.gig.domain.model.pay.ParsedPayItem
 import cloud.trotter.log.gig.domain.pipeline.Observation
@@ -465,5 +467,71 @@ class OfferPayFallbackEffectMapTest {
 
         val rows = completedRows(prev, next, screenObs(Flow.TaskPickupNavigation, timestamp = 3000L))
         assertTrue("no completion mint → no offer dollars", rows.isEmpty())
+    }
+
+    private fun attributions(prev: AppState, next: AppState, obs: Observation): List<AppEffect.LogEvent> =
+        effectMap.diff(prev, next, obs)
+            .filterIsInstance<AppEffect.LogEvent>()
+            .filter { it.event.type == AppEventType.JOB_OFFER_PAY_ATTRIBUTED }
+
+    /** A two-drop $12.95 job closing at an idle step, both drops delivered, with [postTask] as the cached receipt. */
+    private fun closing(postTask: ParsedFields.PostTaskFields? = null): Pair<AppState, AppState> {
+        val dropA = dropoff("d1", "H-E-B", "cA", completedAt = 400L)
+        val dropB = dropoff("d2", "H-E-B", "cB", completedAt = 410L)
+        val regionPrev = PlatformRegion(
+            platform = Platform.DoorDash,
+            mode = Mode.Online,
+            session = Session("s1", startedAt = 100L, runningEarnings = 40.0),
+            activeJob = job(offerPay = 12.95, tasks = listOf(dropA, dropB)),
+            recentTasks = listOf(dropA, dropB),
+            lastPostTaskFields = postTask,
+            lastAnnouncedPostTaskTaskId = postTask?.let { "d1" },
+            lastPostTaskCoverage = postTask?.let { ReceiptCoverage(setOf("d1", "d2")) },
+        )
+        return appState(FlowRegion(flow = Flow.Idle), mapOf(Platform.DoorDash to regionPrev)) to
+            appState(FlowRegion(flow = Flow.Idle), mapOf(Platform.DoorDash to regionPrev.copy(activeJob = null)))
+    }
+
+    @Test
+    fun `#1490 a receipt-less close writes one attribution of the plan after its completions`() {
+        val (prev, next) = closing()
+        val effects = effectMap.diff(prev, next, screenObs(Flow.Idle, timestamp = 3000L))
+            .filterIsInstance<AppEffect.LogEvent>()
+        val attribution = effects.single { it.event.type == AppEventType.JOB_OFFER_PAY_ATTRIBUTED }
+        assertEquals("log:JOB_OFFER_PAY_ATTRIBUTED:J", attribution.effectKey)
+        assertEquals(
+            JobOfferPayAttributedPayload(
+                sessionId = "s1", jobId = "J", quoteCents = 1295,
+                lines = listOf(JobOfferPayLine("d1", 648), JobOfferPayLine("d2", 647)),
+            ),
+            attribution.event.payload,
+        )
+        assertTrue(
+            "after every completion of the step",
+            effects.indexOf(attribution) > effects.indexOfLast { it.event.type == AppEventType.DELIVERY_COMPLETED },
+        )
+    }
+
+    @Test
+    fun `#1490 a receipt-suppressed close or a mid-stack exit writes no attribution`() {
+        val (prev, next) = closing(ParsedFields.PostTaskFields(totalPay = 10.0, parsedPay = null, sessionEarnings = 40.0))
+        assertTrue(attributions(prev, next, screenObs(Flow.Idle, timestamp = 3000L)).isEmpty())
+
+        val d1 = dropoff("d1", "H-E-B", "cA", completedAt = null)
+        val d2 = dropoff("d2", "H-E-B", "cB", completedAt = null)
+        val open = PlatformRegion(
+            platform = Platform.DoorDash,
+            mode = Mode.Online,
+            session = Session("s1", startedAt = 100L, runningEarnings = 40.0),
+            activeJob = job(offerPay = 12.95, tasks = listOf(d1, d2)),
+            activeTask = d1,
+        )
+        assertTrue(
+            attributions(
+                appState(FlowRegion(flow = Flow.PostTask), mapOf(Platform.DoorDash to open)),
+                appState(FlowRegion(flow = Flow.Idle), mapOf(Platform.DoorDash to open)),
+                screenObs(Flow.Idle, timestamp = 3000L),
+            ).isEmpty(),
+        )
     }
 }

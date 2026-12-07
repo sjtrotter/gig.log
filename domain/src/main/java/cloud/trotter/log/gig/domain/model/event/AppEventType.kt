@@ -78,6 +78,8 @@ enum class AppEventType {
     RECEIPT_MATCH_UNDONE, // #1599: the dasher takes a receipt match back; its rows return to what the match found.
     JOB_RECEIPT_SETTLED, // #1601: the machine proved a receipt paid a whole one-offer stacked job and placed it on
                          // the job's drops (or withdrew that placement). Append-only, revisioned, machine-owned.
+    JOB_OFFER_PAY_ATTRIBUTED, // #1490: a receipt-less job's close attribution of its quote over its delivered drops;
+                              // fills a drop an earlier exit recorded with no pay. Append-only, machine-owned.
     OFFER_TIE_ANSWERED, // #1606: the dasher says which tied offer a job's work came from; the offer becomes accepted and
                         // linked to the job. Append-only, dasher-owned; payload = ids and cents only.
     OFFER_TIE_ANSWER_UNDONE, // #1606: the dasher takes that answer back; the offer returns to its recorded outcome.

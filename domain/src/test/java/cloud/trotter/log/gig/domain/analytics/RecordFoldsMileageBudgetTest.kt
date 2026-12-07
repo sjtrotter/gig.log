@@ -178,6 +178,7 @@ class RecordFoldsMileageBudgetTest {
             AppEventType.RECEIPT_MATCHED,
             AppEventType.RECEIPT_MATCH_UNDONE,
             AppEventType.JOB_RECEIPT_SETTLED,
+            AppEventType.JOB_OFFER_PAY_ATTRIBUTED,
             AppEventType.OFFER_TIE_ANSWERED,
             AppEventType.OFFER_TIE_ANSWER_UNDONE,
             AppEventType.SESSION_REPORT_CORRECTION,

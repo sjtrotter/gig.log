@@ -328,6 +328,8 @@ data class FoldOutcome(
     val receiptMatchUndo: ReceiptMatchUndoFold? = null,
     /** A machine whole-job settlement revision (#1601, [ReceiptMatchFolds.foldJobSettled]); applied all or nothing. */
     val jobSettlement: JobSettlementFold? = null,
+    /** A receipt-less job's close attribution (#1490, [JobOfferPayFolds.foldAttributed]); fills its unpriced rows. */
+    val jobOfferPay: JobOfferPayFold? = null,
     /** The dasher's tie answer and its undo (#1606, [OfferTieFolds]); the projector applies each all or nothing. */
     val offerTieAnswer: OfferTieAnswerFold? = null,
     val offerTieUndo: OfferTieUndoFold? = null,
@@ -518,6 +520,7 @@ object RecordFolds {
         AppEventType.RECEIPT_MATCHED -> ReceiptMatchFolds.foldMatched(event, context)
         AppEventType.RECEIPT_MATCH_UNDONE -> ReceiptMatchFolds.foldUndone(event, context)
         AppEventType.JOB_RECEIPT_SETTLED -> ReceiptMatchFolds.foldJobSettled(event, context)
+        AppEventType.JOB_OFFER_PAY_ATTRIBUTED -> JobOfferPayFolds.foldAttributed(event, context)
         AppEventType.OFFER_TIE_ANSWERED -> OfferTieFolds.foldAnswered(event, context)
         AppEventType.OFFER_TIE_ANSWER_UNDONE -> OfferTieFolds.foldUndone(event, context)
         else -> null

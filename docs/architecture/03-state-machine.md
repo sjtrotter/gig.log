@@ -985,9 +985,10 @@ outstanding, unevidenced and finished dropoff counts, the first failed #749 cove
 sibling of `isJobPhysicallyComplete` (one evaluation of each arm, null exactly when the predicate is
 true); no decision reads it. Pinned by `StackedJobCloseTimingTest` (the October shapes J1–J6, add-on,
 unassigned, offer-card last retire, single), `CompletenessGapTest`, and `StackedJobCloseE2ETest` (J2
-through the engine, Room and the projector). Pre-existing and unchanged: a mid-stack PostTask exit with
-no pay mints its drop inline as NONE and the close can never price it (#1490), and a split receipt
-re-price group can show a transient double count (#1491).
+through the engine, Room and the projector). A mid-stack PostTask exit with no pay still mints its drop
+inline as NONE; the terminal close then emits one `JOB_OFFER_PAY_ATTRIBUTED` from the same `closeAttribution` plan,
+after its completions, and the projector prices that row (#1490, `05-analytics-read-model.md` § Close attribution).
+Pre-existing and unchanged: a split receipt re-price group can show a transient double count (#1491).
 
 **Per-offer crediting shadow (#1493).** `OfferCreditShadow` logs DEBUG lines prefixed `#1493 shadow` (`link:` at each
 dropoff retire commit or displacement, `credit:` when a proven offer's own drops are all delivered, `write:` at each mint) and has no

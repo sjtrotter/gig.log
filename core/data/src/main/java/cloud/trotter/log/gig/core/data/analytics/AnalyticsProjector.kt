@@ -30,6 +30,7 @@ import cloud.trotter.log.gig.domain.analytics.PickupFold
 import cloud.trotter.log.gig.domain.analytics.ReceiptFold
 import cloud.trotter.log.gig.domain.analytics.ReceiptMatchFold
 import cloud.trotter.log.gig.domain.analytics.ReceiptMatchUndoFold
+import cloud.trotter.log.gig.domain.analytics.JobOfferPayFold
 import cloud.trotter.log.gig.domain.analytics.JobSettlementFold
 import cloud.trotter.log.gig.domain.analytics.RecordFolds
 import cloud.trotter.log.gig.domain.analytics.SessionAssignFold
@@ -93,6 +94,7 @@ class AnalyticsProjector @Inject constructor(
     private val receiptDao = db.receiptDao()
     private val receiptMatchApply = ReceiptMatchApply(analyticsDao, receiptDao, db.receiptMatchDao()) // #1599
     private val jobSettlementApply = JobSettlementApply(analyticsDao, receiptDao, db.receiptMatchDao()) // #1601
+    private val jobOfferPayApply = JobOfferPayApply(analyticsDao, db.receiptMatchDao()) // #1490
 
     /** #159 store-resolution runner (row adapter over the pure `StoreResolver` core), run inside the
      *  batch transaction against the job's committed rows. */
@@ -281,6 +283,7 @@ class AnalyticsProjector @Inject constructor(
             outcome.receiptMatch?.let { adjustments += Adjustment.ReceiptMatch(ev.sequenceId, ev.event.occurredAt, it) }
             outcome.receiptMatchUndo?.let { adjustments += Adjustment.ReceiptMatchUndo(ev.sequenceId, ev.event.occurredAt, it) }
             outcome.jobSettlement?.let { adjustments += Adjustment.JobSettlement(ev.sequenceId, ev.event.occurredAt, it) }
+            outcome.jobOfferPay?.let { adjustments += Adjustment.JobOfferPay(ev.sequenceId, ev.event.occurredAt, it) }
             outcome.offerTieAnswer?.let { adjustments += Adjustment.OfferTieAnswer(ev.sequenceId, ev.event.occurredAt, it) }
             outcome.offerTieUndo?.let { adjustments += Adjustment.OfferTieUndo(ev.sequenceId, ev.event.occurredAt, it) }
             outcome.context?.let { ctx ->
@@ -369,6 +372,7 @@ class AnalyticsProjector @Inject constructor(
                     is Adjustment.ReceiptMatch -> receiptMatchApply.applyMatch(adj.fold) // #1599
                     is Adjustment.ReceiptMatchUndo -> receiptMatchApply.applyUndo(adj.fold)
                     is Adjustment.JobSettlement -> jobSettlementApply.apply(adj.fold) // #1601
+                    is Adjustment.JobOfferPay -> jobOfferPayApply.apply(adj.fold) // #1490
                     is Adjustment.OfferTieAnswer -> {
                         resolveBefore(adj.sequenceId)
                         offerTieApply.applyAnswer(adj.fold) // #1606
@@ -482,6 +486,7 @@ class AnalyticsProjector @Inject constructor(
         data class ReceiptMatch(override val sequenceId: Long, override val occurredAt: Long, val fold: ReceiptMatchFold) : Adjustment
         data class ReceiptMatchUndo(override val sequenceId: Long, override val occurredAt: Long, val fold: ReceiptMatchUndoFold) : Adjustment
         data class JobSettlement(override val sequenceId: Long, override val occurredAt: Long, val fold: JobSettlementFold) : Adjustment
+        data class JobOfferPay(override val sequenceId: Long, override val occurredAt: Long, val fold: JobOfferPayFold) : Adjustment
         data class OfferTieAnswer(override val sequenceId: Long, override val occurredAt: Long, val fold: OfferTieAnswerFold) : Adjustment
         data class OfferTieUndo(override val sequenceId: Long, override val occurredAt: Long, val fold: OfferTieUndoFold) : Adjustment
     }

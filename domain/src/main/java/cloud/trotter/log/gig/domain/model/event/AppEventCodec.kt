@@ -5,6 +5,7 @@ import cloud.trotter.log.gig.domain.model.event.payload.DeliveryAdjustmentPayloa
 import cloud.trotter.log.gig.domain.model.event.payload.DeliveryPayload
 import cloud.trotter.log.gig.domain.model.event.payload.DeliveryReceiptRepricePayload
 import cloud.trotter.log.gig.domain.model.event.payload.DeliverySessionAssignPayload
+import cloud.trotter.log.gig.domain.model.event.payload.JobOfferPayAttributedPayload
 import cloud.trotter.log.gig.domain.model.event.payload.JobReceiptSettledPayload
 import cloud.trotter.log.gig.domain.model.event.payload.ExpenseLoggedPayload
 import cloud.trotter.log.gig.domain.model.event.payload.FuelFillupPayload
@@ -70,6 +71,7 @@ object AppEventCodec {
         is ReceiptMatchedPayload -> json.encodeToString(payload)
         is ReceiptMatchUndonePayload -> json.encodeToString(payload)
         is JobReceiptSettledPayload -> json.encodeToString(payload)
+        is JobOfferPayAttributedPayload -> json.encodeToString(payload)
         is OfferTieAnsweredPayload -> json.encodeToString(payload)
         is OfferTieAnswerUndonePayload -> json.encodeToString(payload)
         is SessionReportCorrectionPayload -> json.encodeToString(payload)
@@ -162,6 +164,8 @@ object AppEventCodec {
             AppEventType.RECEIPT_MATCH_UNDONE -> json.decodeFromString<ReceiptMatchUndonePayload>(payloadJson)
 
             AppEventType.JOB_RECEIPT_SETTLED -> json.decodeFromString<JobReceiptSettledPayload>(payloadJson)
+
+            AppEventType.JOB_OFFER_PAY_ATTRIBUTED -> json.decodeFromString<JobOfferPayAttributedPayload>(payloadJson)
 
             AppEventType.OFFER_TIE_ANSWERED -> json.decodeFromString<OfferTieAnsweredPayload>(payloadJson)
 
