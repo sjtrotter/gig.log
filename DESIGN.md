@@ -131,9 +131,9 @@ rules with their sources; the rules below are the ones that come up most.
   (`ValueAnimator.areAnimatorsEnabled()`, `core/designsystem/.../motion/ReducedMotion.kt`). Screen changes fade
   through between tabs and slide on a shared axis within a tab, owned by `ScreenTransitions.kt`, and are off under
   reduced motion. They use Material's fade-through and shared-axis timings as tweens, since Material 3 1.4 keeps
-  its motion scheme internal. Home shows a loading body until its first data (#1524); Recap, Plan and the shift
-  page show placeholders shaped like their figures and share the records states: Updating records, Rebuilding
-  records (figures held back) and Couldn't load with Retry (#1512).
+  its motion scheme internal. Home, Recap, Plan and the shift page show placeholders shaped like their figures
+  before their first data and share the records states: Updating records, Rebuilding records (figures held back)
+  and Couldn't load with Retry (#1512, #1448). The Garage does the same for its vehicles (#1448).
 - **Current Material 3 no longer recommends** segmented buttons (use the connected button group), the small FAB,
   and surface tint (use the surface container roles). New work avoids all three.
 - **Chips filter or suggest; buttons finish a task.** An amount that commits an entry is a button.
@@ -255,7 +255,7 @@ adds the gap below, and never leaves it worse.
 - **Missing semantics:** `AppSegmented` exposes no role or selected state.
 - **Goal amounts are chips** (`GoalSheet`) that commit the goal when tapped.
 - **Main-app screens reading brand text tokens directly,** such as `TodayCard`.
-- **Undesigned states:** loading on Ratings and the Garage; paused in the bubble (an empty panel).
+- **Undesigned states:** loading on Ratings (it shows the not-yet-read card until the reading arrives).
 
 ## Settled decisions
 

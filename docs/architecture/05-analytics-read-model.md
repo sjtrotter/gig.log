@@ -1700,8 +1700,13 @@ brief lag never shifts the content; the status itself stays immediate. A failed 
 with `CancellationException` rethrown) shows the designsystem `CouldNotLoad` pattern, whose Retry bumps a
 ViewModel-owned attempt counter that re-subscribes every read. Before the first read they show
 `AppPlaceholder` blocks shaped like their figures (pulsing on the frame clock, still under reduced motion, read once
-as "Loading"); Home keeps `LoadingBody` for the whole screen, and its week card has its own placeholder, records
-status and failure (#1521).
+as "Loading"). Home (#1448) shows placeholders for the whole screen until the setup flag is read; then each card loads
+and fails on its own, apart from the live state, so a failed read never holds back the status pill, the setup gate, the
+end-shift button or the recognition cards. The week card has its own placeholder, records status and failure (#1521).
+The Today card's reads (today's economics, the heatmap) ride `DashboardViewModel.retryToday`'s attempt counter, and
+`DashboardUiState.todayRead` (`HomeRecordsRead`) and `todayRecords` decide its placeholder, Couldn't load, Rebuilding or
+the card; the Updating line under the title bar follows `todayRecords`. A day with nothing recorded (no delivery, no
+online time, no pay) says so in place of its figure; Today keeps its figures while a shift is live.
 
 ## Database safety posture (`:core:database`)
 
