@@ -49,6 +49,7 @@ import timber.log.Timber
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -496,6 +497,25 @@ class SideEffectEngineTest {
     @Test
     fun `an automated offer tap is refused once the offer left the screen`() = runTest {
         quickDeclinesOn()
+        val engine = buildEngine(StandardTestDispatcher(testScheduler))
+
+        engine.process(confirmDeclineEffect())
+        runCurrent()
+
+        verify(uiInteractionHandler, never()).performVerifiedClick(any(), any(), any(), any(), any())
+        assertEquals(1L, engine.offerTapRefusals)
+    }
+
+    @Test
+    fun `an automated offer tap is refused when the card refreshes during the settings read`() = runTest {
+        val refreshed = OfferFixtures.pending(OfferFixtures.offer().copy(offerHash = "refreshed", payAmount = 13.0))
+        liveAppState = presenting(armedOffer)
+        whenever { strategyRepository.automationConfig }.thenReturn(
+            flow {
+                liveAppState = presenting(refreshed)
+                emit(OfferAutomationConfig(quickDeclinesEnabled = true))
+            },
+        )
         val engine = buildEngine(StandardTestDispatcher(testScheduler))
 
         engine.process(confirmDeclineEffect())

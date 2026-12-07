@@ -347,7 +347,18 @@ class SideEffectEngine @Inject constructor(
                     )
                     return
                 }
-                // #1239: an automatic offer tap is for the offer it was armed for, checked against the state NOW.
+                // #577 quick-decline: the auto-confirm of DoorDash's 2nd ("are you sure?") decline
+                // button fires ONLY when the dasher enabled quick-declines. The setting is the consent;
+                // gating here (not in the pure reducer) keeps EffectMap config-free. Off → no-op, the
+                // dasher confirms manually.
+                if (effect.action == RuleAction.CONFIRM_DECLINE &&
+                    !strategyRepository.automationConfig.first().quickDeclinesEnabled
+                ) {
+                    Timber.tag("Effects").i("Skipped %s — quick declines off (dasher confirms manually)", effect.action.wire)
+                    return
+                }
+                // #1239: an automatic offer tap is for the offer it was armed for, checked against the state NOW:
+                // after every suspending read above, so nothing suspends between this check and the tap.
                 val staleOffer = if (effect.trigger == ActionTrigger.AUTOMATION && effect.action.actsOnOffer) {
                     OfferTapBinding.refusal(effect.offer, liveState.current().regions.platforms[effect.platform])
                 } else null
@@ -357,16 +368,6 @@ class SideEffectEngine @Inject constructor(
                         effect.action.wire, effect.platform.wire, staleOffer, effect.offer?.offerHash,
                         effect.offer?.instanceKey, offerTapRefusalCount.incrementAndGet(),
                     )
-                    return
-                }
-                // #577 quick-decline: the auto-confirm of DoorDash's 2nd ("are you sure?") decline
-                // button fires ONLY when the dasher enabled quick-declines. The setting is the consent;
-                // gating here (not in the pure reducer) keeps EffectMap config-free. Off → no-op, the
-                // dasher confirms manually.
-                if (effect.action == RuleAction.CONFIRM_DECLINE &&
-                    !strategyRepository.automationConfig.first().quickDeclinesEnabled
-                ) {
-                    Timber.tag("Effects").i("Skipped %s — quick declines off (dasher confirms manually)", effect.action.wire)
                     return
                 }
                 // #1102: remember what the throttle held BEFORE this attempt. A tap that never
