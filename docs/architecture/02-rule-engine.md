@@ -215,7 +215,8 @@ were placed by hand (the PR #1038 precedent).
 `hasHintText`/`hasHintTextContaining` (exact forms case-insensitive, like `hasText`; NO regex forms,
 so the RE2J surface is unchanged) and the boolean flags `isVisibleToUser`, `isSelected`,
 `isCheckable`, `isHeading`, `hasClickAction` (both values honoured), plus `isScreenReaderFocusable` (#1730, first used by
-`instacart.screen.order_chat_thread`'s redact on post-#1147 corpus). They are enumerated in
+`instacart.screen.order_chat_thread`'s redact on post-#1147 corpus) and `isEditable` (#1228, the DoorDash chat rules'
+input entry). They are enumerated in
 `PredicateCompiler.compileNodePred` and `docs/rules.schema.json` `$defs/nodePredicate`; the fields
 are NOT in `allText`, so `hasAnyText*` never sees them — a rule opts in through these keys only. There
 is deliberately NO predicate for `uniqueId`, tooltip, error, live region or collection indices
@@ -508,6 +509,16 @@ preimage changes: the whole remainder still masks. A `RegexEvaluationFailed` or 
 (`PickerCustomerMaskTest`, `RedactStripSuffixTest`). An older compiler ignores the key and hashes the whole
 remainder (the pre-#1217 key, still a mask), so the contract stays 4. `RuleCorpusCompileBudgetTest` counts the key
 as a regex.
+
+**Rules contract 5 (#1228): redact subtree ownership and `isEditable`.** A screen redact entry's `maskSubtree` is a
+strict boolean, default false, compiled only beside `plainMask: true` and without `keepPrefix`, `keepExact`,
+`normalize` or `stripSuffixRegex` (each combination fails the load). A node it selects owns its subtree in
+`CompiledRedact.maskNode`: the node and every descendant mask every present field plain, no entry is evaluated below
+it, and a selector that cannot be evaluated at or before the last `maskSubtree` entry masks the whole subtree. Entries
+stay first-match-wins, so an input entry sits ahead of any entry that could claim the input. `isEditable` is a strict
+boolean node predicate beside the #1147 flags. A rule using the predicate fails to load on a contract-4 compiler, which
+would also ignore `maskSubtree` and mask only the selected node, so `RuleEngineConstants.RULES_CONTRACT` is 5.
+`01-sensor-pipelines.md` #1228 has the rules that use them.
 
 **Rules contract 4 (#1049).** A named parse field may carry `optional: true` (a strict boolean, never on a nested
 expression or a shape-required field; `01-sensor-pipelines.md` #1036/#1049 has the shortfall semantics). A contract-3
