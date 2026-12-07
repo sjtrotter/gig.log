@@ -751,6 +751,10 @@ under `core/pipeline/`, the consent model under `docs/design/rule-capability-con
 
 ## Revision history
 
+- **r40 (2026-12-07)** — §3: a recognized screen's customer-name mask is `[redacted:<4 hex>]`, the first four hex
+  digits of the same name digest the parse keeps, so one customer masks the same on every screen. On the
+  stacked-order picker (`For <name> by <time>`) the due time is masked with the name but left out of the digest
+  (#1217). No in-app string changes. Receipts created under r39 retain that revision.
 - **r39 (2026-12-07)** — §2.3: the notification listener also reads the enabled platforms' notifications already
   showing when it connects or when a platform is turned on (#1714). They pass the same gates, capture and census as a
   new notification and are never relayed to the state machine, so nothing from them is saved in the history. A
