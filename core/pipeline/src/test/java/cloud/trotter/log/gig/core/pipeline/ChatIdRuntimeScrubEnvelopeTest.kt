@@ -159,12 +159,24 @@ class ChatIdRuntimeScrubEnvelopeTest {
         val draft = "they only had one of the juice boxes in stock"
         val envelope = captureClick(UiNode(
             className = "android.widget.EditText",
-            viewIdResourceName = "com.doordash.driverapp:id/message_input",
             text = draft,
             isClickable = true,
         ), recognized = true, screenRuleId = "doordash.screen.chat_conversation")
         assertTrue(envelope, envelope.contains(draft))
         assertTrue(envelope, !envelope.contains("[redacted]"))
+    }
+
+    @Test
+    fun `a message_input click under a SCREEN rule is masked by its id when the rule left it raw (#1320)`() {
+        val draft = "they only had one of the juice boxes in stock"
+        val envelope = captureClick(UiNode(
+            className = "android.widget.EditText",
+            viewIdResourceName = "com.doordash.driverapp:id/message_input",
+            text = draft,
+            isClickable = true,
+        ), recognized = true, screenRuleId = "doordash.screen.chat_conversation")
+        assertTrue(envelope, !envelope.contains(draft))
+        assertTrue(envelope, envelope.contains("[redacted]"))
     }
 
     @Test

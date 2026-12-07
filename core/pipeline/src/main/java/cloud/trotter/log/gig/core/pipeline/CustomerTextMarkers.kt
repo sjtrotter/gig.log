@@ -1,10 +1,13 @@
 package cloud.trotter.log.gig.core.pipeline
 
 import cloud.trotter.log.gig.domain.model.accessibility.UiNodeTextField
+import cloud.trotter.log.gig.domain.privacy.CustomerAttribution
 import cloud.trotter.log.gig.domain.privacy.MaskTokens
+import cloud.trotter.log.gig.domain.privacy.PiiShapes
 import cloud.trotter.log.gig.core.pipeline.rules.CompiledRedact
 import cloud.trotter.log.gig.domain.model.accessibility.UiNode
 import cloud.trotter.log.gig.domain.model.notification.RawNotificationData
+import java.util.EnumSet
 
 /**
  * App-owned, rules-independent backstop for the CUSTOMER-PII redaction pledge
@@ -89,19 +92,20 @@ import cloud.trotter.log.gig.domain.model.notification.RawNotificationData
  * Like [MARKERS], the ids are cross-platform recognition DATA in one SSOT, not
  * per-platform Kotlin (principle 8).
  *
- * Scope is deliberately UNKNOWN-only (screen + click envelopes). On a RECOGNIZED frame
- * the rule's declared `redact` is the primary control and its decisions are deliberate
- * — #886 keeps `pickup_navigation`'s address raw because it is a MERCHANT address — so
- * an id scan there could fight the ruleset instead of backing it up. The text-marker
- * backstop above still covers the recognized path.
+ * Since #1320 the scan runs on RECOGNIZED envelopes too, as part of the recognized-frame belt
+ * ([scrubRecognized]): only the redact of the rule that WINS a frame runs, so an overlay inflated
+ * over a higher-priority rule's surface (a combined frame) lost its own rule's masks. On a recognized
+ * envelope the belt runs AFTER the winning rule's redact and keeps every field the rule already
+ * masked (a value ending in a mask token, kept-prefix outputs and hashes included); it plain-masks
+ * only what the rule left raw. The rule's deliberate keep-raw decisions on these ids yield to the
+ * belt: #886's merchant address on `pickup_navigation` is masked in the envelope now.
  *
  * Accepted cost — the `user_name` id is REUSED for non-customer values: it renders
  * the DASHER's own name in some DoorDash chrome, and on a pickup card it holds the
  * MERCHANT ("Pickup from <store>", which `pickup_pre_arrival` parses as `storeName`).
- * Scrubbing those on an UNKNOWN frame loses a little triage text and leaks nothing —
- * fail toward privacy, exactly as the text scan does. It costs nothing on the
- * RECOGNIZED path, which this scan deliberately does not touch, so no rule's
- * merchant-keeps-raw decision is affected. The #1058 additions carry the same accepted cost in
+ * Scrubbing those loses a little debug triage text and leaks nothing — fail toward
+ * privacy, exactly as the text scan does. Recognition and parse read the original tree,
+ * so no parsed merchant name changes. The #1058 additions carry the same accepted cost in
  * the other direction: an UNKNOWN frame loses its unit line and its delivery-instruction body from
  * the triage text, which is the whole point — those two nodes are exactly what the 08-28 alcohol
  * arrival card shipped verbatim while no rule recognized it.
@@ -137,10 +141,10 @@ object CustomerTextMarkers {
      * as the rules' `hasIdSuffix` predicate, because the `com.<vendor>:id/` prefix
      * varies by package.
      *
-     * Scanned on the UNKNOWN screen/click envelope paths ONLY — see the class KDoc
-     * for why the recognized path keeps the rule's `redact` as its primary control.
-     * Every entry is a node whose ONLY content is a customer name or a customer
-     * address line, so scrubbing it can never take app vocabulary with it: the
+     * Scanned on UNKNOWN screen/click envelopes and, since #1320, on recognized ones after the
+     * winning rule's redact ([scrubRecognized]) — see the class KDoc. Every entry is a node whose
+     * ONLY content is a customer name or a customer address line, so scrubbing it can never take app
+     * vocabulary with it: the
      * label siblings (`user_name_label`, `customer_name_label`) are deliberately
      * absent, so a replayed UNKNOWN frame keeps its shape for triage.
      *
@@ -436,20 +440,22 @@ object CustomerTextMarkers {
         .mapScrubbableStrings { if (unredactedMarker(it) != null) CompiledRedact.REDACTED else it }
         .copy(children = tree.children.map { scrub(it) })
 
-    // --- Node-id path, UNKNOWN envelopes only (#910) --------------------------
+    // --- Node-id path (#910; recognized envelopes too since #1320) -----------
 
     /**
-     * The runtime-scrub marker suffix [id] ends with, or null — the UNKNOWN-envelope scan's predicate
+     * The runtime-scrub marker suffix [id] ends with, or null — the runtime id scans' predicate
      * (#1160 reviews SS9, TT1, ZZ1): an ALWAYS row matches on the id alone, a NEVER row never. The census
      * filter (ADR-0011 §2 step 1) calls [idMarkerFor] over the whole table.
      */
-    fun idMarkerSuffix(id: String?): String? {
+    fun idMarkerSuffix(id: String?): String? = runtimeIdRow(id)?.suffix
+
+    private fun runtimeIdRow(id: String?): IdMarker? {
         // UU4: the runtime mode is applied BEFORE the first match, so a NEVER row can never switch an
         // overlapping ALWAYS row's scrub off.
         if (id.isNullOrEmpty()) return null
         return ID_MARKER_TABLE.firstOrNull { row ->
             row.runtimeScrub == RuntimeScrub.ALWAYS && id.endsWith(row.suffix, ignoreCase = true)
-        }?.suffix
+        }
     }
 
     /**
@@ -604,6 +610,125 @@ object CustomerTextMarkers {
                 }
             }
             .copy(children = tree.children.map { scrubUnknown(it, owned, addressBlock, cursor) })
+    }
+
+    // --- Recognized-envelope belt (#1320) ------------------------------------
+
+    /**
+     * Why the recognized belt masked a field: the fixed tokens its log line carries, never a value. [warns] marks
+     * the reasons that are a customer slot by construction; an [ID] hit is often a merchant or the dasher's own
+     * greeting under a reused id (the accepted over-scrub above), so it logs at DEBUG.
+     */
+    enum class BeltReason(val token: String, val warns: Boolean) {
+        /** An [IdentityKind.NAME] row of the id table. */
+        NAME_ID("name-id", true),
+
+        /** Any other runtime row of the id table. */
+        ID("id", false),
+
+        /** A [CustomerAttribution] line. */
+        ATTRIBUTION("attribution", true),
+
+        /** A `Contact <First L>` step title ([PiiShapes.isContactNameTail]). */
+        CONTACT("contact", true),
+
+        /** An id-less line directly above a city/ZIP line ([VENUE_CITY_LINE_PATTERN]). */
+        VENUE("venue", true),
+    }
+
+    /** [scrubRecognized]'s result: the envelope tree and the reasons that fired (empty means [tree] is the input). */
+    class RecognizedScrub(val tree: UiNode, val reasons: Set<BeltReason>)
+
+    /**
+     * The city/ZIP anchor of the id-less venue line (#886): the following sibling's text carries `, 78200`,
+     * `, TX 78200` or `  78200`, the state optional. Byte-identical to `dropoff_workflow_sheet`'s venue entry
+     * (`hasFollowingSiblingTextMatchesRegex`), the superset of `dropoff_pre_arrival`'s state-requiring copy;
+     * `DropoffSheetRedactionParityTest` pins the bytes against the generated asset.
+     */
+    const val VENUE_CITY_LINE_PATTERN: String = "[,\\s]{1,4}(?:[A-Za-z]{2},?\\s{1,4})?\\d{5}"
+
+    private val VENUE_CITY_LINE = Regex(VENUE_CITY_LINE_PATTERN)
+
+    /**
+     * #1320 — the rule-independent belt for a RECOGNIZED screen or click envelope. Only the redact of the rule that
+     * wins a frame runs, so the masks of an overlay inflated over a higher-priority rule's surface were skipped (the
+     * combined-frame class: `For <customer> • <store>` on the issue sheets under `dropoff_pre_arrival`). Called on
+     * [envelope], the tree after the winning rule's redact and the text-marker scrub, with [original], the tree
+     * recognition read; the two have the same shape (redaction rewrites fields, never structure), so nodes are paired
+     * by preorder index. Per node:
+     * - a runtime [ID_MARKERS] id, or a venue line selected on [original] (an id-less node whose next sibling's text
+     *   carries [VENUE_CITY_LINE_PATTERN]; the city line itself is left to the rule, because the same shape matches a
+     *   store's address on an offer card and a store number such as `Taco Bell - 031131`): every non-empty field that
+     *   does not already end with a mask token ([MaskTokens.endsWithMask]) becomes [CompiledRedact.REDACTED], so a rule's
+     *   hash or kept-prefix output stays exactly as written and a raw companion field (a `state` beside a hashed
+     *   `text`) is masked. Selection reads [original] because the winning rule may already have masked the city
+     *   line the venue is anchored on;
+     * - any other field: a [CustomerAttribution] line keeps `For ` and masks the rest, and a `Contact <First L>`
+     *   title keeps `Contact ` and masks the rest ([PiiShapes.isContactNameTail]; `Contact support` stays).
+     * A null field stays null and an empty one empty. Text inputs are not judged here: a rule keeps its authority
+     * over an input (#919, #1228), and an input-owned subtree is already all masks. Returns the input tree object
+     * itself when nothing fired.
+     */
+    fun scrubRecognized(original: UiNode, envelope: UiNode): RecognizedScrub {
+        val venue = HashSet<Int>()
+        collectVenueLines(original, IntArray(1), venue)
+        val reasons = EnumSet.noneOf(BeltReason::class.java)
+        val tree = scrubRecognized(envelope, venue, reasons, IntArray(1))
+        return RecognizedScrub(tree, reasons)
+    }
+
+    private fun collectVenueLines(node: UiNode, cursor: IntArray, out: MutableSet<Int>) {
+        cursor[0]++
+        var previous: UiNode? = null
+        var previousIndex = -1
+        for (child in node.children) {
+            val childIndex = cursor[0]
+            if (previous != null && previous.viewIdResourceName.isNullOrBlank() &&
+                child.text?.let { VENUE_CITY_LINE.containsMatchIn(it) } == true
+            ) {
+                out += previousIndex
+            }
+            collectVenueLines(child, cursor, out)
+            previous = child
+            previousIndex = childIndex
+        }
+    }
+
+    private fun scrubRecognized(node: UiNode, venue: Set<Int>, reasons: MutableSet<BeltReason>, cursor: IntArray): UiNode {
+        val inVenue = cursor[0]++ in venue
+        val idRow = runtimeIdRow(node.viewIdResourceName)
+        val wholeNode = when {
+            idRow != null -> if (idRow.kind == IdentityKind.NAME) BeltReason.NAME_ID else BeltReason.ID
+            inVenue -> BeltReason.VENUE
+            else -> null
+        }
+        var changed = false
+        val masked = node.mapScrubbableStrings { value ->
+            maskRecognizedField(value, wholeNode, reasons).also { if (it !== value) changed = true }
+        }
+        val children = node.children.map { scrubRecognized(it, venue, reasons, cursor) }
+        val childrenChanged = children.indices.any { children[it] !== node.children[it] }
+        if (!changed && !childrenChanged) return node
+        return (if (changed) masked else node).copy(children = children)
+    }
+
+    private fun maskRecognizedField(value: String?, wholeNode: BeltReason?, reasons: MutableSet<BeltReason>): String? {
+        if (value.isNullOrEmpty()) return value
+        if (wholeNode != null) {
+            if (MaskTokens.endsWithMask(value)) return value
+            reasons += wholeNode
+            return CompiledRedact.REDACTED
+        }
+        if (CustomerAttribution.isRawAttribution(value)) {
+            reasons += BeltReason.ATTRIBUTION
+            return value.substring(0, CustomerAttribution.LEAD_IN.length) + CompiledRedact.REDACTED
+        }
+        val contact = PiiShapes.CONTACT_LEAD_IN
+        if (value.startsWith(contact, ignoreCase = true) && PiiShapes.isContactNameTail(value.substring(contact.length))) {
+            reasons += BeltReason.CONTACT
+            return value.substring(0, contact.length) + CompiledRedact.REDACTED
+        }
+        return value
     }
 
     // --- Notification path (#632) --------------------------------------------
