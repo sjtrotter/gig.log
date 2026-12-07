@@ -308,7 +308,8 @@ disconnect and on `onDestroy`, that waits for a pipeline subscriber (`Notificati
 rule generation (`ObservationClassifier.awaitReady`, backed by `JsonRuleInterpreter.loaded`, set in `publish`), then
 collects `PlatformPreferences.enabledPackages`: the first value reads `getActiveNotifications()` for every enabled
 package, a later value reads it only for the packages just added, and a removal from the set reads nothing. The
-package check comes before anything reads extras. A read failure logs a `Pipeline` WARN with the exception class only.
+package check reads the current enabled set before anything reads extras: per notification in the intake, after
+the active-set query returns, and again at the head of `NotificationPipeline` (`NotificationFilter.isRelevant`). A read failure logs a `Pipeline` WARN with the exception class only.
 **An already-showing notification is effect-inert.** It is emitted as `NotificationPost(alreadyShowing = true)` and
 `NotificationPipeline` runs it through the rules-loaded, relevance, content (sensitive/noise), disabled-platform and
 UNKNOWN gates, capture and the census publisher like any post, then drops it with a DEBUG `Notification already

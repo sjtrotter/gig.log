@@ -101,6 +101,7 @@ class NotificationIntake @Inject constructor(
             packages.sorted(), showing.size, unseen.size,
         )
         unseen.forEach { sbn ->
+            if (sbn.packageName !in platformPreferences.enabledPackages.value) return@forEach
             Timber.tag("Pipeline").d(
                 "📬 Notification already showing from %s: clearable=%s ongoing=%s channel=%s",
                 sbn.packageName, sbn.isClearable, sbn.isOngoing, sbn.notification.channelId,

@@ -42,7 +42,7 @@
 
     <string name="perm_title_listener">Notification access</string>
     <string name="perm_pitch_listener">Reads offer and tip alerts from the delivery apps you turn on.</string>
-    <string name="perm_body_listener">gig.log skips every other app\'s notifications without reading them. What it recognizes is saved in your history.</string>
+    <string name="perm_body_listener">gig.log skips every other app\'s notifications without reading them. New notifications it recognizes are saved in your history.</string>
     <string name="perm_without_listener">gig.log misses alerts such as added tips.</string>
     <string name="perm_action_listener">Turn on notification access</string>
 

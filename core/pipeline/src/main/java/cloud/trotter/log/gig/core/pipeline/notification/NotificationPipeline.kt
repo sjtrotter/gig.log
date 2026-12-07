@@ -50,6 +50,8 @@ class NotificationPipeline @Inject constructor(
     private class Read(val raw: RawNotificationData, val alreadyShowing: Boolean)
 
     fun output(): Flow<Observation.Notification> = source.events
+        // Gate: the package is checked against the current enabled set before anything reads extras.
+        .filter { post -> filter.isRelevant(post.sbn.packageName) }
         .mapNotNull { post -> post.sbn.toDomain()?.let { Read(it, post.alreadyShowing) } }
         // Gate: drop everything until rulesets load (#432) — symmetric with
         // the accessibility pipeline.
@@ -58,7 +60,6 @@ class NotificationPipeline @Inject constructor(
             if (!ready) stats.onDroppedAwaitingRules()
             ready
         }
-        .filter { read -> filter.isRelevant(read.raw) }
         .map { read ->
             val event = PipelineEvent.Notification(read.raw.postTime, read.raw)
             classifier.classifyFrame(event) to read

@@ -29,7 +29,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -158,7 +158,7 @@ class NotificationListenerTest {
         h.intake.onConnected { arrayOf(shown, racing) }
         // The live callback for a post made as the listener connected lands before the connect's read.
         h.intake.onPosted(racing)
-        advanceUntilIdle()
+        runCurrent()
 
         captures(h, 2)
         assertEquals("only the live post is relayed", listOf(T0 + 1), forwarded.map { it.timestamp })
@@ -167,7 +167,7 @@ class NotificationListenerTest {
         // A rebind reads the same active set again; neither version is classified a second time.
         h.intake.onDisconnected()
         h.intake.onConnected { arrayOf(shown, racing) }
-        advanceUntilIdle()
+        runCurrent()
 
         captures(h, 2)
         assertEquals(1, forwarded.size)
@@ -180,15 +180,15 @@ class NotificationListenerTest {
         val h = harness(rulesReady = false)
         var reads = 0
         h.intake.onConnected { reads++; arrayOf(shown) }
-        advanceUntilIdle()
+        runCurrent()
         assertEquals("no pipeline collects yet", 0, reads)
 
         val posts = postsTo(h)
-        advanceUntilIdle()
+        runCurrent()
         assertEquals("rules are not live yet", 0, reads)
 
         h.rulesLive.value = true
-        advanceUntilIdle()
+        runCurrent()
         assertEquals(1, reads)
         assertEquals(listOf(shown), posts.map { it.sbn })
         assertTrue(posts.single().alreadyShowing)
@@ -199,7 +199,7 @@ class NotificationListenerTest {
         dropped.intake.onDisconnected()
         postsTo(dropped)
         dropped.rulesLive.value = true
-        advanceUntilIdle()
+        runCurrent()
         assertEquals("a disconnect before readiness cancels the read", 0, droppedReads)
     }
 
@@ -216,13 +216,13 @@ class NotificationListenerTest {
         var showing = arrayOf(doordash, uber)
         var reads = 0
         h.intake.onConnected { reads++; showing }
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals(listOf(doordash), posts.map { it.sbn })
         verify(uber, never()).notification
 
         h.packages.value = setOf(DOORDASH)
-        advanceUntilIdle()
+        runCurrent()
         assertEquals("unchanged settings read nothing", 1, reads)
 
         // A newer DoorDash version the read would pick up if it covered DoorDash again.
@@ -230,18 +230,47 @@ class NotificationListenerTest {
         showing = arrayOf(doordashUpdated, uber)
         whenever(uber.notification).thenReturn(content("Uber", "synthetic"))
         h.packages.value = setOf(DOORDASH, UBER)
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals(2, reads)
         assertEquals(listOf(doordash, uber), posts.map { it.sbn })
 
         h.intake.onDisconnected()
         h.intake.onConnected { reads++; showing }
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals("a reconnect reads again", 3, reads)
         assertEquals(listOf(doordash, uber, doordashUpdated), posts.map { it.sbn })
         assertTrue(posts.all { it.alreadyShowing })
+    }
+
+    @Test
+    fun disableDuringQueryReadsNothing() = runTest {
+        val h = harness()
+        val forwarded = forwardedBy(h)
+        val shown: StatusBarNotification = mock {
+            on { packageName } doReturn DOORDASH
+            on { key } doReturn "0|$DOORDASH|1|null|0"
+            on { postTime } doReturn T0
+        }
+
+        h.intake.onConnected {
+            // The platform is turned off while the active set is being read.
+            h.packages.value = emptySet()
+            arrayOf(shown)
+        }
+        runCurrent()
+
+        verify(shown, never()).notification
+        assertTrue(forwarded.isEmpty())
+
+        // The pipeline itself checks the package before it reads extras.
+        h.source.emitAlreadyShowing(shown)
+        h.source.emit(shown)
+        runCurrent()
+
+        verify(shown, never()).notification
+        captures(h, 0)
     }
 
     @Test
@@ -257,14 +286,14 @@ class NotificationListenerTest {
         h.intake.onPosted(a1)
         h.intake.onPosted(b1)
         h.intake.onConnected { arrayOf(a1, b2) }
-        advanceUntilIdle()
+        runCurrent()
         h.intake.onPosted(a3)
         h.intake.onDisconnected()
         h.intake.onConnected { arrayOf(b2, a3) }
-        advanceUntilIdle()
+        runCurrent()
         h.intake.onDisconnected()
         h.intake.onConnected { arrayOf(a4, b2) }
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals(
             listOf(a1 to false, b1 to false, b2 to true, a3 to false, a4 to true),

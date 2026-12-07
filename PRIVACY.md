@@ -137,7 +137,7 @@ the platforms the service is bound to (§2.1) can be enabled.
 
 The listener also reads the enabled platforms' notifications already showing when it connects or when a platform is
 turned on (`getActiveNotifications()`). They pass the same sensitive and noise gates, capture and census as a new
-notification, and are never relayed to the state machine. When an enabled platform's notification is removed, the
+notification, and are never relayed to the state machine, so nothing from them is saved in the history. When an enabled platform's notification is removed, the
 debug log (`app.log`, DEBUG, not in the exported slice) records its package, a short hash of its notification key,
 whether it was clearable or ongoing, its channel id and Android's numeric removal reason; never its title or text.
 
@@ -751,6 +751,13 @@ under `core/pipeline/`, the consent model under `docs/design/rule-capability-con
 
 ## Revision history
 
+- **r39 (2026-12-07)** — §2.3: the notification listener also reads the enabled platforms' notifications already
+  showing when it connects or when a platform is turned on (#1714). They pass the same gates, capture and census as a
+  new notification and are never relayed to the state machine, so nothing from them is saved in the history. A
+  removed notification of an enabled platform leaves one DEBUG line in the on-device log: package, a short hash of
+  its key, its clearable and ongoing flags, channel id and Android's removal reason, never its title or text. The
+  notification access card (`perm_body_listener`, main and debug) now says new notifications it recognizes are saved
+  in your history. Receipts created under r38 retain that revision.
 - **r38 (2026-12-05)** — §2.4, §6, §7: Store distance lookup (#1729), off by default (Settings > General). For an
   offer whose rule says its miles leave out the drive to the store (today the debug build's Instacart batch), gig.log
   sends the store's street address from the map pin and a search area from this phone's position rounded to 0.1° to
