@@ -26,12 +26,14 @@
     <string name="data_export_csv_desc">Guarda todo tu historial como archivos de hoja de cálculo en una carpeta que elijas:\ndeliveries.csv: una fila por entrega\nsessions.csv: una fila por turno\nsummary.csv: totales y deducción estimada por millaje del IRS\nexpenses.csv: gastos registrados, incluidos los que deshiciste\nfuel.csv: cargas de combustible registradas, incluidas las que deshiciste\n\nLos archivos incluyen los nombres de las tiendas, tus etiquetas de gastos tal como las escribiste y las millas que registró gig.log en cada carga de combustible. Los nombres y direcciones de los clientes, que gig.log guarda solo como códigos, quedan fuera. gig.log no los sube, pero una carpeta en la nube puede subirlos. Los archivos se quedan después de desinstalar; bórralos de la carpeta. Exportar de nuevo los reemplaza.</string>
     <string name="data_export_csv_button">"  Elegir carpeta y exportar"</string>
     <string name="data_export_csv_success_format">Se exportaron %1$d archivos a la carpeta elegida.</string>
-    <string name="data_export_csv_error_format">La exportación falló (%1$s). Revisa la carpeta y vuelve a intentarlo.</string>
+    <string name="data_export_csv_failed_read">No se pudieron leer tus registros para exportar.</string>
+    <string name="data_export_csv_failed_write">No se pudieron guardar los archivos en esa carpeta. Reintenta con otra carpeta.</string>
     <string name="data_export_log_heading">Exportar un informe de errores</string>
     <string name="data_export_log_desc">Guarda un informe de errores, giglog-bug-report.txt, en una carpeta que elijas. Lista los eventos principales de la app, como ofertas y entregas. gig.log reemplaza primero los datos privados conocidos, pero puede pasar por alto algunos, así que léelo antes de compartirlo. gig.log no lo envía al desarrollador; una carpeta en la nube puede subirlo. Se queda después de desinstalar; bórralo de la carpeta. Exportar de nuevo lo reemplaza.</string>
     <string name="data_export_log_button">"  Elegir carpeta y exportar registro"</string>
     <string name="data_export_log_success_format">Se exportó giglog-bug-report.txt. Datos privados quitados de %1$d líneas.</string>
-    <string name="data_export_log_error_format">La exportación del informe de errores falló (%1$s). Revisa la carpeta y vuelve a intentarlo.</string>
+    <string name="data_export_log_failed_read">No se pudo leer el registro de la app.</string>
+    <string name="data_export_log_failed_write">No se pudo guardar el informe de errores en esa carpeta. Reintenta con otra carpeta.</string>
     <string name="consent_title">Automatización y consentimiento</string>
     <string name="consent_disclosure_heading">Toques que gig.log puede hacer</string>
     <string name="consent_disclosure_body">Cada toque automático queda desactivado hasta que lo permitas, y gig.log vuelve a preguntar cuando cambian sus instrucciones para encontrar ese botón. Tus propios toques en Accept y Decline funcionan en ambos casos.</string>
@@ -319,9 +321,4 @@
     <string name="rules_updates_outcome_failed">no se pudo buscar</string>
     <string name="rules_updates_check_now">Buscar ahora</string>
     <string name="rules_updates_checking">Buscando</string>
-    <!-- #1448 -->
-    <string name="data_export_csv_failed_read">No se pudieron leer tus registros para exportar.</string>
-    <string name="data_export_csv_failed_write">No se pudieron guardar los archivos en esa carpeta. Reintenta con otra carpeta.</string>
-    <string name="data_export_log_failed_read">No se pudo leer el registro de la app.</string>
-    <string name="data_export_log_failed_write">No se pudo guardar el informe de errores en esa carpeta. Reintenta con otra carpeta.</string>
 </resources>
