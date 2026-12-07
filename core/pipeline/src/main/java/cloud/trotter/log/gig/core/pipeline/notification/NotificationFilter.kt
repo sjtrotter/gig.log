@@ -1,7 +1,6 @@
 package cloud.trotter.log.gig.core.pipeline.notification
 
 import cloud.trotter.log.gig.domain.settings.PlatformPreferences
-import cloud.trotter.log.gig.domain.model.notification.RawNotificationData
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -18,6 +17,6 @@ import javax.inject.Singleton
 class NotificationFilter @Inject constructor(
     private val platformPreferences: PlatformPreferences,
 ) {
-    fun isRelevant(raw: RawNotificationData): Boolean =
-        raw.packageName in platformPreferences.enabledPackages.value
+    fun isRelevant(packageName: String): Boolean =
+        packageName in platformPreferences.enabledPackages.value
 }

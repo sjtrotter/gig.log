@@ -11,7 +11,7 @@
 `AccessibilityNodeMapper` normalizes window content into an immutable `UiNode` tree (defined in
 `:domain`). Per-event-type sub-pipelines (`ContentChangedPipeline` — coalesced as one burst, #1148,
 `StateChangedPipeline`, `WindowsChangedPipeline`, plus click handling in `AccessibilityPipeline`)
-and a parallel `NotificationPipeline` (informational notification rules such as the #1090 paused-dash push carry no state and emit a DEBUG `Rule LOG` line only — see §3; `NotificationListener` → `NotificationFilter` →
+and a parallel `NotificationPipeline` (informational notification rules such as the #1090 paused-dash push carry no state and emit a DEBUG `Rule LOG` line only — see §3; `NotificationListener` → `NotificationIntake` → `NotificationFilter` →
 `NotificationMapper`) emit `PipelineEvent`s. `AccessibilityPipeline.output()` drops in stages:
 a fail-closed **rulesets-not-loaded** gate (#432), then **sensitive**/**noise** (the shared content
 gate, #399), then **disabled-platform** (defense-in-depth), then **UNKNOWN** (captured to disk for
@@ -300,6 +300,32 @@ sensitive frame as click context), so the click envelope (debug only) is written
 node-level marker scans, not dropped. Pinned by `InstacartOrderPrivacyTest` (real `CaptureWriter` envelopes),
 `InstacartOrderScreensReplayTest` and `FlowlessRecognitionNeutralityTest`.
 
+
+**Notification intake: already-showing notifications and removals (#1714).** `NotificationListener` is the Android
+shell; `NotificationIntake` (a singleton, so its state outlives a rebind) decides what reaches `NotificationSource`.
+A live post of an enabled platform is relayed as before. On every connect the intake starts one job, cancelled on
+disconnect and on `onDestroy`, that waits for a pipeline subscriber (`NotificationSource.awaitSubscriber`) and a live
+rule generation (`ObservationClassifier.awaitReady`, backed by `JsonRuleInterpreter.loaded`, set in `publish`), then
+collects `PlatformPreferences.enabledPackages`: the first value reads `getActiveNotifications()` for every enabled
+package, a later value reads it only for the packages just added, and a removal from the set reads nothing. The
+package check reads the current enabled set before anything reads extras: per notification in the intake, after
+the active-set query returns, and again at the head of `NotificationPipeline` (`NotificationFilter.isRelevant`). A read failure logs a `Pipeline` WARN with the exception class only.
+**An already-showing notification is effect-inert.** It is emitted as `NotificationPost(alreadyShowing = true)` and
+`NotificationPipeline` runs it through the rules-loaded, relevance, content (sensitive/noise), disabled-platform and
+UNKNOWN gates, capture and the census publisher like any post, then drops it with a DEBUG `Notification already
+showing: recognized <target>, not relayed` line: it never reaches `PipelineV2`, so it cannot create an offer, speak,
+tap or move the lifecycle. An old offer push read on connect is recognition evidence only. It also neither reads nor
+moves `FrameGate`, so it cannot suppress the next live post. Versions are stamped in memory (notification key and
+`postTime`): a live post stamps its version when it can reach the pipeline (a subscriber and live rules), and a read of
+the active set emits only versions not stamped yet, so a listener that rebinds 100+ times a day classifies each
+showing notification once; a changed `postTime` is a new version. A live post is always relayed, even when the active
+set read its version first (it was posted as the listener connected). Stamps are pruned on removal, when a package
+is disabled, and for keys a read no longer finds showing. **Removals are diagnostic only:**
+`onNotificationRemoved(sbn, rankingMap, reason)` writes one `Pipeline` DEBUG line for an enabled package (package,
+an 8-hex sha256 prefix of the key, clearable/ongoing flags, channel id and the numeric `REASON_*` code) and reads no
+extras or text; it emits no observation, mode hint or event, and no shift end may rest on a removal until its life is
+measured. Pinned by `NotificationListenerTest` (the intake against the real classifier) and
+`NotificationPipelineSensitiveOrderingTest`; `NotificationNeutralityTest` is unchanged.
 
 **Mapper linkage backstop (#1164, #909 family):** both `AccessibilitySource` snapshot paths AND the click path share ONE seam, `mapNodeOrNull`. It drops a frame on an API-MISMATCH `LinkageError` only (`IncompatibleClassChangeError` — `NoSuchMethodError`/`NoSuchFieldError`/`AbstractMethodError` — and `NoClassDefFoundError`), counts every refusal (`mapperLinkageRefusals`, summary only when non-zero), and WARNs once per process under `Pipeline` with the error CLASS simple name only (a message is not PII-safe by construction); every other `Error` (`VerifyError`, `ExceptionInInitializerError`, `VirtualMachineError`) still propagates to the supervisor. An ordinary mapping `Exception` at the same seam is counted under `mappingFailures` and logged at DEBUG only (class name only; this WIDENED the counter to the window paths, which never counted before #1293 — the click path's count was restored) (review follow-up, PR #1303: #1293 had routed the click path through the seam and silently dropped the counter it used to get from the click path's own catch).
 

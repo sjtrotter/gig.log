@@ -728,7 +728,8 @@ feed channel and goes through `prepareGeneration` and `activate`.
   kept bundled rule, is dropped with a WARN and the rest of its file loads. The coverage check follows: a platform
   whose screens include remote rules and no sensitive rule rejects the generation (#419); a bundled-only platform
   without one has its screen rules excluded (#432). The #432 frame gate is unchanged: nothing classifies until a
-  generation is live. Capabilities are enumerated from the live rules, stamped with their file's source, and land
+  generation is live. `isLoaded` reads `JsonRuleInterpreter.loaded`, a `StateFlow` set after `publish` makes the
+  generation live, so a reader can wait for readiness instead of polling (the notification intake, #1714). Capabilities are enumerated from the live rules, stamped with their file's source, and land
   undecided (#843).
 - **Contract.** `RuleEngineConstants.RULES_CONTRACT` is the rules feed's `contract` number, the version of the
   vocabulary the compiler accepts. `RulesContractPinTest` fingerprints that vocabulary (both editor schemas without

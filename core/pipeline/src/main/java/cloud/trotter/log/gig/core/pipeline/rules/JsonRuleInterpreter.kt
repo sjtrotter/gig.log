@@ -8,6 +8,9 @@ import cloud.trotter.log.gig.domain.state.Platform
 import cloud.trotter.log.gig.domain.model.notification.RawNotificationData
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import timber.log.Timber
@@ -65,12 +68,17 @@ class JsonRuleInterpreter @Inject constructor(
     val notificationRuleset: Ruleset<RawNotificationData>? get() = current?.notifications
     val loadedFormatVersion: Int? get() = current?.formatVersion
 
+    private val loadedState = MutableStateFlow(false)
+
+    /** [isLoaded] as a flow, for a reader that waits for the first live generation. */
+    val loaded: StateFlow<Boolean> = loadedState.asStateFlow()
+
     /**
      * True once a generation is live. The pipelines drop (not capture) every frame until this
      * flips (#432): the sensitive-screen gate is rule-driven, so a frame classified before rules
      * load would bypass it and land in the UNKNOWN capture path.
      */
-    val isLoaded: Boolean get() = current != null
+    val isLoaded: Boolean get() = loaded.value
 
     /** Load all bundled rule files from `assets/rules/`. */
     suspend fun loadDefaults() {
@@ -172,6 +180,7 @@ class JsonRuleInterpreter @Inject constructor(
     private suspend fun publish(prepared: GenerationResult.Prepared) {
         reconcileCapabilities(prepared.capabilities)
         current = prepared.generation
+        loadedState.value = true
         revision++
         Timber.tag("Rules").i(
             "Rules generation live: %d bundled + %d remote file(s) (screens=%d, clicks=%d, notifications=%d)",

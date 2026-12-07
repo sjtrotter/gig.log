@@ -144,4 +144,37 @@ class NotificationPipelineSensitiveOrderingTest {
         assertTrue(forwarded.isEmpty())
     }
 
+    /** #1714: a notification already showing when the listener connects passes the same gates and is never relayed. */
+    @Test fun `already showing sensitive notification never reaches capture census or output`() = runTest {
+        whenever(captureBus.offer(any(), any(), anyOrNull(), any(), any(), anyOrNull())).thenReturn("cap-1")
+        val forwarded = mutableListOf<Observation.Notification>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { pipeline.output().collect { forwarded += it } }
+
+        source.emitAlreadyShowing(
+            sbn(
+                channelId = "dasher-notification-messages",
+                title = "You're building momentum!",
+                text = "Your DoorDash Crimson Savings Jar balance is now \$12.34",
+            )
+        )
+        advanceUntilIdle()
+
+        verify(captureBus, never()).offer(any(), any(), anyOrNull(), any(), any(), anyOrNull())
+        verify(censusSink, never()).offer(any())
+        assertTrue(forwarded.isEmpty())
+
+        // CONTROL: an already-showing offer push is classified and captured, and still not relayed.
+        source.emitAlreadyShowing(
+            sbn(
+                channelId = "dasher-notification-channel-new-order-v2",
+                title = "New Delivery!",
+                text = "New order: go to Chipotle",
+            )
+        )
+        advanceUntilIdle()
+
+        verify(captureBus, times(1)).offer(any(), any(), anyOrNull(), any(), any(), anyOrNull())
+        assertTrue("an already-showing notification is never relayed", forwarded.isEmpty())
+    }
+
 }
