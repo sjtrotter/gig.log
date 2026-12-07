@@ -92,7 +92,8 @@ PR CI (`pr-check.yml`, job `build-and-test`) is the gate because the laptop cann
   that did not run. Robolectric's `android-all-instrumented` jars download at test time into `~/.m2`, outside Gradle's
   cache, so the job caches that directory separately (#1690): keyed on the Robolectric version plus a hash of the jar
   list, restored by every run, saved only by a green master push.
-- Test tasks are cached only for the modules in the root `build.gradle.kts`'s `cacheableTestModules` (#1784), whose
+- In the main build, test tasks are cached only for the modules in the root `build.gradle.kts`'s `cacheableTestModules`
+  (#1784; the included `feed-contract` build caches its own, whose one file read is a declared resource), whose
   tests read nothing off disk outside Gradle's declared inputs. Every other module's tests read repo files (rule
   assets, source scans, schemas, conformance vectors) and always run. A module joins the list only after a grep of its
   test sources; a new off-disk read in a listed module takes it off the list.
