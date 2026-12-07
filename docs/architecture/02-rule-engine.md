@@ -499,6 +499,16 @@ label merged into its clickable row), so a message whose text equals a picker la
 anchor exemption kept the whole node (Sol round 1 on PR #1765). The negative-corpus frame `…__c1778e.json` (the checkout's sparse first
 frame) is the documented unblocked residual. `InstacartOrderPrivacyTest`, `InstacartOrderScreensReplayTest`.
 
+**Redact suffix strip (#1217, contract 4 re-pinned).** A screen redact entry's `stripSuffixRegex` is a non-blank
+string compiled once through `RegexSafety` (a malformed, oversized or non-string value fails the load) and
+compile-rejected beside `plainMask`. `CompiledRedact.mask` removes a trailing match from the token after the
+`keepPrefix` strip and trim and before `normalize`; a match that does not reach the end is ignored. Only the hash
+preimage changes: the whole remainder still masks. A `RegexEvaluationFailed` or an empty result masks to plain
+`[redacted]`. `pickup_order_picker` declares the ` by <h:mm>` due time, so a first-name-only row keys on the name
+(`PickerCustomerMaskTest`, `RedactStripSuffixTest`). An older compiler ignores the key and hashes the whole
+remainder (the pre-#1217 key, still a mask), so the contract stays 4. `RuleCorpusCompileBudgetTest` counts the key
+as a regex.
+
 **Rules contract 4 (#1049).** A named parse field may carry `optional: true` (a strict boolean, never on a nested
 expression or a shape-required field; `01-sensor-pipelines.md` #1036/#1049 has the shortfall semantics). A contract-3
 compiler ignores the key, but a contract-3 `RemoteRuleAdmission` refuses a hashed notification customer field that

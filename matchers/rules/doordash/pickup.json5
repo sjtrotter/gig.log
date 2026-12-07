@@ -1445,7 +1445,7 @@
           "plainMask": true
         },
         {
-          "comment": "#1139: each row's 'For <customer> by <h:mm>' line. Id-scoped to `instructions` so no other 'For ' text on a combined frame is touched by THIS entry; keepPrefix keeps the 'For ' lead-in for replay context and the whole remainder — name AND the due time — masks to ONE token. normalize customerName keys the hex on the canonical first-token + second-token-initial form, the same normalization the For-family siblings (`pickup_resolution_options` et al.) use, so a customer rendered 'Jane D' here keys to the same canonical `jane d` as their other surfaces. KNOWN LIMITATION (both PR #1216 reviews): a first-name-only row ('For John by 12:28') keys on the 'by' as its initial (`john b`), so it joins NOTHING — not the pickup card's `john`, and it would collide with a real 'John B'; the screen redact has no suffix-strip primitive (`maskGroup` is notification-only) to remove the ' by <h:mm>' tail before normalizing. Tracked as a follow-up; a mask, never a leak. The merchant lives in its own `restaurant_name` node and stays raw (merchant names are driver-owned, not PII).",
+          "comment": "#1139: each row's 'For <customer> by <h:mm>' line. Id-scoped to `instructions` so no other 'For ' text on a combined frame is touched by THIS entry; keepPrefix keeps the 'For ' lead-in for replay context and the whole remainder — name AND the due time — masks to ONE token. normalize customerName keys the hex on the canonical first-token + second-token-initial form, the same normalization the For-family siblings (`pickup_resolution_options` et al.) use, so a customer rendered 'Jane D' here keys to the same canonical `jane d` as their other surfaces. #1217: `stripSuffixRegex` drops the ' by <h:mm>' due time from the hash preimage only (the masked value still covers it), so a first-name-only row ('For John by 12:28') keys to the pickup card's `john`, not `john b`. The merchant lives in its own `restaurant_name` node and stays raw (merchant names are driver-owned, not PII).",
           "find": {
             "all": [
               {
@@ -1459,7 +1459,8 @@
           "keepPrefix": [
             "For "
           ],
-          "normalize": "customerName"
+          "normalize": "customerName",
+          "stripSuffixRegex": "\\s+by\\s+\\d{1,2}:\\d{2}$"
         }
       ],
       "require": {

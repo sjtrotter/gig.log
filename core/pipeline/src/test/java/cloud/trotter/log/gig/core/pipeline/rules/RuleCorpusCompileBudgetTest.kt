@@ -59,6 +59,7 @@ class RuleCorpusCompileBudgetTest {
             "match",
             "find",
             "pattern",
+            "stripSuffixRegex",
         )
     }
 

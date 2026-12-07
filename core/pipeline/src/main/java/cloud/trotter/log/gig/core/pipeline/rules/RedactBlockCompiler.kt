@@ -117,7 +117,14 @@ internal object RedactBlockCompiler {
                 )
             }
             val keepExact = compileKeepExact(obj["keepExact"])
-            CompiledRedactEntry(find, keepPrefix, normalize, plainMask, keepExact)
+            val stripSuffix = compileStripSuffix(obj["stripSuffixRegex"])
+            if (plainMask && stripSuffix != null) {
+                throw RuleCompileException(
+                    "redact entry: `plainMask` and `stripSuffixRegex` are mutually exclusive — the suffix shapes " +
+                        "the distinctness hash, and a plain mask has none.",
+                )
+            }
+            CompiledRedactEntry(find, keepPrefix, normalize, plainMask, keepExact, stripSuffix)
         }
         return CompiledRedact(entries)
     }
@@ -259,6 +266,17 @@ internal object RedactBlockCompiler {
             (label as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
                 ?: throw RuleCompileException("redact entry: 'keepExact' holds non-blank strings only; got '$label'")
         }
+    }
+
+    /**
+     * `stripSuffixRegex` (#1217) drops a trailing match from the hash preimage before `normalize`. Strict: a
+     * non-blank JSON string compiled once through the bounded [compileRegex] seam, or the load fails.
+     */
+    private fun compileStripSuffix(element: JsonElement?): BoundedRegex? {
+        if (element == null) return null
+        val pattern = (element as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
+            ?: throw RuleCompileException("redact entry: 'stripSuffixRegex' must be a non-blank regex string; got '$element'")
+        return compileRegex(pattern)
     }
 
     /**
