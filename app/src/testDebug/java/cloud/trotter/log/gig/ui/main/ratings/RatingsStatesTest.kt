@@ -54,9 +54,10 @@ class RatingsStatesTest {
             ),
         )
         compose.onNodeWithText("4.92").assertExists()
-        compose.onNodeWithText(context.getString(R.string.ratings_screen_tile_lifetime_deliveries)).assertExists()
-        compose.onNodeWithText(context.getString(R.string.ratings_screen_tile_acceptance)).assertDoesNotExist()
-        compose.onNodeWithText(context.getString(R.string.ratings_screen_gauge_on_time)).assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.ratings_screen_tile_lifetime_deliveries), ignoreCase = true).assertExists()
+        compose.onNodeWithText("2,431").assertExists()
+        compose.onNodeWithText(context.getString(R.string.ratings_screen_tile_acceptance), ignoreCase = true).assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.ratings_screen_gauge_on_time), ignoreCase = true).assertDoesNotExist()
         compose.onAllNodesWithText("0%").assertCountEquals(0)
     }
 }
