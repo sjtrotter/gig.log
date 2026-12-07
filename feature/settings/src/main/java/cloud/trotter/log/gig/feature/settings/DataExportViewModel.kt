@@ -60,13 +60,10 @@ class DataExportViewModel @Inject constructor(
         data class Success(val filesWritten: Int) : ExportState
 
         /**
-         * [errorClass] is the exception's simple class name — never its message (#944). A platform
-         * exception message can embed the SAF folder URI, i.e. a user path, which is exactly why
-         * the log below records only the class; the on-screen copy is the same disclosure surface
-         * (a screenshotted/shared error is as public as an exported log line), so it gets the same
-         * treatment. The class name is diagnostic and path-free.
+         * #1448: which step failed, never the exception. The screen says it in plain words; the exception's class
+         * goes to the log only (#944: a platform message can embed the SAF folder URI, a user path).
          */
-        data class Error(val errorClass: String) : ExportState
+        data class Error(val failure: ExportFailure) : ExportState
     }
 
     /** Bug-report (shareable log) export state (#551), separate from the CSV export state. */
@@ -76,8 +73,8 @@ class DataExportViewModel @Inject constructor(
         /** [scrubbedLines] = INFO+ lines the sink-gate redacted (surfaced for honesty). */
         data class Success(val scrubbedLines: Int) : LogExportState
 
-        /** [errorClass] — same path-free disclosure rule as [ExportState.Error] (#944). */
-        data class Error(val errorClass: String) : LogExportState
+        /** Which step failed, as [ExportState.Error]. */
+        data class Error(val failure: ExportFailure) : LogExportState
     }
 
     private val _state = MutableStateFlow<ExportState>(ExportState.Idle)
@@ -91,37 +88,29 @@ class DataExportViewModel @Inject constructor(
         if (_state.value == ExportState.InProgress) return
         _state.value = ExportState.InProgress
         viewModelScope.launch {
-            val result = runCatching {
+            _state.value = try {
                 // Whole build (DB reads + string assembly) AND write off the main thread.
-                withContext(ioDispatcher) {
-                    val bundle = analyticsRepository.buildCsvExport(
-                        zone = ZoneId.systemDefault(),
-                        generatedAtMillis = System.currentTimeMillis(),
-                        expenses = ledgerRepository.allExpenses(),
-                        fuel = ledgerRepository.allFuel(),
-                        dashVehicles = DashVehicles.perDash(dashVehicleRepository.stamps.first()),
-                        vehicles = garageRepository.garage.first().let { if (it.readable) it.vehicles else emptyList() },
-                    )
-                    writeBundle(treeUri, bundle)
+                val count = withContext(ioDispatcher) {
+                    val bundle = exportStep(ExportFailure.READ) {
+                        analyticsRepository.buildCsvExport(
+                            zone = ZoneId.systemDefault(),
+                            generatedAtMillis = System.currentTimeMillis(),
+                            expenses = ledgerRepository.allExpenses(),
+                            fuel = ledgerRepository.allFuel(),
+                            dashVehicles = DashVehicles.perDash(dashVehicleRepository.stamps.first()),
+                            vehicles = garageRepository.garage.first().let { if (it.readable) it.vehicles else emptyList() },
+                        )
+                    }
+                    exportStep(ExportFailure.WRITE) { writeBundle(treeUri, bundle) }
                 }
+                Timber.tag("Export").i("CSV export wrote %d files", count)
+                ExportState.Success(count)
+            } catch (e: ExportStepException) {
+                // P7: ERROR ships in exported bug reports. Platform exception messages can embed the SAF folder
+                // URI (a user path), so the step and the exception CLASS only.
+                Timber.tag("Export").e("CSV export failed at %s: %s", e.failure, e.cause.javaClass.simpleName)
+                ExportState.Error(e.failure)
             }
-            _state.value = result.fold(
-                onSuccess = { count ->
-                    Timber.tag("Export").i("CSV export wrote %d files", count)
-                    ExportState.Success(count)
-                },
-                onFailure = { e ->
-                    // P7: ERROR ships in exported bug reports. Platform exception messages can
-                    // embed the SAF folder URI (a user-path), so log only the exception CLASS —
-                    // never the raw message/stack-message. The UI state carries the same class
-                    // (#944): the raw message used to be rendered on screen two lines under this
-                    // very comment.
-                    Timber.tag("Export").e(
-                        "CSV export failed: %s", e.javaClass.simpleName
-                    )
-                    ExportState.Error(e.javaClass.simpleName)
-                },
-            )
         }
     }
 
@@ -145,27 +134,23 @@ class DataExportViewModel @Inject constructor(
         _logState.value = LogExportState.InProgress
         viewModelScope.launch {
             val scrubbed = logRepository.autoScrubbedLineCount
-            val result = runCatching {
+            _logState.value = try {
                 withContext(ioDispatcher) {
-                    val body = logRepository.shareableLogContents()
-                    val receipts = consentReceiptsSection(storedReceiptLines(), logRepository::scrubForExport)
-                    val content = buildLogFile(body, scrubbed, receipts)
-                    writeSingleFile(treeUri, LOG_FILENAME, "text/plain", content)
+                    val content = exportStep(ExportFailure.READ) {
+                        val body = logRepository.shareableLogContents()
+                        val receipts = consentReceiptsSection(storedReceiptLines(), logRepository::scrubForExport)
+                        buildLogFile(body, scrubbed, receipts)
+                    }
+                    exportStep(ExportFailure.WRITE) { writeSingleFile(treeUri, LOG_FILENAME, "text/plain", content) }
                 }
+                // P7: counts only — never the log body. Non-zero scrub count is itself signal.
+                Timber.tag("Export").i("Bug-report log exported (auto-scrubbed=%d)", scrubbed)
+                LogExportState.Success(scrubbed)
+            } catch (e: ExportStepException) {
+                // P7 + #944: the step and the exception CLASS only — a message can embed the SAF folder URI.
+                Timber.tag("Export").e("Log export failed at %s: %s", e.failure, e.cause.javaClass.simpleName)
+                LogExportState.Error(e.failure)
             }
-            _logState.value = result.fold(
-                onSuccess = {
-                    // P7: counts only — never the log body. Non-zero scrub count is itself signal.
-                    Timber.tag("Export").i("Bug-report log exported (auto-scrubbed=%d)", scrubbed)
-                    LogExportState.Success(scrubbed)
-                },
-                onFailure = { e ->
-                    // P7 + #944: log AND display the exception CLASS only — a message can embed
-                    // the SAF folder URI.
-                    Timber.tag("Export").e("Log export failed: %s", e.javaClass.simpleName)
-                    LogExportState.Error(e.javaClass.simpleName)
-                },
-            )
         }
     }
 
@@ -288,6 +273,27 @@ class DataExportViewModel @Inject constructor(
     private companion object {
         const val LOG_FILENAME = "giglog-bug-report.txt"
     }
+}
+
+/** #1448: the export step that failed, which the screen names in plain words. */
+enum class ExportFailure {
+    /** Reading what goes into the file: the records, or the log and consent receipts. */
+    READ,
+
+    /** Writing into the chosen folder. */
+    WRITE,
+}
+
+/** A failed [exportStep], carrying the step; the cause is read for its class only. */
+private class ExportStepException(val failure: ExportFailure, override val cause: Exception) : Exception(cause)
+
+/** Runs [block] as one export step: any failure but cancellation becomes an [ExportStepException] naming [failure]. */
+private inline fun <T> exportStep(failure: ExportFailure, block: () -> T): T = try {
+    block()
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    throw ExportStepException(failure, e)
 }
 
 /** The words a receipt line uses: the decision labels, `consent_receipt_format`, the Screen events and census names. */

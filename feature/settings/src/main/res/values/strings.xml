@@ -33,12 +33,15 @@
     <string name="data_export_csv_desc">Saves your full history as spreadsheet files in a folder you choose:\ndeliveries.csv: one row per delivery\nsessions.csv: one row per shift\nsummary.csv: totals and estimated IRS mileage deduction\nexpenses.csv: logged expenses, including undone ones\nfuel.csv: logged fill-ups, including undone ones\n\nThe files include store names, your expense labels as you typed them and gig.log\'s tracked miles at each fill-up. Customer names and addresses, which gig.log keeps only as codes, are left out. gig.log doesn\'t upload them, but a cloud folder may. The files stay after you uninstall; delete them from the folder. Exporting again replaces them.</string>
     <string name="data_export_csv_button">"  Choose folder &amp; export"</string>
     <string name="data_export_csv_success_format">Exported %1$d files to the chosen folder.</string>
-    <string name="data_export_csv_error_format">Export failed (%1$s). Check the folder and try again.</string>
+    <!-- #1448: what failed, in plain words; the exception stays in the log. -->
+    <string name="data_export_csv_failed_read">Couldn\'t read your records for the export.</string>
+    <string name="data_export_csv_failed_write">Couldn\'t save the files to that folder. Retry with another folder.</string>
     <string name="data_export_log_heading">Export a bug report</string>
     <string name="data_export_log_desc">Saves a bug report, giglog-bug-report.txt, to a folder you choose. It lists the app\'s main events, like offers and deliveries. gig.log replaces known private details first but can miss some, so read it before sharing. gig.log doesn\'t send it to the developer; a cloud folder may upload it. It stays after uninstall; delete it from the folder. Exporting again replaces it.</string>
     <string name="data_export_log_button">"  Choose folder &amp; export log"</string>
     <string name="data_export_log_success_format">Exported giglog-bug-report.txt. Private details removed from %1$d lines.</string>
-    <string name="data_export_log_error_format">Bug report export failed (%1$s). Check the folder and try again.</string>
+    <string name="data_export_log_failed_read">Couldn\'t read the app\'s log.</string>
+    <string name="data_export_log_failed_write">Couldn\'t save the bug report to that folder. Retry with another folder.</string>
     <string name="consent_title">Automation &amp; consent</string>
     <string name="consent_disclosure_heading">Taps gig.log may make</string>
     <string name="consent_disclosure_body">Each automatic tap stays off until you allow it, and gig.log asks again when its instructions for finding that button change. Your own Accept and Decline presses work either way.</string>

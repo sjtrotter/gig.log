@@ -319,4 +319,9 @@
     <string name="rules_updates_outcome_failed">no se pudo buscar</string>
     <string name="rules_updates_check_now">Buscar ahora</string>
     <string name="rules_updates_checking">Buscando</string>
+    <!-- #1448 -->
+    <string name="data_export_csv_failed_read">No se pudieron leer tus registros para exportar.</string>
+    <string name="data_export_csv_failed_write">No se pudieron guardar los archivos en esa carpeta. Reintenta con otra carpeta.</string>
+    <string name="data_export_log_failed_read">No se pudo leer el registro de la app.</string>
+    <string name="data_export_log_failed_write">No se pudo guardar el informe de errores en esa carpeta. Reintenta con otra carpeta.</string>
 </resources>

@@ -46,6 +46,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.test.resetMain
 import java.io.ByteArrayOutputStream
+import timber.log.Timber
 import java.time.ZoneId
 import java.util.Locale
 
@@ -310,5 +311,86 @@ class DataExportViewModelTest {
         } finally {
             Dispatchers.resetMain()
         }
+    }
+
+    /** Every INFO+ line logged while [block] runs. */
+    private fun loggedDuring(block: () -> Unit): List<String> {
+        val lines = mutableListOf<String>()
+        val tree = object : Timber.Tree() {
+            override fun log(priority: Int, tag: String?, message: String, t: Throwable?) {
+                if (priority >= android.util.Log.INFO) lines += message + (t?.let { " $it" } ?: "")
+            }
+        }
+        Timber.plant(tree)
+        try {
+            block()
+        } finally {
+            Timber.uproot(tree)
+        }
+        return lines
+    }
+
+    /**
+     * #1448: a failed export names its step on screen and never the exception; the log gets the class and the step,
+     * never the message (which can carry the chosen folder's path).
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `failed exports name the step and keep exception text out of the UI and the log`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val ledger: LedgerRepository = mock()
+            whenever(ledger.allExpenses()).thenThrow(IllegalStateException(FOLDER_PATH))
+            val readVm = DataExportViewModel(mock(), ledger, mock(), mock(), mock(), mock(), mock(), mock(), dispatcher)
+            val readLog = loggedDuring {
+                readVm.export(mock())
+                runCurrent()
+            }
+            assertEquals(DataExportViewModel.ExportState.Error(ExportFailure.READ), readVm.state.value)
+            assertTrue(readLog.toString(), readLog.any { "READ" in it && "IllegalStateException" in it })
+
+            val analytics: AnalyticsRepository = mock()
+            val okLedger: LedgerRepository = mock()
+            val dashVehicles: DashVehicleRepository = mock()
+            val garage: GarageRepository = mock()
+            whenever(okLedger.allExpenses()).thenReturn(emptyList())
+            whenever(okLedger.allFuel()).thenReturn(emptyList())
+            whenever(dashVehicles.stamps).thenReturn(flowOf(emptyList()))
+            whenever(garage.garage).thenReturn(flowOf(Garage(emptyList(), null, true)))
+            whenever(analytics.buildCsvExport(any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(CsvExporter.Bundle("deliveries", "sessions", "summary", "expenses", "fuel"))
+            val context: Context = mock()
+            whenever(context.contentResolver).thenReturn(mock())
+            val tree: Uri = mock()
+            val writeVm = DataExportViewModel(analytics, okLedger, mock(), dashVehicles, garage, mock(), mock(), context, dispatcher)
+            val writeLog = mockStatic(DocumentsContract::class.java).use { documents ->
+                documents.`when`<String> { DocumentsContract.getTreeDocumentId(tree) }
+                    .thenThrow(SecurityException(FOLDER_PATH))
+                loggedDuring {
+                    writeVm.export(tree)
+                    runCurrent()
+                }
+            }
+            assertEquals(DataExportViewModel.ExportState.Error(ExportFailure.WRITE), writeVm.state.value)
+            assertTrue(writeLog.toString(), writeLog.any { "WRITE" in it && "SecurityException" in it })
+
+            val log: LogRepository = mock()
+            whenever(log.shareableLogContents()).thenThrow(IllegalStateException(FOLDER_PATH))
+            val logVm = DataExportViewModel(mock(), mock(), log, mock(), mock(), mock(), mock(), mock(), dispatcher)
+            val logLog = loggedDuring {
+                logVm.exportLog(mock())
+                runCurrent()
+            }
+            assertEquals(DataExportViewModel.LogExportState.Error(ExportFailure.READ), logVm.logState.value)
+
+            (readLog + writeLog + logLog).forEach { assertFalse(it, FOLDER_PATH in it) }
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    private companion object {
+        const val FOLDER_PATH = "content://com.android.externalstorage.documents/tree/primary%3APrivate"
     }
 }

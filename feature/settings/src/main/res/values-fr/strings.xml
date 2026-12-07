@@ -319,4 +319,9 @@
     <string name="rules_updates_outcome_failed">recherche impossible</string>
     <string name="rules_updates_check_now">Rechercher</string>
     <string name="rules_updates_checking">Recherche</string>
+    <!-- #1448 -->
+    <string name="data_export_csv_failed_read">Impossible de lire vos données pour l\'export.</string>
+    <string name="data_export_csv_failed_write">Impossible d\'enregistrer les fichiers dans ce dossier. Réessayez avec un autre dossier.</string>
+    <string name="data_export_log_failed_read">Impossible de lire le journal de l\'app.</string>
+    <string name="data_export_log_failed_write">Impossible d\'enregistrer le rapport de bug dans ce dossier. Réessayez avec un autre dossier.</string>
 </resources>

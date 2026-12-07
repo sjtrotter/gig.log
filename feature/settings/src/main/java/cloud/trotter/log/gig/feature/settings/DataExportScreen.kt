@@ -20,7 +20,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -28,6 +30,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cloud.trotter.log.gig.core.designsystem.R as DesignR
 import cloud.trotter.log.gig.feature.settings.R
 
 /**
@@ -35,7 +38,6 @@ import cloud.trotter.log.gig.feature.settings.R
  * written into it. All-time export (v1); a date-range picker is a follow-up. Driver-owned data out,
  * no network, no storage permission (Storage Access Framework grants the chosen folder only).
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DataExportScreen(
     onBack: () -> Unit,
@@ -56,6 +58,28 @@ fun DataExportScreen(
         if (uri != null) viewModel.exportLog(uri)
     }
 
+    DataExportContent(
+        state = state,
+        logState = logState,
+        onExportCsv = { viewModel.reset(); pickFolder.launch(null) },
+        onExportLog = { viewModel.resetLog(); pickLogFolder.launch(null) },
+        onBack = onBack,
+    )
+}
+
+/**
+ * The export screen, stateless: each export's button, then its progress, result or failure (#1448). A failure names
+ * the step in plain words and offers Retry, which opens the folder picker again; the exception stays in the log.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DataExportContent(
+    state: DataExportViewModel.ExportState,
+    logState: DataExportViewModel.LogExportState,
+    onExportCsv: () -> Unit,
+    onExportLog: () -> Unit,
+    onBack: () -> Unit,
+) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -91,7 +115,7 @@ fun DataExportScreen(
             Spacer(Modifier.height(24.dp))
 
             Button(
-                onClick = { viewModel.reset(); pickFolder.launch(null) },
+                onClick = onExportCsv,
                 enabled = state !is DataExportViewModel.ExportState.InProgress,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -102,24 +126,24 @@ fun DataExportScreen(
 
             Spacer(Modifier.height(16.dp))
 
-            when (val s = state) {
+            when (state) {
                 is DataExportViewModel.ExportState.InProgress -> {
                     CircularProgressIndicator()
                 }
                 is DataExportViewModel.ExportState.Success -> {
                     Text(
-                        stringResource(R.string.data_export_csv_success_format, s.filesWritten),
+                        stringResource(R.string.data_export_csv_success_format, state.filesWritten),
                         color = MaterialTheme.colorScheme.primary,
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
-                is DataExportViewModel.ExportState.Error -> {
-                    Text(
-                        stringResource(R.string.data_export_csv_error_format, s.errorClass),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
+                is DataExportViewModel.ExportState.Error -> ExportFailed(
+                    message = when (state.failure) {
+                        ExportFailure.READ -> R.string.data_export_csv_failed_read
+                        ExportFailure.WRITE -> R.string.data_export_csv_failed_write
+                    },
+                    onRetry = onExportCsv,
+                )
                 DataExportViewModel.ExportState.Idle -> Unit
             }
 
@@ -139,7 +163,7 @@ fun DataExportScreen(
             Spacer(Modifier.height(16.dp))
 
             Button(
-                onClick = { viewModel.resetLog(); pickLogFolder.launch(null) },
+                onClick = onExportLog,
                 enabled = logState !is DataExportViewModel.LogExportState.InProgress,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -149,28 +173,39 @@ fun DataExportScreen(
 
             Spacer(Modifier.height(16.dp))
 
-            when (val s = logState) {
+            when (logState) {
                 is DataExportViewModel.LogExportState.InProgress -> {
                     CircularProgressIndicator()
                 }
                 is DataExportViewModel.LogExportState.Success -> {
                     Text(
-                        stringResource(R.string.data_export_log_success_format, s.scrubbedLines),
+                        stringResource(R.string.data_export_log_success_format, logState.scrubbedLines),
                         color = MaterialTheme.colorScheme.primary,
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
-                is DataExportViewModel.LogExportState.Error -> {
-                    Text(
-                        stringResource(R.string.data_export_log_error_format, s.errorClass),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
+                is DataExportViewModel.LogExportState.Error -> ExportFailed(
+                    message = when (logState.failure) {
+                        ExportFailure.READ -> R.string.data_export_log_failed_read
+                        ExportFailure.WRITE -> R.string.data_export_log_failed_write
+                    },
+                    onRetry = onExportLog,
+                )
                 DataExportViewModel.LogExportState.Idle -> Unit
             }
 
             Spacer(Modifier.height(16.dp))
         }
     }
+}
+
+/** One failure line in the error colour, then Retry. */
+@Composable
+private fun ExportFailed(@StringRes message: Int, onRetry: () -> Unit) {
+    Text(
+        stringResource(message),
+        color = MaterialTheme.colorScheme.error,
+        style = MaterialTheme.typography.bodyMedium,
+    )
+    TextButton(onClick = onRetry) { Text(stringResource(DesignR.string.app_retry)) }
 }
