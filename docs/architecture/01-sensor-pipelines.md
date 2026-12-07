@@ -511,7 +511,7 @@ production never runs the detector there) and injects a synthetic block into eve
 Residuals (not claimed): unquoted free text outside a block, a lone city line, a city line ahead
 of its street, the note or code of a tapped node captured without its block, and — confirmed by the
 PR #1277 review — a separate unit line (`Apt 4B`) between the street and the city (it breaks the pair, so
-the whole block stays raw), a unit line or an UNQUOTED note inside a qualifying block (only street, city,
+the unit and city lines stay raw; the street line itself is masked as a lone address line since #1671), a unit line or an UNQUOTED note inside a qualifying block (only street, city,
 quote-led and short-code nodes are selected), and a field-bearing wrapper (a city wrapper with its own
 `Address` description is not a city line, so no pair forms). Review r1 also fixed: a pair carried by the
 projected root itself (one node with `street\ncity`, or such a tapped node) is selected, and the scope never
