@@ -170,8 +170,17 @@ class CaptureWriter internal constructor(
         // The VET V1 already-redacted skip keeps a rule's OWN redact output from
         // re-tripping. FrameGate's UNKNOWN suppressor (admitted frames) and the #1722 capture
         // limiter (refused ones) dedup UNKNOWN frames first, so the WARN is at most one per
-        // newly saved layout — no storm.
-        val payloadTree = scrubCustomerPii(redactedTree, obs.target, obs.ruleId, kind = "screen")
+        // newly saved layout — no storm. A RECOGNIZED frame then gets the #1320 belt
+        // (scrubRecognizedBelt): only the winning rule's redact ran, and an overlay it out-ranked
+        // brought its own customer slots.
+        val payloadTree = scrubCustomerPii(
+            original = event.tree,
+            tree = redactedTree,
+            target = obs.target,
+            ruleId = obs.ruleId,
+            kind = "screen",
+            belt = !isUnknown,
+        )
         val capture = EnvelopeBuilder.build(
             pipelineId = AccessibilityPipeline.SCREEN_PIPELINE_ID,
             schema = UiNodeSchema,
@@ -267,10 +276,17 @@ class CaptureWriter internal constructor(
         // mirroring the screen path: a Compose button's click-action label, hint or tooltip is
         // arbitrary app text (fielded shape: `accept_button` text "Accept" with a customer name in
         // its action label), so a RECOGNIZED click runs the TEXT-marker scrub too — byte-identical
-        // unless a marker hits; the `ID_MARKERS` node-id scan and the #919 text-input scan stay UNKNOWN-only. The dedup
+        // unless a marker hits; the #919 text-input scan stays UNKNOWN-only. The #1320 belt (the
+        // `ID_MARKERS` ids among it) runs on every click a rule recognized or whose screen a rule
+        // recognized: the inherited screen redact is a winning rule's redact like the screen's. The dedup
         // hash below is still on the ORIGINAL node (envelope-only).
         val payloadNode = scrubCustomerPii(
-            redactedNode, obs.target, obs.ruleId, kind = "click node",
+            original = event.node,
+            tree = redactedNode,
+            target = obs.target,
+            ruleId = obs.ruleId ?: screenRuleId,
+            kind = "click node",
+            belt = obs.target != UNKNOWN_TARGET || screenRuleId != null,
             // #919 (fable review): a click rule vets one label; with NO screen rule there is no authority
             // over the tapped node's text, so a text input on such a click is masked too.
             screenAuthority = screenRuleId != null,
@@ -335,22 +351,50 @@ class CaptureWriter internal constructor(
      *  - recognized, marker hit (#624 defense-in-depth: a rule that ships raw customer text with
      *    no redact, or — since #1147 — a click label / hint / tooltip) → count, WARN (tag
      *    `Pipeline`, marker log-safe id + rule id only, #862) and scrub the offending field.
-     * The VET V1 already-redacted skip keeps a rule's OWN redact output from re-tripping.
+     * The VET V1 already-redacted skip keeps a rule's OWN redact output from re-tripping. Then, when
+     * [belt] (a rule recognized the frame, or the tapped screen), the #1320 belt over the result
+     * ([scrubRecognizedBelt]), with [original] the tree recognition read.
      */
     private fun scrubCustomerPii(
+        original: UiNode,
         tree: UiNode,
         target: String?,
         ruleId: String?,
         kind: String,
+        belt: Boolean,
         screenAuthority: Boolean = true,
     ): UiNode {
         val marker = CustomerTextMarkers.firstUnredactedMarker(tree)
-        if (target == UNKNOWN_TARGET) return scrubUnknownTree(tree, marker, kind)
-        // #919 (Astra r2/r3 P1): the two recognized-path scrubs COMPOSE, INPUT FIRST — ownership is judged on
-        // the ORIGINAL tree (a marker scrub that masks an input's `text` would otherwise erase the user-text
-        // evidence the input scan keys on, leaving a draft in another field raw), then the marker scrub.
-        val inputScrubbed = if (screenAuthority) tree else scrubUnvettedInputs(tree, ruleId, kind)
-        return scrubRecognizedMarker(inputScrubbed, marker, ruleId, kind)
+        val scrubbed = if (target == UNKNOWN_TARGET) {
+            scrubUnknownTree(tree, marker, kind)
+        } else {
+            // #919 (Astra r2/r3 P1): the two recognized-path scrubs COMPOSE, INPUT FIRST — ownership is judged on
+            // the ORIGINAL tree (a marker scrub that masks an input's `text` would otherwise erase the user-text
+            // evidence the input scan keys on, leaving a draft in another field raw), then the marker scrub.
+            val inputScrubbed = if (screenAuthority) tree else scrubUnvettedInputs(tree, ruleId, kind)
+            scrubRecognizedMarker(inputScrubbed, marker, ruleId, kind)
+        }
+        return if (belt) scrubRecognizedBelt(original, scrubbed, ruleId, kind) else scrubbed
+    }
+
+    /**
+     * #1320 — [CustomerTextMarkers.scrubRecognized] over an envelope a winning rule's redact already ran on. A hit
+     * is counted and logged under `Pipeline` with the fixed reason tokens and the rule id only: WARN when a reason is
+     * a customer slot by construction, DEBUG when only reused ids fired (a merchant or the dasher's own greeting).
+     */
+    private fun scrubRecognizedBelt(original: UiNode, tree: UiNode, ruleId: String?, kind: String): UiNode {
+        val result = CustomerTextMarkers.scrubRecognized(original, tree)
+        if (result.reasons.isEmpty()) return tree
+        stats.onRecognizedBeltScrub()
+        val reasons = result.reasons.joinToString(",") { it.token }
+        val message = "Capture backstop: recognized %s carried customer text its rule left raw " +
+            "(reasons=%s ruleId=%s) — masking from envelope"
+        if (result.reasons.any { it.warns }) {
+            Timber.tag("Pipeline").w(message, kind, reasons, ruleId)
+        } else {
+            Timber.tag("Pipeline").d(message, kind, reasons, ruleId)
+        }
+        return result.tree
     }
 
     private fun scrubRecognizedMarker(tree: UiNode, marker: String?, ruleId: String?, kind: String): UiNode {

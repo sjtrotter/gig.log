@@ -1180,9 +1180,9 @@ class CaptureRedactionCorpusTest {
             // #1127/#1128/#1139 add the three surfaces this PR gave (or widened) a redact for —
             // the folders a real pull lands in next. `dropoff_customer_unavailable`'s
             // `Contact <name>` title is caught by the #1127 GATED `Contact ` lead-in in
-            // `PiiShapes` (tail = the name shape); the two For-line folders carry no shape this
-            // guard flags (`For ` is chrome-ambiguous by the #1064 doctrine — follow-up filed), so
-            // for them the listing buys decoy reachability only.
+            // `PiiShapes` (tail = the name shape); the two For-line folders' `For <customer> • <store>` /
+            // `For <customer> by <h:mm>` lines by the structured #1320 `For ` lead-in (`CustomerAttribution`,
+            // read by `customerLeadIn`) — never a bare `For `, which stays chrome-ambiguous (#1064).
             "dropoff_customer_unavailable", "pickup_resolution_options", "pickup_order_picker",
             // #1079 adds the two recognize-only 8.95.6 sheets — the folders the next pull lands in.
             "pickup_going_to_store_sheet", "dropoff_alcohol_warning_sheet",

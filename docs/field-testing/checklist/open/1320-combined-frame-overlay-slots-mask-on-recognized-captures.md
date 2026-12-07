@@ -1,0 +1,16 @@
+status: active
+issues: #1320
+
+- **A recognized capture masks an overlay's customer slots even when another screen's rule wins the frame (#1320).**
+  Needs a dash with a drop-off where you open Help or an issue sheet over the drop-off card (any `For <customer> •
+  <store>` header), or the "Can't hand order to customer" page. Watch the pull's recognized envelopes under
+  `dropoff_pre_arrival/` and the other drop-off folders, and the click envelopes whose `screenTarget` is one of them.
+  How to tell it works: a `For …` line reads `For [redacted]` or `For [redacted:<4hex>]`, a `Contact <name>` title reads
+  `Contact [redacted…]`, and nodes under `customer_name`, `order_cx_name`, `tvTitle`, `tvLastMessage`, `message_input`
+  and the other customer view ids read `[redacted…]` in every field; `Contact support` stays readable. The frames keep
+  their usual folders (no new `UNKNOWN/` files from this). The app log's `PipelineStats` summary carries
+  `recognizedBeltScrubs=<n>` once the second pass has masked anything, and a WARN `Capture backstop: recognized …
+  (reasons=… ruleId=…)` names only reason words and the rule. A readable customer name, `For` line or address line
+  in a recognized envelope is the thing to report; store names masked under `user_name` on pickup screens are
+  expected.
+  - Issue: #1320. Confirmed: 0/2 (awaiting field validation)

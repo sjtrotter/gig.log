@@ -350,18 +350,23 @@ class CaptureScrubTest {
     }
 
     @Test
-    fun `the id backstop is UNKNOWN-only - a recognized frame keeps its rule's decisions (#910)`() {
-        // On a recognized frame the rule's declared `redact` is the primary control and
-        // its decisions are deliberate (#886 keeps pickup_navigation's MERCHANT address
-        // raw). An id scan there could fight the ruleset, so scope stays UNKNOWN-only.
+    fun `a recognized frame's raw id values are masked by the belt, not counted as an UNKNOWN scrub (#910, #1320)`() {
+        // The winning rule's redact runs first; whatever it left raw under a runtime id is plain-masked by the
+        // recognized-frame belt, counted on its own counter.
         val recognized = unknownObs().copy(
             ruleId = "doordash.screen.test",
             target = "pickup_navigation",
         )
         writer.captureScreen(recognized, screenEvent(deliveryForCard()), NoRedaction)
 
-        assertTrue("recognized frame is not id-scrubbed", offeredEnvelope().contains("Testname Q"))
+        val json = offeredEnvelope()
+        assertFalse("bare name masked", json.contains("Testname Q"))
+        assertFalse("street masked", json.contains("1234 Testfixture Dr"))
+        assertFalse("city/ST/ZIP masked", json.contains("78701"))
+        assertTrue("the label is chrome", json.contains("Delivery for"))
+        assertTrue("unrelated chrome survives", json.contains("Directions"))
         assertEquals(0L, stats.unknownCustomerScrubCount)
+        assertEquals(1L, stats.recognizedBeltScrubCount)
     }
 
     @Test
@@ -423,12 +428,16 @@ class CaptureScrubTest {
     }
 
     @Test
-    fun `the address-block backstop is UNKNOWN-only - a recognized frame keeps its rule's decisions (#1116)`() {
+    fun `the address-block backstop is UNKNOWN-only - a recognized frame gets only the belt's venue pair (#1116, #1320)`() {
         val recognized = unknownObs().copy(ruleId = "doordash.screen.test", target = "pickup_navigation")
         writer.captureScreen(recognized, screenEvent(addressSheet()), NoRedaction)
 
-        assertTrue("recognized frame is not address-scrubbed", offeredEnvelope().contains("Sample Ridge"))
+        val json = offeredEnvelope()
+        assertFalse("the line above the city line is masked by the belt", json.contains("Sample Ridge"))
+        assertFalse("and the city line it is paired with", json.contains("78200"))
+        assertTrue("the quoted note is the rule's to mask", json.contains("sample gnome"))
         assertEquals(0L, stats.unknownCustomerScrubCount)
+        assertEquals(1L, stats.recognizedBeltScrubCount)
     }
 
     @Test

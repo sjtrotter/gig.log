@@ -29,15 +29,11 @@ import java.io.File
  * dir as an intent folder and would break if it recursed.
  *
  * SCOPE (#910): this pin covers the TEXT-marker scan on the RECOGNIZED path only —
- * that is the contract, and it is unchanged. #910's sibling
- * [CustomerTextMarkers.firstUnredactedIdMarker] is deliberately NOT run here: it is
- * an UNKNOWN-envelope-only control, and the `user_name` id it scans legitimately
- * carries MERCHANT text on recognized pickup frames ("Pickup from <store>", which
- * `pickup_pre_arrival` parses as `storeName`), so running it over this recognized
- * corpus would report false positives for values the rules keep raw BY DESIGN. Its
- * own coverage lives in `CustomerTextMarkersTest` + `CaptureScrubTest` (UNKNOWN
- * screen/click envelopes). Nothing here is weakened — no assertion was removed or
- * narrowed for #910.
+ * that is the contract, and it is unchanged. The id scan is not asserted ZERO here: the
+ * `user_name` id legitimately carries MERCHANT text on recognized pickup frames ("Pickup
+ * from <store>", which `pickup_pre_arrival` parses as `storeName`). Since #1320 the id
+ * scan runs on recognized envelopes as part of the belt, and its hits on this corpus are
+ * an audited list instead (the belt test below).
  */
 class CaptureBackstopCorpusTest {
 
@@ -166,6 +162,101 @@ class CaptureBackstopCorpusTest {
         )
     }
 
+    /**
+     * #1320 — the recognized-frame belt ([CustomerTextMarkers.scrubRecognized]) over every committed tree, by the same
+     * walk as the address-block test above (sessions and `UNKNOWN/negative/` included, no folder exempted):
+     *  - run on the RAW committed tree (as if a winning rule had masked nothing), every node it changes is listed in
+     *    [EXPECTED_BELT_HITS] by file and preorder index, and any change in that set fails;
+     *  - on every tree a rule recognizes, the production order (that rule's redact, then the belt) changes only
+     *    audited nodes;
+     *  - an overlay with every slot the belt owns ([injectedOverlay]) is appended to each recognized tree, put through
+     *    the SAME winner's redact and the belt: none of its values survives, and every original node is byte-identical
+     *    to the run without it.
+     * Failure messages carry paths and indices, never text.
+     */
+    @Test
+    fun `the recognized belt hits only the audited nodes and masks injected overlay slots in every recognized tree`() {
+        val base = File("src/test/resources/snapshots")
+        val rawHits = sortedSetOf<String>()
+        var recognized = 0
+        base.walkTopDown()
+            .filter { it.isFile && it.extension == "json" }
+            .filter { committedForAddressScan(it.relativeTo(base).invariantSeparatorsPath) }
+            .sortedBy { it.path }
+            .forEach { file ->
+                val node = try {
+                    TestResourceLoader.loadNode(file)
+                } catch (_: Exception) {
+                    return@forEach
+                }
+                val path = file.relativeTo(base).invariantSeparatorsPath
+                changedNodes(node, CustomerTextMarkers.scrubRecognized(node, node).tree).forEach { rawHits += "$path#$it" }
+
+                val match = screenRuleset.matchFirst(node) ?: return@forEach
+                val redact = screenRuleset.ruleById(match.ruleId)?.redact
+                val redacted = redact?.apply(node) ?: node
+                val belted = CustomerTextMarkers.scrubRecognized(node, redacted).tree
+                val production = changedNodes(redacted, belted).map { "$path#$it" }
+                assertTrue(
+                    "$path (rule ${match.ruleId}): belt hits after the rule's redact outside the audit: " +
+                        (production - EXPECTED_BELT_HITS),
+                    EXPECTED_BELT_HITS.containsAll(production),
+                )
+
+                val injected = node.copy(children = node.children + injectedOverlay()).restoreParents()
+                val injectedBelted = CustomerTextMarkers.scrubRecognized(injected, redact?.apply(injected) ?: injected).tree
+                val overlay = UiNodeSchema.serialize(injectedBelted.children.last())
+                for (secret in OVERLAY_SECRETS) {
+                    assertFalse("$path (rule ${match.ruleId}): an injected overlay value survived", overlay.contains(secret))
+                }
+                assertEquals(
+                    "$path (rule ${match.ruleId}): injecting an overlay changed an original node",
+                    UiNodeSchema.serialize(belted),
+                    UiNodeSchema.serialize(injectedBelted.copy(children = injectedBelted.children.dropLast(1))),
+                )
+                recognized++
+            }
+        assertTrue("expected the recognized corpus", recognized > 300)
+        val added = rawHits - EXPECTED_BELT_HITS
+        val gone = EXPECTED_BELT_HITS - rawHits
+        assertTrue(
+            "recognized-belt selections changed — audit each node (file#preorder index)\n" +
+                "new:\n${added.joinToString("\n")}\ngone:\n${gone.joinToString("\n")}",
+            added.isEmpty() && gone.isEmpty(),
+        )
+    }
+
+    /** Preorder indices of the nodes whose serialized strings differ between two trees of the same shape. */
+    private fun changedNodes(before: UiNode, after: UiNode): List<Int> {
+        val out = mutableListOf<Int>()
+        var index = 0
+        fun walk(b: UiNode, a: UiNode) {
+            if (b.scrubbableStrings() != a.scrubbableStrings()) out += index
+            index++
+            b.children.zip(a.children).forEach { (cb, ca) -> walk(cb, ca) }
+        }
+        walk(before, after)
+        return out
+    }
+
+    /** Every slot shape the belt owns, as an overlay would inflate it: attributions, Contact, ids, a composite input, a venue pair. */
+    private fun injectedOverlay() = UiNode(
+        className = "android.widget.LinearLayout",
+        children = listOf(
+            UiNode(text = "For Injectedname Q • Injected Bistro"),
+            UiNode(
+                className = "android.widget.EditText",
+                viewIdResourceName = "com.doordash.driverapp:id/message_input",
+                children = listOf(UiNode(className = "android.widget.TextView", text = "Injecteddraft wants oat milk")),
+            ),
+            UiNode(text = "For Injectedfirst by 12:28"),
+            UiNode(viewIdResourceName = "com.doordash.driverapp:id/step_title", text = "Contact Injectedname Q"),
+            UiNode(viewIdResourceName = "com.doordash.driverapp:id/customer_name", text = "Injectedcustomer R"),
+            UiNode(viewIdResourceName = "com.doordash.driverapp:id/tvLastMessage", text = "Injected gate note"),
+            UiNode(children = listOf(UiNode(text = "Injected Venue Clinic"), UiNode(text = "Injectedtown,  78111"))),
+        ),
+    )
+
     private fun containsText(node: UiNode, prefix: String): Boolean =
         node.text?.startsWith(prefix) == true || node.children.any { containsText(it, prefix) }
 
@@ -230,6 +321,133 @@ class CaptureBackstopCorpusTest {
         private val EXPECTED_RETURN_HITS = listOf(
             "timeline/2026-08-01_12-53-16-000__doordash__accessibility.window__timeline__697a26.json",
         )
+
+        private val OVERLAY_SECRETS = listOf(
+            "Injectedname", "Injected Bistro", "Injectedfirst", "Injectedcustomer", "Injected gate", "Injected Venue",
+            "Injecteddraft", "Injectedtown", "78111",
+        )
+
+        /**
+         * Audited #1320 belt selections on the RAW committed trees (file to preorder indices). Reviewed 2026-12-07:
+         * customer slots — the hand-written `For` and `Contact` decoys, the address line above a city line (decoys and
+         * intake masks such as `[address]`), and the customer ids a fixture keeps raw on purpose; accepted collateral
+         * (debug triage text only, never a leak) — the merchant's pickup instructions (`instructions_line_2_*`, which
+         * every pickup rule masks first anyway), `description_text_view` chrome (Dasher Rewards, Ratings, pickup steps,
+         * the unassign confirmation), the merchant's address on pickup navigation (`address_line_1`) and its suite on
+         * the pickup card (`address_subpremise_line`), Instacart's Messages row title, and — the venue pair's city line,
+         * masked fail-closed — a store's address on offer cards, a store number (`Taco Bell - 031396`) on the
+         * multi-order confirm and the event line on the notifications list.
+         */
+        private val EXPECTED_BELT_HITS: Set<String> = mapOf(
+            "UNKNOWN/negative/2026-09-18_14-46-44-021__doordash__accessibility.window__UNKNOWN__4ff4dc.json" to listOf(53),
+            "UNKNOWN/negative/2026-09-19_09-05-52-331__doordash__accessibility.window__UNKNOWN__37720a.json" to listOf(49, 54),
+            "UNKNOWN/negative/2026-09-19_11-42-11-095__doordash__accessibility.window__UNKNOWN__synthetic-blank-merchant-1114.json" to listOf(47),
+            "UNKNOWN/negative/2026-09-19_20-38-23-395__doordash__accessibility.window__UNKNOWN__synthetic-empty-merchant-holder-1114.json" to listOf(40, 44),
+            "dasher_rewards/dasher_rewards_about.json" to listOf(17, 79),
+            "dasher_rewards/dasher_rewards_board.json" to listOf(67),
+            "dropoff_customer_unavailable/2026-09-24_16-22-14-420__doordash__accessibility.window__dropoff_customer_unavailable__9537b9.json" to listOf(31),
+            "dropoff_customer_unavailable/2026-09-24_16-22-31-888__doordash__accessibility.window__dropoff_customer_unavailable__d2fda2.json" to listOf(31),
+            "dropoff_handoff/20260128_180855_435_DROPOFF_DETAILS_PRE_ARRIVAL.json" to listOf(29, 30),
+            "dropoff_issue_resolution/dropoff_issue_resolution.json" to listOf(32),
+            "dropoff_multi_order_confirm/2026-08-28_16-50-44-596__doordash__accessibility.window__dropoff_multi_order_confirm__d205bd.json" to listOf(24),
+            "dropoff_multi_order_confirm/2026-08-28_17-08-39-947__doordash__accessibility.window__dropoff_multi_order_confirm__18aa2a.json" to listOf(21),
+            "dropoff_navigation/2026-08-02_18-00-01-999__doordash__accessibility.window__dropoff_navigation__2109db.json" to listOf(16),
+            "dropoff_pre_arrival/2026-06-12__doordash__dropoff_pre_arrival_711__335996.json" to listOf(31, 39, 40, 42, 55),
+            "dropoff_pre_arrival/2026-06-12__doordash__dropoff_pre_arrival_alcohol__f076f1.json" to listOf(31, 39, 40, 42, 56),
+            "dropoff_pre_arrival/2026-08-28_16-58-20-471__doordash__accessibility.window__UNKNOWN__172c76.json" to listOf(36, 54),
+            "dropoff_pre_arrival/20260128_181840_790_DROPOFF_DETAILS_PRE_ARRIVAL.json" to listOf(29, 30),
+            "dropoff_pre_arrival/20260128_182419_535_DROPOFF_DETAILS_PRE_ARRIVAL.json" to listOf(29, 30),
+            "dropoff_pre_arrival/20260128_183203_985_DROPOFF_DETAILS_PRE_ARRIVAL.json" to listOf(29, 30, 46),
+            "dropoff_pre_arrival/20260128_184326_798_DROPOFF_DETAILS_PRE_ARRIVAL.json" to listOf(29, 30, 46),
+            "dropoff_pre_arrival/20260128_184327_028_DROPOFF_DETAILS_PRE_ARRIVAL.json" to listOf(29, 30, 46),
+            "dropoff_pre_arrival/20260128_195447_026_DROPOFF_DETAILS_PRE_ARRIVAL.json" to listOf(29, 30),
+            "dropoff_pre_arrival/20260128_195951_599_DROPOFF_DETAILS_PRE_ARRIVAL.json" to listOf(29, 30),
+            "dropoff_pre_arrival/20260128_200016_352_DROPOFF_DETAILS_PRE_ARRIVAL.json" to listOf(29, 30),
+            "dropoff_pre_arrival/20260128_200019_673_DROPOFF_DETAILS_PRE_ARRIVAL.json" to listOf(29, 30),
+            "dropoff_pre_arrival/20260128_200933_911_DROPOFF_DETAILS_PRE_ARRIVAL.json" to listOf(29, 30),
+            "dropoff_pre_arrival/20260128_201215_387_DROPOFF_DETAILS_PRE_ARRIVAL.json" to listOf(29, 30),
+            "dropoff_workflow_sheet/2026-08-30_16-30-48-851__doordash__accessibility.window__UNKNOWN__1c7706.json" to listOf(29, 30),
+            "dropoff_workflow_sheet/2026-08-30_16-30-48-867__doordash__accessibility.window__UNKNOWN__52eccf.json" to listOf(18, 19),
+            "notifications_view/20260128_152007_050_NOTIFICATIONS_VIEW.json" to listOf(83),
+            "notifications_view/20260128_152642_979_NOTIFICATIONS_VIEW.json" to listOf(83),
+            "notifications_view/20260128_153808_469_NOTIFICATIONS_VIEW.json" to listOf(83),
+            "notifications_view/20260128_181716_283_NOTIFICATIONS_VIEW.json" to listOf(83),
+            "notifications_view/20260128_190359_149_NOTIFICATIONS_VIEW.json" to listOf(83),
+            "offer_popup/2026-09-18_18-15-06-664__doordash__accessibility.window__offer_popup__b9a745.json" to listOf(77, 82),
+            "offer_popup/2026-09-19_08-51-20-419__doordash__accessibility.window__offer_popup__87e2e3.json" to listOf(50),
+            "offer_popup/2026-09-19_09-45-38-229__doordash__accessibility.window__offer_popup__822a68.json" to listOf(44),
+            "offer_popup/2026-09-19_09-45-41-384__doordash__accessibility.window__offer_popup__995bbe.json" to listOf(44),
+            "offer_popup/2026-09-19_11-42-11-094__doordash__accessibility.window__offer_popup__b7abab.json" to listOf(47),
+            "offer_popup/2026-09-19_20-38-23-394__doordash__accessibility.window__offer_popup__073fcb.json" to listOf(40, 45),
+            "offer_popup/2026-09-19_20-38-23-396__doordash__accessibility.window__offer_popup__synthetic-nozip-address-1114.json" to listOf(40),
+            "offer_popup/2026-09-19_20-39-03-514__doordash__accessibility.window__offer_popup__858fcf.json" to listOf(48, 53),
+            "offer_popup/2026-09-20_15-51-37-652__doordash__accessibility.window__offer_popup__7f17fd.json" to listOf(50, 58),
+            "order_chat_list/2026-11-30_15-37-22-139__instacart__accessibility.window__UNKNOWN__bfb51b.json" to listOf(15),
+            "order_delivery/2026-11-30_15-48-49-008__instacart__accessibility.window__UNKNOWN__2e64e9.json" to listOf(41, 42),
+            "pickup_arrival/20260128_190254_267_PICKUP_DETAILS_POST_ARRIVAL_PICKUP_SINGLE.json" to listOf(50, 57),
+            "pickup_arrival/20260128_190326_494_PICKUP_DETAILS_POST_ARRIVAL_PICKUP_SINGLE.json" to listOf(51, 58),
+            "pickup_arrival/20260128_192306_769_PICKUP_DETAILS_POST_ARRIVAL_PICKUP_SINGLE.json" to listOf(51, 58),
+            "pickup_arrival/20260128_194846_850_PICKUP_DETAILS_POST_ARRIVAL_PICKUP_SINGLE.json" to listOf(42),
+            "pickup_arrival/20260128_194902_916_PICKUP_DETAILS_POST_ARRIVAL_PICKUP_SINGLE.json" to listOf(42),
+            "pickup_arrival/20260128_195054_065_PICKUP_DETAILS_POST_ARRIVAL_PICKUP_SINGLE.json" to listOf(43),
+            "pickup_arrival/20260128_195445_526_PICKUP_DETAILS_POST_ARRIVAL_PICKUP_SINGLE.json" to listOf(43),
+            "pickup_arrival/20260128_195446_024_PICKUP_DETAILS_POST_ARRIVAL_PICKUP_SINGLE.json" to listOf(42),
+            "pickup_arrival/20260128_195446_101_PICKUP_DETAILS_POST_ARRIVAL_PICKUP_SINGLE.json" to listOf(42),
+            "pickup_arrival/20260128_195446_325_PICKUP_DETAILS_POST_ARRIVAL_PICKUP_SINGLE.json" to listOf(40, 42),
+            "pickup_order_picker/2026-09-27_12-01-03-994__doordash__accessibility.window__pickup_order_picker__997c2d.json" to listOf(20, 23),
+            "pickup_pre_arrival/20260128_173615_444_PICKUP_DETAILS_PRE_ARRIVAL.json" to listOf(52, 59),
+            "pickup_pre_arrival/20260128_182948_200_PICKUP_DETAILS_PRE_ARRIVAL.json" to listOf(56),
+            "pickup_pre_arrival/20260128_182949_402_PICKUP_DETAILS_PRE_ARRIVAL.json" to listOf(59),
+            "pickup_pre_arrival/20260128_190229_438_PICKUP_DETAILS_PRE_ARRIVAL.json" to listOf(59, 66),
+            "pickup_pre_arrival/20260128_194346_175_PICKUP_DETAILS_PRE_ARRIVAL.json" to listOf(39),
+            "pickup_pre_arrival/20260128_194347_395_PICKUP_DETAILS_PRE_ARRIVAL.json" to listOf(42),
+            "pickup_pre_arrival/20260128_194845_434_PICKUP_DETAILS_PRE_ARRIVAL.json" to listOf(57),
+            "pickup_resolution_options/2026-09-23_15-53-12-742__doordash__accessibility.window__pickup_resolution_options__c1fbb5.json" to listOf(42),
+            "pickup_select_issue/2026-06-12__doordash__pickup_select_issue__0a08a9.json" to listOf(76),
+            "pickup_select_issue/2026-07-18_17-36-07-536__doordash__accessibility.window__pickup_select_issue__90e6a6.json" to listOf(69),
+            "pickup_select_issue/2026-07-19_14-20-59-652__doordash__accessibility.window__pickup_select_issue__496268.json" to listOf(48),
+            "pickup_steps/gopuff_bin_scan_steps.json" to listOf(21, 28, 102),
+            "pickup_unassign_survey/2026-07-07__doordash__pickup_unassign_survey__59c1f1.json" to listOf(79),
+            "pickup_unassigned_confirmation/2026-07-19_07-32-26-351__doordash__accessibility.window__pickup_unassigned_confirmation__61aaf3.json" to listOf(71),
+            "pickup_wait_survey/2026-08-07_19-46-17-026__doordash__accessibility.window__pickup_wait_survey__7e4609.json" to listOf(20),
+            "ratings/2026-03-30_07-28-18__RATINGS_VIEW__d4fb04eb.json" to listOf(12),
+            "ratings/2026-03-30_07-29-21__RATINGS_VIEW__d78d9064.json" to listOf(13),
+            "ratings/2026-03-30_07-29-31__RATINGS_VIEW__31a00a65.json" to listOf(20),
+            "ratings/2026-04-03_16-46-30__RATINGS_VIEW__5ded012e.json" to listOf(4),
+            "ratings/2026-04-20_09-20-40__RATINGS_VIEW__d4fb04eb.json" to listOf(12),
+            "sessions/dash_end_race_2026_09_08/02_pickup_navigation.json" to listOf(59),
+            "sessions/dash_end_race_2026_09_08/03_pickup_pre_arrival.json" to listOf(52, 59),
+            "sessions/gift_drop_open_job_2026_10_11/02_win_offer_popup.json" to listOf(45),
+            "sessions/gift_drop_open_job_2026_10_11/05_win_pickup_pre_arrival.json" to listOf(57, 64, 71),
+            "sessions/gift_drop_open_job_2026_10_11/07_win_pickup_navigation.json" to listOf(58),
+            "sessions/gift_drop_open_job_2026_10_11/10_win_pickup_pre_arrival.json" to listOf(73, 80, 87),
+            "sessions/gift_drop_open_job_2026_10_11/48_win_offer_popup.json" to listOf(37),
+            "sessions/multi_pickup_single_customer_2026_07_08/03_pickup_nav_willie.json" to listOf(71),
+            "sessions/multi_pickup_single_customer_2026_07_08/04_pickup_pre_willie.json" to listOf(54, 61),
+            "sessions/multi_pickup_single_customer_2026_07_08/06_pickup_arrival_willie_b.json" to listOf(49, 56),
+            "sessions/multi_pickup_single_customer_2026_07_08/07_pickup_pre_sonic.json" to listOf(56, 63),
+            "sessions/multi_pickup_single_customer_2026_07_08/09_pickup_arrival_sonic_b.json" to listOf(45, 52),
+            "sessions/two_pickup_stack_2026_07_05/04_pickup_navigation_billmiller.json" to listOf(72),
+            "sessions/two_pickup_stack_2026_07_05/06_pickup_navigation_mamamargies.json" to listOf(83),
+            "sessions/unassign_help_2026_07_07/07_unassign_survey.json" to listOf(79),
+            "sessions/unassign_two_order_job_2026_10_09/01_win_offer_popup.json" to listOf(49, 54),
+            "sessions/unassign_two_order_job_2026_10_09/02_win_UNKNOWN.json" to listOf(49, 54),
+            "sessions/unassign_two_order_job_2026_10_09/04_win_pickup_pre_arrival.json" to listOf(53, 60),
+            "sessions/unassign_two_order_job_2026_10_09/05_win_pickup_navigation.json" to listOf(80),
+            "sessions/unassign_two_order_job_2026_10_09/06_win_pickup_pre_arrival.json" to listOf(50, 57),
+            "sessions/unassign_two_order_job_2026_10_09/08_win_pickup_pre_arrival.json" to listOf(53, 60),
+            "sessions/unassign_two_order_job_2026_10_09/10_win_UNKNOWN.json" to listOf(35, 42),
+            "sessions/unassign_two_order_job_2026_10_09/17_win_pickup_pre_arrival.json" to listOf(52),
+            "sessions/unassign_two_order_job_2026_10_09/18_win_pickup_wait_survey.json" to listOf(51, 58),
+            "sessions/unassign_two_order_job_2026_10_09/23_win_pickup_arrival.json" to listOf(35),
+            "sessions/unassign_two_order_job_2026_10_09/30_win_pickup_wait_survey.json" to listOf(34, 40),
+            "sessions/unassign_two_order_job_2026_10_09/31_win_UNKNOWN.json" to listOf(37, 44),
+            "sessions/unassign_two_order_job_2026_10_09/32_win_UNKNOWN.json" to listOf(37, 44),
+            "sessions/unassign_two_order_job_2026_10_09/37_win_offer_popup.json" to listOf(74),
+            "sessions/unassign_two_order_job_2026_10_09/38_win_UNKNOWN.json" to listOf(45),
+            "sessions/walgreens_placeholder_2026_06_21/04_dropoff_handoff.json" to listOf(29, 30),
+            "timeline_task_detail/2026-07-30_19-40-07-170__doordash__accessibility.window__UNKNOWN__f7dd84.json" to listOf(17, 18),
+        ).flatMap { (path, indices) -> indices.map { "$path#$it" } }.toSet()
 
         /** Top-level snapshot dirs the recognized-frame backstop does not own:
          *  INBOX/UNKNOWN are unrecognized; SENSITIVE is the dasher-block path. */

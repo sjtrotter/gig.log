@@ -97,7 +97,7 @@ account clause is the #599 Crimson marker text, so both go, while the arrival it
 recognized lifecycle signal. The `crimson_balance` BALANCE push remains a priority-0 sensitive
 BLOCK; this rule only ever sees the deposit shape).
 Hard-won enumeration rules baked into the ruleset (receipts in #885/#886/#992–#995/#985/#1309): a
-recognized rule that forgets to redact has NO backstop (`ID_MARKERS` is UNKNOWN-only by design),
+recognized rule that forgets to redact had NO backstop (`ID_MARKERS` was UNKNOWN-only until the #1320 belt below),
 which is why #992's `pickup_wait_survey` and its recurrence #1031 (`pickup_issue_menu`, whose four
 `For <customer> • <store>` sub-flow siblings all carried one) are fixed by copying the sibling
 entry verbatim so the mask hex stays equal across the sub-flow; the shared id-less **name shape**
@@ -153,7 +153,7 @@ host fragment plus ANY stable sheet row (either prism CTA title on its own `text
 node, the id-less `Apt/Suite` row in any spelling, or the Call/Message pair); recognize-only at
 priority 143 with the same rejects, so the wider anchor moves no lifecycle classification — what it
 DOES move is `FrameGate.lastIdentity`, capture routing (the frame files under the rule, not UNKNOWN)
-and, with that, the `ID_MARKERS` backstop, which is UNKNOWN-only: so the review added
+and, with that, the `ID_MARKERS` backstop, which was then UNKNOWN-only (#1320 added the recognized belt): so the review added
 `dropoff_pre_arrival`'s id-anchored entries to the sheet's block as a belt (an id-bearing render
 this rule wins keeps every deliberate decision), and ordered pre-arrival's fused `Apt ` plain entry
 AHEAD of the new name shape (`Apt B` is `<word> <capital>` too — a 26-value alphabet must not hash)
@@ -369,7 +369,7 @@ capture. **Recognized clicks are text-marker scrubbed too (review X2):** the old
 rule-matched click is an app-vocabulary button whose labels carry no PII" held for text/desc, not for
 a Compose button's click-action label / hint / tooltip, so `CaptureWriter.captureClick` now runs the
 `CustomerTextMarkers` text scrub on EVERY click envelope (byte-identical unless a marker hits;
-`ID_MARKERS` stays UNKNOWN-only), and — review Z1 — the `SensitiveTextMarkers` dasher-banking DROP
+`ID_MARKERS` then stayed UNKNOWN-only; #1320 adds it to recognized clicks), and — review Z1 — the `SensitiveTextMarkers` dasher-banking DROP
 too: both backstops now run on every click, recognized included (a click can be classified during
 the #1104 stale-screen window on a DasherDirect sheet whose Compose button reads "Transfer $… to
 bank" in its action label). A recognized SCREEN is still not dropped on that scan. Both decisions
@@ -428,6 +428,57 @@ rule-withheld fields) and `ShadowMaskScan` both read `CompiledRedact.apply`, and
 decision, so it evaluates no `find` and charges no digest under an owned node, a failure-owned one included. Other recognized surfaces with composite `EditText`s in the corpus (delivery and task
 feedback, shopping item, barcode-scan issue) keep their existing redacts; Instacart's order chat already masks every
 node. Pinned by `RedactMaskSubtreeTest`, `ChatComposeRedactionTest`, `RichNodePredicateTest`, `ShadowMaskScanTest`.
+
+**#1320 — the recognized-frame belt.** Only the `redact` of the rule that wins a frame runs, so an overlay inflated over
+a surface whose rule out-ranks the overlay's own (a combined frame) lost the overlay's masks: `dropoff_pre_arrival`
+(73) winning a frame under `pickup_issue_menu` (113), `dropoff_issue_resolution` (114) or `dropoff_help_menu` (133)
+shipped their `For <customer> • <store>` header raw. Copying every overlay's entries into every rule that can out-rank
+it was the per-rule-memory pattern review loops kept rediscovering, so the fix is rule-independent and capture-time
+only: recognition precedence, lifecycle and parse output are unchanged. `CaptureWriter.scrubCustomerPii` runs
+`CustomerTextMarkers.scrubRecognized(original, envelope)` on every recognized screen envelope and on every click
+envelope whose click or screen a rule recognized (an UNKNOWN tap on a recognized screen included), AFTER the winning
+rule's redact and the text-marker scrub. Per node, on the envelope: a runtime `ID_MARKERS` id, or a venue pair (the
+id-less line directly above a city/ZIP line, and that city line), has every non-empty field that does not already end with a mask token
+(`MaskTokens.endsWithMask`) replaced by plain `[redacted]` — a rule's hash or kept-prefix output stays byte-for-byte
+and a raw companion field beside it masks; an `ID_MARKER_TABLE` row with `ownsSubtree` (`message_input`) masks its node
+and every descendant, #1228's `maskSubtree` semantics, keeping only exact mask tokens (`MaskTokens.isMask`; a typed
+trailing `[redacted]` is user text) and absent fields absent, because a composite box draws its draft in a child that
+a winner without an input entry (73, 64, 61) never selected; any other field that is a structured attribution
+(`domain.privacy.CustomerAttribution`: `For <non-blank customer> • <non-blank store>` or `For <customer> by <h:mm>`,
+never a bare `For `, and not when the customer slot is already a mask) keeps `For ` and masks the rest; and a
+`Contact <First L>` title (`PiiShapes.isContactNameTail`, the #1127 intake gate) keeps `Contact ` and masks the rest
+(`Contact support` / `Contact Customer` stay). The venue line is selected on the ORIGINAL tree and paired by preorder
+index (redaction rewrites fields, never structure), because the winner may already have masked the city line it is
+anchored on (the state-less `Sampleton,  78200` render `dropoff_pre_arrival`'s state-requiring venue entry misses);
+its anchor regex is `dropoff_workflow_sheet`'s own bytes (`CustomerTextMarkers.VENUE_CITY_LINE_PATTERN`, pinned by
+`DropoffSheetRedactionParityTest`). The city line is masked too, failing closed: `dropoff_navigation` (61), whose city
+mask needs an id, kept an id-less `Sampleton, 78200` raw while 73 and 64 hid the gap with their own ZIP entries. The
+accepted cost: the same shape matches a store's address on an offer card, a store number such as `Taco Bell - 031131`
+and the notifications list's event line, and those lose their debug triage text the way a merchant under `user_name`
+does. Text inputs without a table id are not judged (a rule keeps authority over an input; #1228's input subtrees are
+already all masks). A hit counts `recognizedBeltScrubs` (summary suffix,
+absent at zero) and logs one line under `Pipeline` with fixed reason tokens and the rule id only (`name-id`, `id`,
+`attribution`, `contact`, `venue`): WARN when a reason is a customer slot by construction, DEBUG when only reused ids
+fired. Accepted cost: a reused id's non-customer value (the merchant in a pickup `user_name`, the dasher's greeting,
+`description_text_view` chrome, `pickup_navigation`'s merchant address, #886) is masked in debug captures too; there is
+no raw-value opt-out. A fixture committed from such an envelope can lose that text, and a rule anchored on it would
+then replay differently (an intake nuisance, not a leak). The doctrine change: a slot the belt owns no longer has to be
+copied into every out-ranking rule; the copies already in the ruleset stay, because they keep the normalized customer
+hash (`dropoff_pre_arrival`'s `Contact` entries mask to the customer's hex, the belt to plain `[redacted]`). Slots
+outside the belt (an id-less name with no lead-in, a quoted note, a unit line) still follow the #993 doctrine.
+Residuals: UNKNOWN screen envelopes do not run the attribution, `Contact` or venue checks (their scans are unchanged); a
+first-name-only `Contact <name>` under a winner without a `Contact` entry; a tapped node captured without the sibling
+its venue line is anchored on. The same `CustomerAttribution` detector closes #1217's intake companion gap:
+`PiiShapes.customerLeadIn` returns `For ` for a structured attribution (after the unconditional and gated prefixes;
+deliberately not a `GATED_NAME_PREFIXES` key, whose keys the census authoring vocabulary mirrors and refuses as anchor
+text), so intake masks it, the committed-corpus guard (FIX 4) flags it, and the census withholds it (one golden slot
+moved, the picker's `For John by 12:28`, from `mixed` to `withheld`). Every committed `For ` value was audited: the
+promo `For the next N days` and the produce `For loose produce, …` chrome stay outside. Pinned by
+`RecognizedCaptureBeltTest`, `CombinedRecognizedCaptureTest` (`dropoff_navigation`, `dropoff_pre_arrival` and `dropoff_handoff` winners ×
+the issue's overlay shapes, through the production ruleset and the real `CaptureWriter`, screen plus recognized and
+UNKNOWN click envelopes, winner and parse unchanged), `CaptureBackstopCorpusTest` (raw-tree hits audited by file and
+preorder index, production hits a subset, an injected overlay masked in every recognized tree with every original node
+byte-identical) and `CustomerAttributionTest`.
 
 **#1116 — the UNKNOWN address-block backstop (`UnknownAddressBackstop`, `:core:pipeline`):** DoorDash's
 Timeline order-detail sheet on 8.97.8 / 8.99.20 renders without `Copy address`, so it falls UNKNOWN, and its
@@ -514,7 +565,7 @@ an enumerated, cross-platform-DATA list of view-id suffixes whose node VALUE is 
 carries app chrome on other surfaces, so listing it is a deliberate UNKNOWN-path over-scrub, and
 #1397's `instructions_line_2_{expanded,collapsed}`, the merchant's free-text pickup instructions),
 `hasIdSuffix` semantics, scrubbed
-on the **UNKNOWN screen + click envelopes only** (a recognized frame keeps its rule's deliberate
+on the **UNKNOWN screen + click envelopes** (and, since #1320, on recognized ones after the winning rule's redact — the belt below; before it a recognized frame kept its rule's deliberate
 decisions — #886 leaves `pickup_navigation`'s MERCHANT address raw — so an id scan there would
 fight the ruleset; scrubbing the dasher's own `user_name` greeting on an UNKNOWN frame is the
 accepted fail-toward-privacy cost). UNKNOWN frames and UNKNOWN clicks remain the documented
