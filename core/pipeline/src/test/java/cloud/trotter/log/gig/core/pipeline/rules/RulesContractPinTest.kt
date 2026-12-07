@@ -38,6 +38,9 @@ class RulesContractPinTest {
         // predicate fails to load on a contract-2 app.
         // #1729 re-pinned under 3: a rule declaring `distanceBasis` still loads on an older app, which ignores it.
         3 to "628369930b8d1fba476bbbe3a9e620153d712e1a3df8e5a9f8f3daae81f6fe6b",
+        // #1049: a named parse field's `optional` flag. A contract-3 compiler ignores it, but a contract-3 remote
+        // admission refuses a hashed notification customer field that carries it.
+        4 to "95b2dacbb74a2bbc96693d578b0ac42d4b7e4def2e07244abdc0da21a71e397e",
     )
 
     @Test

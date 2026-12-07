@@ -374,6 +374,17 @@ class RuleGenerationTest {
         assertNotNull(generation.notifications.ruleById("doordash.notification.address_push"))
     }
 
+    @Test
+    fun `a hashed notification customer field marked optional is admitted (#1049)`() {
+        val optionalHashed = """{ "from": "text", "transform": "sha256", "optional": true }"""
+        val generation = prepared(bundledFile, remote(notificationFile(optionalHashed)))
+        assertNotNull(generation.notifications.ruleById("doordash.notification.address_push"))
+
+        val optionalRaw = """{ "from": "text", "optional": true }"""
+        val reason = rejected(bundledFile, remote(notificationFile(optionalRaw)))
+        assertTrue(reason, reason.contains("customerAddressHash"))
+    }
+
     // ── Stale prepared generations ─────────────────────────────────────
 
     private val extraBlock = rule("doordash.screen.sensitive.second", 1, "Bank Account", "sensitive", overrideable = false)

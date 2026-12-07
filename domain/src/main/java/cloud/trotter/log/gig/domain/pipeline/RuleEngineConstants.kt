@@ -26,6 +26,9 @@ object RuleEngineConstants {
      *
      * 3: the `isScreenReaderFocusable` node predicate and the redact entry's `keepExact` labels (#1730). A
      * rule using the predicate fails to load on a contract-2 app.
+     *
+     * 4: a named parse field may carry `optional` (#1049). A contract-3 compiler ignores the key, but a contract-3
+     * remote admission refuses a hashed notification customer field that carries it.
      */
-    const val RULES_CONTRACT = 3
+    const val RULES_CONTRACT = 4
 }

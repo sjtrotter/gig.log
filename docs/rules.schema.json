@@ -453,8 +453,8 @@
         },
         "fields": {
           "type": "object",
-          "description": "Named fields to extract. Each value is a parse expression.",
-          "additionalProperties": { "$ref": "#/$defs/parseExpression" }
+          "description": "Named fields to extract. Each value is a parse expression, optionally marked 'optional'.",
+          "additionalProperties": { "$ref": "#/$defs/namedParseField" }
         }
       },
       "allOf": [
@@ -509,8 +509,8 @@
         },
         "fields": {
           "type": "object",
-          "description": "Named fields to extract. Each value is a notification parse expression.",
-          "additionalProperties": { "$ref": "#/$defs/notificationParseExpression" }
+          "description": "Named fields to extract. Each value is a notification parse expression, optionally marked 'optional'.",
+          "additionalProperties": { "$ref": "#/$defs/namedNotificationParseField" }
         }
       },
       "allOf": [
@@ -626,6 +626,24 @@
         "subText",
         "fullString"
       ]
+    },
+
+    "namedParseField": {
+      "description": "A named field of a screen parse block: a parse expression whose object form may also carry 'optional' (#1049).",
+      "allOf": [{ "$ref": "#/$defs/parseExpression" }],
+      "properties": { "optional": { "$ref": "#/$defs/parseFieldOptional" } }
+    },
+
+    "namedNotificationParseField": {
+      "description": "A named field of a notification parse block: a notification parse expression whose object form may also carry 'optional' (#1049).",
+      "allOf": [{ "$ref": "#/$defs/notificationParseExpression" }],
+      "properties": { "optional": { "$ref": "#/$defs/parseFieldOptional" } }
+    },
+
+    "parseFieldOptional": {
+      "type": "boolean",
+      "default": false,
+      "description": "#1049: true when the field is legitimately empty on some healthy frames of its screen (a card not drawn, a pill showing another figure). The field is still extracted, but the matched-but-parsed-nothing signal (#1036) never counts it: a rule whose every non-constant field is optional cannot report total parse rot. A JSON boolean or the rule fails to load. Allowed only on a named field of a parse block, never on a nested expression (an 'each' extract entry, a 'coalesce' arm, a 'join' part), and never on a field the branch's resolved shape requires (ParsedFieldsFactory.REQUIRED_FIELDS_BY_SHAPE: offer payAmount/distance, post_task totalPay, session_ended totalEarnings), whose null is the partial-rot trigger."
     },
 
     "parseExpression": {

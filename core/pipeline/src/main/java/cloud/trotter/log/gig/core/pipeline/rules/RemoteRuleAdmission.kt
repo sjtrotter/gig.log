@@ -127,11 +127,12 @@ internal object RemoteRuleAdmission {
      * The notification twin of [hashesLast], on the notification compiler's semantics: a read of
      * the `from` field whose `transform` ends in `sha256`. A key that compiler ignores
      * ([ParseExpressionCompiler.NOTIFICATION_KEYS]), such as a `coalesce`, is refused rather than
-     * trusted.
+     * trusted. The named field's `optional` flag (#1049) is not part of the expression: the
+     * compiler strips it before compiling, and so does this check.
      */
     private fun notificationHashesLast(spec: JsonElement): Boolean {
         val obj = spec as? JsonObject ?: return false
-        return obj.keys.all { it in ParseExpressionCompiler.NOTIFICATION_KEYS } &&
+        return obj.keys.all { it in ParseExpressionCompiler.NOTIFICATION_KEYS || it == ParseFieldOptionality.KEY } &&
             "literal" !in obj && "from" in obj && endsInSha256(obj)
     }
 
