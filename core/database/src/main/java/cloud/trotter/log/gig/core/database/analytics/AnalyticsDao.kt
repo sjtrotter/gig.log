@@ -220,14 +220,16 @@ interface AnalyticsDao {
      *  orphan NEVER perturbs machine-fold hydration): the v1 decision is "no #159 store resolution
      *  re-run on assign", so a refold's same-batch phase inversion must not enumerate the assigned
      *  orphan's job here and run resolution over it. Pickup rows are never driver-assigned (only
-     *  `delivery_records` carries `sessionAssigned`), so only the delivery UNION arm needs the filter. */
+     *  `delivery_records` carries `sessionAssigned`), so only the delivery UNION arm needs the filter.
+     *  Only rows logged before the trigger [beforeSequenceId] count (#1763). */
     @Query(
         """SELECT DISTINCT jobId FROM (
-              SELECT jobId FROM pickup_records WHERE sessionId = :sessionId
-              UNION SELECT jobId FROM delivery_records WHERE sessionId = :sessionId AND sessionAssigned = 0)
+              SELECT jobId FROM pickup_records WHERE sessionId = :sessionId AND eventSequenceId < :beforeSequenceId
+              UNION SELECT jobId FROM delivery_records WHERE sessionId = :sessionId AND sessionAssigned = 0
+                AND eventSequenceId < :beforeSequenceId)
            ORDER BY jobId ASC"""
     )
-    suspend fun jobIdsForSession(sessionId: String): List<String>
+    suspend fun jobIdsForSession(sessionId: String, beforeSequenceId: Long): List<String>
 
     // ── Store resolution: writes (#159, value-guarded to avoid Room invalidation churn) ──
 
@@ -306,11 +308,12 @@ interface AnalyticsDao {
     /** Nominate the most recent accepted, not-already-claimed offer at-or-before [atOrBefore] in a
      *  session — the temporal fallback (#159 F4). Nomination is NOT a link; the projector stamps only
      *  on brand-token agreement. [acceptedOutcome] is `AppEventType.OFFER_ACCEPTED.name` (bound, not a
-     *  magic literal). */
+     *  magic literal). Only offers logged before the trigger [beforeSequenceId] are candidates, filtered
+     *  before the LIMIT so a later-logged row cannot displace an eligible one (#1763). */
     @Query(
         """SELECT * FROM offer_records
            WHERE sessionId = :sessionId AND outcome = :acceptedOutcome AND decidedAt <= :atOrBefore
-             AND (linkedJobId IS NULL OR linkedJobId = :jobId)
+             AND (linkedJobId IS NULL OR linkedJobId = :jobId) AND eventSequenceId < :beforeSequenceId
            ORDER BY decidedAt DESC, eventSequenceId DESC LIMIT 1"""
     )
     suspend fun nominateOfferForJob(
@@ -318,6 +321,7 @@ interface AnalyticsDao {
         atOrBefore: Long,
         jobId: String,
         acceptedOutcome: String,
+        beforeSequenceId: Long,
     ): OfferRecordEntity?
 
     /** Stamp an offer's storeKey + linkedJobId (the claimed-offer set, #159 F4). Two guards: the claim

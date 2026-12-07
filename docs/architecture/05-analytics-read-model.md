@@ -149,6 +149,23 @@ link, never the unverified temporal nominee — no anchor means no brand-token a
 `storeKey` stays fail-null by design (an offer-form fallback was REJECTED — a divergent
 `normalizedChain` would permanently split the store entity, fail-wrong beats fail-null); the delivery
 row's own `storeKey`/`milesToStore`/dwell sample are likewise correct residuals, not bugs.
+**#1763 (source-sequence visibility, `PROJECTOR_VERSION` 22→23):** a batch upserts every offer row before any
+resolution runs, so a resolution used to see offers logged AFTER its trigger. A pool-accepted offer's `decidedAt` is
+its earlier leave time (#1119), so it passed the time-based nominee's `decidedAt <= pickup start` test for a job that
+completed before the accept was logged; in one batch that job claimed the offer and the claim guard then blocked the
+later job whose own hash named it, while one-event batches linked it to the later job. Now
+`StoreResolutionRunner.resolve` takes the trigger's `sequenceId` (`ResolutionTask.sequenceId`, from both resolution
+loops in `foldBatch`), and a resolution sees only rows whose source event precedes it: `nominateOfferForJob` filters
+`eventSequenceId < :beforeSequenceId` in SQL before its `ORDER BY … LIMIT 1` (so a later row cannot displace an
+eligible one), the exact and anchorless hash candidates are filtered the same way before any is chosen or claimed, and
+a session-level trigger enumerates only jobs with a pickup or delivery row logged before it (`jobIdsForSession`). The
+job's own pickup and delivery rows are cut off the same way, up to and including the trigger (a `DELIVERY_COMPLETED`
+trigger's own row carries its `sequenceId`): a pickup logged after its job's drop would otherwise anchor that drop's
+resolution in one batch and let the time-based nominee claim an offer a later job's hash names, while one-event batches
+leave the drop anchorless. The `decidedAt` pool semantics, the brand check, session scope, the claim guards and the #1606
+tie-event resolution order are unchanged. Rebuild, one-event batches and any split now link the same offers
+(`StoreResolutionBatchOrderTest`). Not cut off: the batch's corrections, which still run before its resolutions (the
+#1606 tie events excepted).
 
 **#1030 (early_offline fake $0 report, `PROJECTOR_VERSION` 10→11):** the EARLY_OFFLINE `DASH_STOP`
 branch stamped `totalEarnings = Session.runningEarnings`, a non-nullable `Double = 0.0` whose only
@@ -1058,8 +1075,7 @@ its offer only from the dasher's answer. With no answer in the log every row fol
   source event a not-taken or declined offer), `plan`, `estimates` and `undoBlocked`. The provenance is the row's own
   source event type (`TimelineOffer.sourceOutcome`, read by joining `app_events` on the row's sequence id:
   `AnalyticsDao.offersWithSourceForSession`, `StoreSearchDao.offersForSessions`), because the row shape alone is not
-  an answer: an offer the pool accepted keeps its tie list, and in a one-batch rebuild store resolution's time-based
-  nominee can link it to the job it tied on, which an incremental fold does not. An answer joins its linked job before
+  an answer: an offer the pool accepted keeps its tie list. An answer joins its linked job before
   the hash join (`ShiftTimeline.joinedJob`), since a content hash can name another job's offer instance; no other join
   changes. `JobCard.tieAnswerOfferSeq` names the answering offer; `ShiftChecks` raises no `OfferNotMatched` for a job
   whose card has one. The shift page's offer read now also observes `app_events`.
