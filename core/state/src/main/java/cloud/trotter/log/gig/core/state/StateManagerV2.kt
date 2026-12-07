@@ -47,6 +47,8 @@ class StateManagerV2 @Inject constructor(
      * from the effect queue, so a stalled or dead drain worker cannot stop the miles being measured.
      */
     private val odometerControl: OdometerControl = OdometerControl.NONE,
+    /** #1708: the live odometer total each admitted screen carries ([withOdometerReading]); never read by a replay. */
+    private val odometerReader: OdometerReader = OdometerReader.NONE,
 ) {
 
     private val scope = CoroutineScope(defaultDispatcher + SupervisorJob())
@@ -137,7 +139,7 @@ class StateManagerV2 @Inject constructor(
     }
 
     private suspend fun processEvent(stateEvent: StateEvent) {
-        val obs = toObservation(stateEvent) ?: return
+        val obs = toObservation(stateEvent)?.withOdometerReading() ?: return
 
         val currentState = _state.value
 
@@ -424,6 +426,13 @@ class StateManagerV2 @Inject constructor(
                 "every live observation until it lands",
         )
     }
+
+    /**
+     * #1708: an admitted screen carries the odometer total read once, here, before it is reduced and journaled, so the
+     * reducer stays pure and a replay of the journal reads the same number.
+     */
+    private fun Observation.withOdometerReading(): Observation =
+        if (this is Observation.Screen) copy(odometerMiles = odometerReader.totalMiles()) else this
 
     // ── Legacy Bridge ───────────────────────────────────────────────────
 

@@ -43,6 +43,7 @@ import cloud.trotter.log.gig.core.state.MetadataProvider
 import cloud.trotter.log.gig.core.state.ObservationJournal
 import cloud.trotter.log.gig.core.state.OdometerControl
 import cloud.trotter.log.gig.core.state.OdometerDemand
+import cloud.trotter.log.gig.core.state.OdometerReader
 import cloud.trotter.log.gig.core.state.PlatformRegionStepper
 import cloud.trotter.log.gig.core.state.SnapshotStore
 import cloud.trotter.log.gig.core.state.StateMachine
@@ -149,6 +150,8 @@ class E2ESessionReplay(
     ruleTransform: (file: String, json: String) -> String = { _, json -> json },
     /** The store distance lookup the engine's delivery-leg evaluations ask (#1729); off by default, as on a fresh install. */
     storeLegLookup: StoreLegLookup = StoreLegLookup.OFF,
+    /** The odometer total each admitted screen carries (#1708); null reads the real [odometer], as production does. */
+    odometerReader: OdometerReader? = null,
 ) : AutoCloseable {
 
     val scheduler = TestCoroutineScheduler()
@@ -294,6 +297,7 @@ class E2ESessionReplay(
                 odometerInstalls += demand to restored
                 recorder.onStateInstalled(demand, restored)
             },
+            odometerReader = odometerReader ?: OdometerReader { odometer.totalMiles() },
         )
         app.component = ReplayApplication.Component(manager, clock)
     }

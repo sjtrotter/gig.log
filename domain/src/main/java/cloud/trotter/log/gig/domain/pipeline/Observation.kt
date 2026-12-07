@@ -95,6 +95,13 @@ sealed interface Observation : cloud.trotter.log.gig.domain.model.state.StateEve
          * freshness test reads this so such a frame cannot confirm a park re-based by the resume.
          */
         val acquiredAt: Long? = null,
+        /**
+         * #1708: gig.log's GPS odometer total in miles, read once when the state manager admitted this frame
+         * (`StateManagerV2`) and journaled with it; a replay reads the journaled value and never samples. Null when
+         * the odometer had not loaded, or for a hand-built, replay-harness or pre-#1708 journal frame. A number, never
+         * a location. The stale-shift rule freezes it as the shift's mileage cutoff (`OdometerWitness`).
+         */
+        val odometerMiles: Double? = null,
     ) : FlowObservation
 
     /** A click/tap event classified by the click pipeline. */

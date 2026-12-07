@@ -5,12 +5,14 @@ import android.content.Context
 import android.speech.tts.TextToSpeech
 import cloud.trotter.log.gig.BuildConfig
 import cloud.trotter.log.gig.GigLogApplication
+import cloud.trotter.log.gig.core.data.location.OdometerRepository
 import cloud.trotter.log.gig.core.data.log.LogScrubber
 import cloud.trotter.log.gig.core.pipeline.SensitiveTextMarkers
 import cloud.trotter.log.gig.core.state.EffectExecutor
 import cloud.trotter.log.gig.core.state.LiveAppState
 import cloud.trotter.log.gig.core.state.MetadataProvider
 import cloud.trotter.log.gig.core.state.OdometerControl
+import cloud.trotter.log.gig.core.state.OdometerReader
 import cloud.trotter.log.gig.core.state.StateManagerV2
 import cloud.trotter.log.gig.domain.census.contributor.ShiftActivity
 import cloud.trotter.log.gig.domain.pipeline.LocaleBoundaryReporter
@@ -82,6 +84,11 @@ object AppModule {
     @Singleton
     fun provideMetadataProvider(): MetadataProvider =
         MetadataProvider { GigLogApplication.createMetadata() }
+
+    /** #1708: the odometer total the state manager reads once per admitted screen: miles, null until loaded. */
+    @Provides
+    @Singleton
+    fun provideOdometerReader(odometer: OdometerRepository): OdometerReader = OdometerReader { odometer.totalMiles() }
 
     /**
      * #1239: the engine's read of the current state at dispatch. `dagger.Lazy` breaks the

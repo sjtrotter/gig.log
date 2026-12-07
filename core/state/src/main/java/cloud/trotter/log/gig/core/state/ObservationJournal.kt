@@ -50,6 +50,8 @@ internal data class InternalObsPayload(
     val endAt: Long? = null,
     // #1056: a screen's read time, which the settle gate's freshness test reads; old rows default to null.
     val acquiredAt: Long? = null,
+    // #1708: the screen's odometer total, read once at admission; a replay reads it here and never samples.
+    val odometerMiles: Double? = null,
 )
 
 /**
@@ -138,11 +140,14 @@ class ObservationJournal @Inject constructor(
     }
 
     private fun internalPayloadOf(obs: Observation): InternalObsPayload? = when (obs) {
-        is Observation.Screen -> if (obs.offerSurface != null || obs.idleSurface != null || obs.acquiredAt != null) {
+        is Observation.Screen -> if (obs.offerSurface != null || obs.idleSurface != null || obs.acquiredAt != null ||
+            obs.odometerMiles != null
+        ) {
             InternalObsPayload(
                 offerSurface = obs.offerSurface?.wire,
                 idleSurface = obs.idleSurface?.wire,
                 acquiredAt = obs.acquiredAt,
+                odometerMiles = obs.odometerMiles,
             )
         } else null
         is Observation.Timeout ->
@@ -190,6 +195,7 @@ class ObservationJournal @Inject constructor(
                 offerSurface = payload?.offerSurface?.let(OfferSurface::fromWire),
                 idleSurface = payload?.idleSurface?.let(IdleSurface::fromWire),
                 acquiredAt = payload?.acquiredAt,
+                odometerMiles = payload?.odometerMiles,
             )
 
             "accessibility.click" -> Observation.Click(

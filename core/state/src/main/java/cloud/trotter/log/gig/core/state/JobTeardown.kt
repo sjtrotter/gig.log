@@ -237,7 +237,7 @@ internal fun PlatformRegionStepper.endSession(
         openReceiptEvidence = null,
         // #1601: the closed-job settlement marker belongs to the shift that just ended.
         closedJobSettlement = null,
-        lastOnlineEvidenceAt = null, // #1698
+        lastOnlineEvidence = null, // #1698
     ))
 }
 

@@ -334,6 +334,28 @@ class ObservationJournalTest {
     }
 
     @Test
+    fun `onlineOdometerWitnessRoundTrips - a screen's odometer total survives, and a missing reading stays missing (#1708)`() =
+        runTest {
+            val journal = ObservationJournal(FakeObservationDao())
+            fun screen(miles: Double?) = Observation.Screen(
+                timestamp = 10L, captureId = null, ruleId = "uber.screen.awaiting_offer",
+                metadata = ReplayMetadata.EMPTY, flow = Flow.Idle, modeHint = Mode.Online,
+                parsed = ParsedFields.None, odometerMiles = miles,
+            )
+            with(journal) {
+                val read = screen(110.25).toEntity(state(10)).toObservation() as Observation.Screen
+                assertEquals("the timestamp", 10L, read.timestamp)
+                assertEquals("the number, exactly", 110.25, read.odometerMiles!!, 0.0)
+                assertNull("an explicit missing reading", (screen(null).toEntity(state(10)).toObservation() as Observation.Screen).odometerMiles)
+                assertNull(
+                    "a row written before #1708 replays with no reading",
+                    (screen(110.25).toEntity(state(10)).copy(payloadJson = """{"acquiredAt":4}""").toObservation() as Observation.Screen)
+                        .odometerMiles,
+                )
+            }
+        }
+
+    @Test
     fun `flow observations round-trip their parsed fields`() = runTest {
         val dao = FakeObservationDao()
         val journal = ObservationJournal(dao)
