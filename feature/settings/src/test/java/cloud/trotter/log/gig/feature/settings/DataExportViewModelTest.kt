@@ -401,12 +401,14 @@ class DataExportViewModelTest {
                     .thenAnswer { listing() }
                 val tree: Uri = mock()
                 val children: Uri = mock()
+                val directory: Uri = mock()
                 var changes = 0
                 mockStatic(DocumentsContract::class.java).use { documents ->
                     documents.`when`<String> { DocumentsContract.getTreeDocumentId(tree) }.thenReturn("root")
+                    documents.`when`<Uri> { DocumentsContract.buildDocumentUriUsingTree(tree, "root") }.thenReturn(directory)
                     documents.`when`<Uri> { DocumentsContract.buildChildDocumentsUriUsingTree(tree, "root") }.thenReturn(children)
-                    documents.`when`<Boolean> { DocumentsContract.deleteDocument(any(), any()) }.thenAnswer { changes++; true }
-                    documents.`when`<Uri> { DocumentsContract.createDocument(any(), any(), any(), any()) }.thenAnswer { changes++; null }
+                    documents.`when`<Boolean> { DocumentsContract.deleteDocument(anyOrNull(), anyOrNull()) }.thenAnswer { changes++; true }
+                    documents.`when`<Uri> { DocumentsContract.createDocument(anyOrNull(), anyOrNull(), anyOrNull(), anyOrNull()) }.thenAnswer { changes++; null }
                     val vm = DataExportViewModel(analytics, ledger, log, dashVehicles, garage, mock(), reader, context, dispatcher)
                     vm.export(tree)
                     runCurrent()
