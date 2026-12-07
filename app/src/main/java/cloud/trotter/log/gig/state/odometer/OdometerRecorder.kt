@@ -30,8 +30,9 @@ interface GpsSwitch {
  * switches GPS and writes the INFO heartbeat, all on its own ordered worker in the application scope. Nothing here
  * waits on the effect queue, so a stalled or dead effect worker no longer stops the miles being measured.
  *
- * Each distinct demand is queued, never conflated, so a session that starts and ends between two heartbeats still
- * gets its start and end readings.
+ * Every demand is queued and applied in order, never conflated, so the latest state always wins and a session that
+ * starts and ends between two heartbeats still gets its start and end readings. The worker skips a demand equal to the
+ * one it last applied.
  */
 @Singleton
 class OdometerRecorder internal constructor(
@@ -54,14 +55,13 @@ class OdometerRecorder internal constructor(
 
     private val work = Channel<Work>(Channel.UNLIMITED)
 
-    /**
-     * The last demand installed without a failure; written by the worker only after a successful install, so a failed
-     * one is retried by the next identical demand.
-     */
-    @Volatile
-    private var applied: OdometerDemand? = null
-
     // Worker-only from here.
+
+    /**
+     * The last demand installed without a failure, set only after a successful install, so a failed one is retried by
+     * the next identical demand.
+     */
+    private var applied: OdometerDemand? = null
     private val live = LinkedHashSet<String>()
 
     /** Sessions handed over in a restored demand and not yet installed: they are restored, never anchored anew. */
@@ -86,8 +86,8 @@ class OdometerRecorder internal constructor(
         }
     }
 
+    /** Every demand is queued: only the worker, which applies them in order, knows what was applied last. */
     override fun onStateInstalled(demand: OdometerDemand, restored: Boolean) {
-        if (!restored && demand == applied) return
         work.trySend(Work.Install(demand, restored))
     }
 

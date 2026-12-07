@@ -257,8 +257,9 @@ where `GigLogApplication.onCreate` returns before Hilt injection, which ends the
 in a fresh task and ends its own process; nothing in storage is touched, and the new process's crash recovery
 restores the shift. A worker wedged during a relaunch's replay still holds the restore's drain barrier
 (`awaitProcessed`), so the state machine waits; the odometer does not, because `finishRestore` hands it the folded
-state's demand before that barrier (`RestoreWithHeldDrainTest`). The recorder marks a demand applied only after an
-install succeeds, so a failed install (a throwing anchor read or GPS call) is retried by the next identical demand;
+state's demand before that barrier (`RestoreWithHeldDrainTest`). Every demand is queued and the worker skips only one equal to the demand
+it last applied, so the latest state always wins. It marks a demand applied only after an install succeeds, so a
+failed install (a throwing anchor read or GPS call) is retried by the next identical demand;
 anchors are never replaced on the retry.
 
 **The offer voice is the family's fifth member (#991).** `TtsEffectHandler` built its `TextToSpeech`

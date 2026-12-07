@@ -2,6 +2,7 @@ package cloud.trotter.log.gig.state.odometer
 
 import android.util.Log
 import cloud.trotter.log.gig.core.datastore.odometer.OdometerLocalDataSource
+import cloud.trotter.log.gig.core.state.OdometerDemand
 import cloud.trotter.log.gig.test.util.RecordingTree
 import cloud.trotter.log.gig.test.util.ReplayEdges
 import kotlinx.coroutines.CompletableDeferred
@@ -94,6 +95,20 @@ class OdometerRecorderTest {
         advanceTimeBy(OdometerRecorder.HEARTBEAT_MS)
         runCurrent()
         assertTrue("…and the heartbeat runs", tree.records.any { it.message.startsWith("Odometer beat ") })
+        rig.stop()
+    }
+
+    @Test
+    fun `the last demand wins when several are queued before the worker runs`() = runTest {
+        val rig = OdometerTestRig(this)
+        rig.install("A")
+        rig.recorder.onStateInstalled(OdometerDemand(listOf("A"), tracking = false), restored = false)
+        rig.recorder.onStateInstalled(OdometerDemand(listOf("A"), tracking = true), restored = false)
+        runCurrent()
+        assertNotNull("moving, parked, moving ends tracking", rig.repo.trackingRun)
+        assertEquals(listOf("track true", "track false", "track true"), rig.gps.calls)
+        assertEquals(1, tree.records.count { it.message.startsWith("Odometer start total_m=") })
+        assertEquals("one anchor", 0.0, rig.repo.sessionAnchorMeters("A")!!, 0.0)
         rig.stop()
     }
 
