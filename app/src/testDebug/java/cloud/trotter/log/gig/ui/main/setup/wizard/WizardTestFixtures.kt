@@ -28,10 +28,9 @@ import org.mockito.kotlin.whenever
  * navigation test. Without every read stubbed the ViewModel's `init` throws. The stubs are
  * `WizardViewModelTest.stubRepositories()`'s, which is suspend, hence the `runBlocking`.
  */
-internal fun wizardViewModelForTest(): WizardViewModel {
+internal fun wizardViewModelForTest(appStateRepository: AppStateRepository = mock()): WizardViewModel {
     val strategyRepository: StrategyRepository = mock()
     val appPreferencesRepository: AppPreferencesRepository = mock()
-    val appStateRepository: AppStateRepository = mock()
     val vehicleRepository: VehicleRepository = mock()
     val gasPriceRepository: FuelPriceRepository = mock()
     val garageRepository: GarageRepository = mock()

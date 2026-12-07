@@ -51,6 +51,7 @@ import cloud.trotter.log.gig.ui.main.setup.wizard.WizardScreen
 /**
  * The app's NavHost (#1447, moved out of `MainActivity`): the one flat [mainGraph], start destination
  * Home, each screen wired only to [MainNavActions]. Route changes animate through [screenTransition] (#1524).
+ * Each screen's exits are bound to its own back-stack entry (#1494), so a late one cannot close another screen.
  */
 @Composable
 fun MainNavHost(navController: NavHostController, actions: MainNavActions, modifier: Modifier = Modifier) {
@@ -66,13 +67,16 @@ fun MainNavHost(navController: NavHostController, actions: MainNavActions, modif
         popEnterTransition = { transition(isPop = true).enter() },
         popExitTransition = { transition(isPop = true).exit() },
     ) {
-        mainGraph { route, _ -> MainScreen(route, actions) }
+        mainGraph { route, entry -> MainScreen(route, entry, actions) }
     }
 }
 
-/** The real screen for [route]. */
+/** The real screen for [route], shown on [entry]. */
 @Composable
-private fun MainScreen(route: String, actions: MainNavActions) {
+private fun MainScreen(route: String, entry: NavBackStackEntry, actions: MainNavActions) {
+    val back: () -> Unit = { actions.back(entry.id) }
+    // For a callback a screen can run after an awaited write.
+    val afterWrite: (() -> Unit) -> () -> Unit = { move -> { actions.afterWrite(entry.id, move) } }
     when (route) {
         // --- The three tabs ---
         Screen.Dashboard.route -> DashboardScreen(
@@ -101,65 +105,65 @@ private fun MainScreen(route: String, actions: MainNavActions) {
         )
 
         // --- Below a tab ---
-        Screen.Ratings.route -> RatingsScreen(onBack = actions::back)
-        Screen.WeeklyPlan.route -> WeeklyPlanScreen(onBack = actions::back)
-        Screen.BestHoursByWeekday.route -> BestHoursWeekdayScreen(onBack = actions::back)
-        Screen.Stores.route -> StoresScreen(onBack = actions::back)
-        Screen.SessionDetail.route -> SessionDetailScreen(onBack = actions::back, onSearchAll = actions::openSearch)
-        Screen.Day.route -> DayScreen(onBack = actions::back, onOpenSession = { actions.openSession(it) })
+        Screen.Ratings.route -> RatingsScreen(onBack = back)
+        Screen.WeeklyPlan.route -> WeeklyPlanScreen(onBack = back)
+        Screen.BestHoursByWeekday.route -> BestHoursWeekdayScreen(onBack = back)
+        Screen.Stores.route -> StoresScreen(onBack = back)
+        Screen.SessionDetail.route -> SessionDetailScreen(onBack = back, onSearchAll = actions::openSearch)
+        Screen.Day.route -> DayScreen(onBack = back, onOpenSession = { actions.openSession(it) })
         Screen.Shifts.route -> ShiftsScreen(
-            onBack = actions::back,
+            onBack = back,
             onOpenSession = actions::openSession,
             onOpenSearch = { actions.openSearch() },
         )
         Screen.Spending.route -> SpendingScreen(
-            onBack = actions::back,
+            onBack = back,
             onAddVehicle = { actions.open(Screen.VehicleAdd.route) },
         )
-        Screen.Search.route -> SearchScreen(onBack = actions::back, onOpenSession = actions::openSession)
-        Screen.Month.route -> MonthScreen(onBack = actions::back, onOpenRecapWeek = actions::backToRecap)
-        Screen.Wizard.route -> WizardScreen(onComplete = actions::back, onExit = actions::back)
+        Screen.Search.route -> SearchScreen(onBack = back, onOpenSession = actions::openSession)
+        Screen.Month.route -> MonthScreen(onBack = back, onOpenRecapWeek = { actions.backToRecap(entry.id) })
+        Screen.Wizard.route -> WizardScreen(onComplete = afterWrite(back), onExit = back)
 
         // --- Settings ---
-        Screen.SettingsHome.route -> SettingsHomeScreen(onNavigate = actions::open, onBack = actions::back)
-        Screen.AboutSettings.route -> AboutScreen(onBack = actions::back)
-        Screen.StrategySettings.route -> StrategySettingsScreen(onBack = actions::back)
-        Screen.EvidenceSettings.route -> EvidenceSettingsScreen(onBack = actions::back)
-        Screen.DataExport.route -> DataExportScreen(onBack = actions::back)
-        Screen.PrivacySettings.route -> PrivacyScreen(onBack = actions::back)
+        Screen.SettingsHome.route -> SettingsHomeScreen(onNavigate = actions::open, onBack = back)
+        Screen.AboutSettings.route -> AboutScreen(onBack = back)
+        Screen.StrategySettings.route -> StrategySettingsScreen(onBack = back)
+        Screen.EvidenceSettings.route -> EvidenceSettingsScreen(onBack = back)
+        Screen.DataExport.route -> DataExportScreen(onBack = back)
+        Screen.PrivacySettings.route -> PrivacyScreen(onBack = back)
         Screen.CensusSettings.route -> CensusScreen(
-            onBack = actions::back,
+            onBack = back,
             onOpenSent = { actions.open(Screen.CensusSent.route) },
             onOpenReviewer = { actions.open(Screen.CensusReviewer.route) },
         )
-        Screen.CensusSent.route -> CensusSentScreen(onBack = actions::back)
+        Screen.CensusSent.route -> CensusSentScreen(onBack = back)
         Screen.CensusReviewer.route -> ContributorScreen(
-            onBack = actions::back,
+            onBack = back,
             onOpenReview = { actions.open(Screen.CensusReview.route(it)) },
         )
-        Screen.CensusReview.route -> ContributorReviewScreen(onBack = actions::back)
+        Screen.CensusReview.route -> ContributorReviewScreen(onBack = back)
         Screen.ConsentSettings.route -> CapabilityConsentScreen(
-            onBack = actions::back,
+            onBack = back,
             onOpenPrivacy = actions::openPrivacy,
         )
         Screen.EconomySettings.route -> EconomySettingsScreen(
-            onBack = actions::back,
-            onOpenGarage = { actions.open(Screen.Garage.route) },
-            onOpenVehicle = actions::openVehicle,
+            onBack = afterWrite(back),
+            onOpenGarage = afterWrite { actions.open(Screen.Garage.route) },
+            onOpenVehicle = { id -> actions.afterWrite(entry.id) { actions.openVehicle(id) } },
         )
         Screen.Garage.route -> GarageScreen(
-            onBack = actions::back,
+            onBack = back,
             onAdd = { actions.open(Screen.VehicleAdd.route) },
             onEdit = actions::openVehicle,
         )
-        Screen.VehicleAdd.route -> VehicleAddScreen(onDone = actions::back)
+        Screen.VehicleAdd.route -> VehicleAddScreen(onDone = afterWrite(back))
         Screen.VehicleEdit.route -> VehicleDetailsScreen(
-            onDone = actions::back,
-            onAddVehicle = { actions.open(Screen.VehicleAdd.route) },
+            onDone = afterWrite(back),
+            onAddVehicle = afterWrite { actions.open(Screen.VehicleAdd.route) },
         )
-        Screen.GeneralSettings.route -> GeneralSettingsScreen(onBack = actions::back)
-        Screen.DeveloperSettings.route -> DeveloperSettingsScreen(onBack = actions::back)
-        Screen.PlatformSettings.route -> PlatformSettingsScreen(onBack = actions::back)
-        Screen.RulesUpdates.route -> RulesUpdatesScreen(onBack = actions::back)
+        Screen.GeneralSettings.route -> GeneralSettingsScreen(onBack = back)
+        Screen.DeveloperSettings.route -> DeveloperSettingsScreen(onBack = back)
+        Screen.PlatformSettings.route -> PlatformSettingsScreen(onBack = back)
+        Screen.RulesUpdates.route -> RulesUpdatesScreen(onBack = back)
     }
 }

@@ -534,13 +534,13 @@ class MainNavigationTest {
         val odometer: OdometerRepository = mock { on { totalMilesFlow } doReturn flowOf(null) }
         val lock: VehicleSwapLock = mock()
         val created = mutableListOf<VehicleDetailsViewModel>()
-        realScreens = mapOf(Screen.VehicleEdit.route to { _ ->
+        realScreens = mapOf(Screen.VehicleEdit.route to { entry ->
             val vm = viewModel {
                 VehicleDetailsViewModel(createSavedStateHandle(), repository, preferences,
                     Clock.fixed(Instant.ofEpochMilli(1234), ZoneOffset.UTC), lock, dashVehicles, readings, odometer)
                     .also { created += it }
             }
-            VehicleDetailsScreen(onDone = actions::back, onAddVehicle = {}, viewModel = vm)
+            VehicleDetailsScreen(onDone = { actions.afterWrite(entry.id) { actions.back(entry.id) } }, onAddVehicle = {}, viewModel = vm)
         })
         show()
         ui { actions.openVehicle(vehicle.id) }
@@ -577,11 +577,14 @@ class MainNavigationTest {
         }
         val strategy: StrategyRepository = mock { on { evaluationConfig } doReturn MutableStateFlow(null) }
         val created = mutableListOf<EconomySettingsViewModel>()
-        realScreens = mapOf(Screen.EconomySettings.route to { _ ->
+        realScreens = mapOf(Screen.EconomySettings.route to { entry ->
             val vm = viewModel {
                 EconomySettingsViewModel(preferences.stubFuelPrice(), strategy, garage, fuelPricesStub()).also { created += it }
             }
-            EconomySettingsScreen(onBack = actions::back, onOpenGarage = {}, onOpenVehicle = {}, viewModel = vm)
+            EconomySettingsScreen(
+                onBack = { actions.afterWrite(entry.id) { actions.back(entry.id) } }, onOpenGarage = {}, onOpenVehicle = {},
+                viewModel = vm,
+            )
         })
         show()
         ui { actions.open(Screen.EconomySettings.route) }
@@ -610,9 +613,13 @@ class MainNavigationTest {
      */
     @Test fun `the plan link over the wizard returns to its step with its saved values`() {
         val created = mutableListOf<WizardViewModel>()
-        realScreens = mapOf(Screen.Wizard.route to { _ ->
+        realScreens = mapOf(Screen.Wizard.route to { entry ->
             val vm = viewModel { wizardViewModelForTest().also { created += it } }
-            WizardScreen(viewModel = vm, onComplete = actions::back, onExit = actions::back)
+            WizardScreen(
+                viewModel = vm,
+                onComplete = { actions.afterWrite(entry.id) { actions.back(entry.id) } },
+                onExit = { actions.back(entry.id) },
+            )
         })
         show()
         ui { actions.openWizard() }
@@ -832,11 +839,13 @@ class MainNavigationTest {
     @Test fun `a Month row returns to Recap on that week`() {
         stubHub()
         stubWeekWrites()
-        realScreens = mapOf(Screen.Month.route to { _ ->
+        realScreens = mapOf(Screen.Month.route to { entry ->
             val vm = viewModel {
                 MonthViewModel(createSavedStateHandle(), recapRepository, hubStatus, hubPreferences, stateManager)
             }
-            MonthScreen(onBack = actions::back, onOpenRecapWeek = actions::backToRecap, viewModel = vm)
+            MonthScreen(
+                onBack = { actions.back(entry.id) }, onOpenRecapWeek = { actions.backToRecap(entry.id) }, viewModel = vm,
+            )
         })
         show()
         bar(TopLevel.ANALYTICS)

@@ -1,13 +1,21 @@
 package cloud.trotter.log.gig.ui.main.navigation
 
+import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavController
 import cloud.trotter.log.gig.domain.analytics.recap.RecapMeasure
+import timber.log.Timber
 import java.time.LocalDate
 import java.time.YearMonth
 
 /**
  * One method per navigation intent (#1447). The NavHost's screens call only these, so how each intent
  * moves the stack has one owner.
+ *
+ * A screen's exit names the back-stack entry it came from (#1494). A tap's [back] pops only while that entry is
+ * the current one, in any lifecycle state, so Back works during the enter animation. A move that follows an
+ * awaited write ([afterWrite], [backToRecap]) can arrive after a deep link pushed over its screen, or during a
+ * predictive-back gesture, so it runs only while the entry is the current one and RESUMED. A move that fails its
+ * check is dropped; the write it followed stays written.
  */
 class MainNavActions(private val nav: NavController) {
     /** The bottom bar. */
@@ -56,9 +64,9 @@ class MainNavActions(private val nav: NavController) {
     /** Search all shifts by store (Recap, the Shifts list, a shift page's "Search all shifts for …"), with [query]. */
     fun openSearch(query: String? = null) = nav.navigate(Screen.Search.route(query))
 
-    /** A Month row: back to Recap under it. Nothing moves when Recap is not on the stack. */
-    fun backToRecap() {
-        nav.popBackStack(Screen.Analytics.route, inclusive = false)
+    /** A Month row ([origin], its entry id): back to Recap under it. Nothing moves when Recap is not on the stack. */
+    fun backToRecap(origin: String) {
+        afterWrite(origin) { nav.popBackStack(Screen.Analytics.route, inclusive = false) }
     }
 
     /** A static route pushed over the current screen (the Settings menu, Garage, Costs). */
@@ -66,7 +74,20 @@ class MainNavActions(private val nav: NavController) {
 
     fun openVehicle(vehicleId: String) = nav.navigate(Screen.VehicleEdit.route(vehicleId))
 
-    fun back() {
-        nav.popBackStack()
+    /** A Back tap on the screen whose entry id is [origin]. */
+    fun back(origin: String) {
+        if (isOn(origin, Lifecycle.State.INITIALIZED)) nav.popBackStack()
+    }
+
+    /** Runs [move] for the screen whose entry id is [origin] once its awaited write is done. */
+    fun afterWrite(origin: String, move: () -> Unit) {
+        if (isOn(origin, Lifecycle.State.RESUMED)) move()
+    }
+
+    private fun isOn(origin: String, atLeast: Lifecycle.State): Boolean {
+        val current = nav.currentBackStackEntry
+        if (current?.id == origin && current.lifecycle.currentState.isAtLeast(atLeast)) return true
+        Timber.tag("Navigation").w("Dropped a move from a screen that is not the settled top (#1494)")
+        return false
     }
 }
