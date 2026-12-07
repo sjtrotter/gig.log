@@ -15,6 +15,7 @@ import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -97,7 +98,8 @@ fun GoalPill(
             this[GoalMetPhaseKey] = it.phase
             this[GoalMetFrameKey] = it
         }
-    }.then(if (onClick != null) Modifier.clickable(onClickLabel = clickLabel, role = Role.Button, onClick = onClick) else Modifier)
+    }.then(if (onClick != null) Modifier.clickable(onClickLabel = clickLabel, role = Role.Button, onClick = onClick)
+        .minimumInteractiveComponentSize() else Modifier)
         .height(if (compact) 44.dp else 56.dp)
         .background(c.surface2, RoundedCornerShape(28.dp))
         .padding(start = if (expanded) (14 - 8 * collapse).dp else 6.dp, end = 6.dp),

@@ -43,9 +43,9 @@ fun GoalSheet(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.hud_goal_title), style = MaterialTheme.typography.titleMedium, color = c.text)
-            Row(Modifier.testTag("goal.clear").heightIn(min = 44.dp).clip(CircleShape)
+            Row(Modifier.testTag("goal.clear").heightIn(min = 48.dp).clip(CircleShape)
                 .clickable(enabled = clearEnabled, role = Role.Button, onClick = onClear)
-                .padding(vertical = 7.dp).alpha(if (clearEnabled) 1f else .38f)
+                .padding(vertical = 9.dp).alpha(if (clearEnabled) 1f else .38f)
                 .border(1.dp, c.bad, CircleShape).padding(horizontal = 10.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(Icons.Outlined.Delete, null, tint = c.bad, modifier = Modifier.size(16.dp))
@@ -71,7 +71,7 @@ fun GoalSheet(
                             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             for (preset in listOf(100, 125, 150, 175, 200)) {
                                 val selected = goal == preset
-                                Box(Modifier.heightIn(min = 44.dp).testTag("goal.preset.$preset")
+                                Box(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("goal.preset.$preset")
                                     .semantics { this.selected = selected }.clip(CircleShape)
                                     .clickable(enabled = !model.busy, role = Role.Button) { onPreset(preset) },
                                     contentAlignment = Alignment.Center) {
@@ -119,7 +119,7 @@ fun GoalSheet(
 
 @Composable
 private fun StepButton(tag: String, description: String, text: String, enabled: Boolean, onClick: () -> Unit) {
-    Box(Modifier.size(44.dp).testTag(tag).semantics { contentDescription = description }
+    Box(Modifier.size(48.dp).testTag(tag).semantics { contentDescription = description }
         .clip(CircleShape).background(AppTheme.colors.surface2)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
         Text(text, style = AppTheme.num.lgNum,

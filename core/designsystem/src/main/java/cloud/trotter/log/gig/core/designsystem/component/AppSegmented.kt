@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
@@ -36,17 +37,21 @@ fun AppSegmented(
         modifier = modifier
             .clip(CircleShape)
             .background(c.surface2)
-            .padding(3.dp),
+            .padding(horizontal = 3.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         options.forEach { opt ->
             val isSel = opt == selected
             Box(
+                // The tap area is the full 48 dp track height; the drawn pill sits inside it.
                 modifier = Modifier
                     .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .clip(CircleShape)
+                    .clickable { onSelect(opt) }
+                    .padding(vertical = 6.dp)
                     .clip(CircleShape)
                     .background(if (isSel) c.accent else Color.Transparent)
-                    .clickable { onSelect(opt) }
                     .padding(vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {

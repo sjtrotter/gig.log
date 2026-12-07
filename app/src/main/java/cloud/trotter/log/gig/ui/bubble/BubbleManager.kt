@@ -562,9 +562,9 @@ class BubbleManager @Inject constructor(
             .setAutoCancel(true)
             .setTimeoutAfter(OFFER_HEADS_UP_TIMEOUT_MS)
             .setStyle(NotificationCompat.DecoratedCustomViewStyle())
-            .setCustomContentView(buildOfferCardView(card, offerHash, R.layout.notif_offer_compact, expanded = false, platform, note))
-            .setCustomHeadsUpContentView(buildOfferCardView(card, offerHash, R.layout.notif_offer_compact, expanded = false, platform, note))
-            .setCustomBigContentView(buildOfferCardView(card, offerHash, R.layout.notif_offer_expanded, expanded = true, platform, note))
+            .setCustomContentView(buildOfferCardView(card, offerHash, OfferPopUpView.COLLAPSED, platform, note))
+            .setCustomHeadsUpContentView(buildOfferCardView(card, offerHash, OfferPopUpView.HEADS_UP, platform, note))
+            .setCustomBigContentView(buildOfferCardView(card, offerHash, OfferPopUpView.EXPANDED, platform, note))
         // #583: Accept/Decline are now brand-styled TextViews INSIDE the custom card
         // (wired via setOnClickPendingIntent in buildOfferCardView), not the system action row —
         // the two can't coexist without doubling the buttons. Field-gated: if a dash shows the
@@ -577,18 +577,27 @@ class BubbleManager @Inject constructor(
     private fun buildOfferCardView(
         card: OfferCardModel,
         offerHash: String,
-        layoutRes: Int,
-        expanded: Boolean,
+        view: OfferPopUpView,
         platform: Platform,
         note: String,
     ): RemoteViews {
+        val expanded = view == OfferPopUpView.EXPANDED
+        val layoutRes = when (view) {
+            OfferPopUpView.COLLAPSED -> R.layout.notif_offer_collapsed
+            OfferPopUpView.HEADS_UP -> R.layout.notif_offer_compact
+            OfferPopUpView.EXPANDED -> R.layout.notif_offer_expanded
+        }
         val model = OfferNotificationModel.from(card)
         val colors = appColors(dark = (context.resources.configuration.uiMode and
             Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES)
         val metrics = context.resources.displayMetrics
-        // Pixels per sp at the user's font scale (DisplayMetrics.scaledDensity is deprecated on API 34+).
-        val pxPerSp = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 1f, metrics)
+        // Pixels per sp at the user's font scale, capped so the pop-up fits Android's height limits (OfferPopUpText).
+        val pxPerSp = metrics.density * OfferPopUpText.scale(context.resources.configuration.fontScale, view)
         val rv = RemoteViews(context.packageName, layoutRes)
+        fun textSize(id: Int, sp: Int) = rv.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_PX, sp * pxPerSp)
+        textSize(R.id.notif_offer_countdown,
+            if (expanded) OfferPopUpText.COUNTDOWN_EXPANDED else OfferPopUpText.COUNTDOWN_COMPACT)
+        textSize(R.id.notif_offer_note, OfferPopUpText.NOTE)
         rv.setTextViewText(R.id.notif_offer_hero, offerNotificationHero(model.pay, expanded, colors, pxPerSp))
         rv.setTextColor(R.id.notif_offer_countdown, colors.good.toArgb())
         val expiresAt = model.expiresAt
@@ -603,17 +612,24 @@ class BubbleManager @Inject constructor(
         rv.setViewVisibility(R.id.notif_offer_note, if (note.isEmpty()) View.GONE else View.VISIBLE)
 
         // Preserve the per-offer action identity, including the native Accept-left/Decline-right order.
-        rv.setOnClickPendingIntent(R.id.notif_btn_decline,
-            offerActionPendingIntent(OfferIntent.DECLINE, platform, offerHash))
-        rv.setOnClickPendingIntent(R.id.notif_btn_accept,
-            offerActionPendingIntent(OfferIntent.ACCEPT, platform, offerHash))
+        if (view != OfferPopUpView.COLLAPSED) {
+            rv.setOnClickPendingIntent(R.id.notif_btn_decline,
+                offerActionPendingIntent(OfferIntent.DECLINE, platform, offerHash))
+            rv.setOnClickPendingIntent(R.id.notif_btn_accept,
+                offerActionPendingIntent(OfferIntent.ACCEPT, platform, offerHash))
+        }
         val labels = PayBarLabels(context.getString(BubbleR.string.hud_offer_net),
             context.getString(BubbleR.string.hud_offer_loss), context.getString(BubbleR.string.hud_offer_car),
             context.getString(BubbleR.string.hud_offer_distance_unknown))
-        if (expanded) {
+        if (view != OfferPopUpView.HEADS_UP) {
+            textSize(R.id.notif_offer_store, OfferPopUpText.STORE)
             rv.setTextViewText(R.id.notif_offer_store,
                 model.store ?: context.getString(BubbleR.string.flow_card_offer_fallback_store))
             rv.setTextColor(R.id.notif_offer_store, colors.text.toArgb())
+        }
+        if (expanded) {
+            textSize(R.id.notif_offer_left, OfferPopUpText.LEFT)
+            textSize(R.id.notif_offer_addon, OfferPopUpText.ADD_ON)
             rv.setTextViewText(R.id.notif_offer_left, context.getString(BubbleR.string.hud_offer_left))
             rv.setTextColor(R.id.notif_offer_left, colors.text2.toArgb())
             rv.setViewVisibility(R.id.notif_offer_left, if (expiresAt != null) View.VISIBLE else View.GONE)
@@ -641,12 +657,14 @@ class BubbleManager @Inject constructor(
             rv.setViewVisibility(R.id.notif_offer_addon, if (model.addOnFigures != null) View.VISIBLE else View.GONE)
             rv.setTextViewText(R.id.notif_offer_addon, model.addOnFigures)
             rv.setTextColor(R.id.notif_offer_addon, colors.text.toArgb())
-        } else {
+        } else if (view == OfferPopUpView.HEADS_UP) {
             val profit = when (val bar = model.bar) {
                 is PayBarModel.Split -> offerNotificationFigure(Formats.money(bar.profitCents / 100.0),
-                    " " + labels.profit, 14, 10, colors.good.toArgb(), scaledDensity = pxPerSp)
+                    " " + labels.profit, OfferPopUpText.FIGURE, OfferPopUpText.FIGURE_LABEL, colors.good.toArgb(),
+                    scaledDensity = pxPerSp)
                 is PayBarModel.Loss -> offerNotificationFigure(Formats.money(bar.lossCents / 100.0),
-                    " " + labels.loss, 14, 10, colors.bad.toArgb(), scaledDensity = pxPerSp)
+                    " " + labels.loss, OfferPopUpText.FIGURE, OfferPopUpText.FIGURE_LABEL, colors.bad.toArgb(),
+                    scaledDensity = pxPerSp)
                 else -> null
             }
             rv.setViewVisibility(R.id.notif_offer_profit, if (profit != null) View.VISIBLE else View.GONE)
