@@ -407,11 +407,27 @@ skeleton never ships as word slots what the envelope masked. The class half also
 (the chat rules declare that class too); on-device the live flag is the authority. Astra r2: an INPUT's value is
 "already masked" only when it IS a mask token (`MaskTokens.isMask` — a typed trailing "[redacted]" is user text),
 and the two recognized-path scrubs compose (a marker hit never switches the unvetted-input scrub off).
-Residuals filed as #1228, not built here: the redact DSL has no descendant/ancestor selector, so a COMPOSITE input on a
-RECOGNIZED frame (draft in a child TextView under an id-less EditText) masks only the parent; and `isEditable`
-is not a node predicate yet, so a rule cannot declare the flag half. An id-row node showing only its placeholder
-(`message_input` with a hint) still trips the id scan — the documented fail-closed id posture (#1160 ZZ1), an
-over-scrub, not a leak.
+An id-row node showing only its placeholder (`message_input` with a hint) still trips the id scan — the documented
+fail-closed id posture (#1160 ZZ1), an over-scrub, not a leak.
+
+**#1228 — text inputs on RECOGNIZED frames own their subtree.** The #919 residuals: a composite input (the hint on
+an id-less input, the draft in a child TextView) masked only the parent, and a rule could not select the editable
+flag. A screen redact entry may now declare `maskSubtree: true` (with `plainMask: true` and no keep or hash-shaping
+option), and `isEditable` is a node predicate. In `CompiledRedact.maskNode` a node selected by a `maskSubtree` entry
+owns its subtree: it and every descendant mask every present scrubbable field to plain `[redacted]` (absent fields stay
+absent; ids, classes and structure stay), and no entry is evaluated inside it, so a later `keepExact` cannot reopen a
+descendant. A selector that throws `RegexEvaluationFailed` at or before the last `maskSubtree` entry masks the node's
+whole subtree plain. `chat` and `chat_conversation` list their input entries FIRST, all `maskSubtree`: `isEditable`,
+`message_input`, the `EditText` class and the `AutoCompleteTextView` class. The four recognize-only belts
+(`pickup_order_picker`, `pickup_going_to_store_sheet`, `dropoff_alcohol_warning_sheet`,
+`dropoff_customer_unavailable`) carry their `message_input` entry `maskSubtree`, second after the instruction-body
+entry so no id-less entry can claim the box first. The click envelope inherits the screen redact as before, so a tap
+whose node contains the input masks the subtree too; a tapped child serialized without its input ancestor is outside
+this mechanism. Every reader of the mask agrees by construction: `RuleRedactionFields.of` (the matched skeleton's
+rule-withheld fields) and `ShadowMaskScan` both read `CompiledRedact.apply`, and the shadow pricing reads the same `CompiledRedact.select`
+decision, so it evaluates no `find` and charges no digest under an owned node, a failure-owned one included. Other recognized surfaces with composite `EditText`s in the corpus (delivery and task
+feedback, shopping item, barcode-scan issue) keep their existing redacts; Instacart's order chat already masks every
+node. Pinned by `RedactMaskSubtreeTest`, `ChatComposeRedactionTest`, `RichNodePredicateTest`, `ShadowMaskScanTest`.
 
 **#1116 — the UNKNOWN address-block backstop (`UnknownAddressBackstop`, `:core:pipeline`):** DoorDash's
 Timeline order-detail sheet on 8.97.8 / 8.99.20 renders without `Copy address`, so it falls UNKNOWN, and its

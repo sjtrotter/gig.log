@@ -299,6 +299,13 @@ data class CompiledRedactEntry(
      * masks to one token). Mutually exclusive with [plainMask], which has no hash to shape; see [CompiledRedact.mask].
      */
     val stripSuffix: BoundedRegex? = null,
+    /**
+     * When true, the matched node OWNS its subtree (#1228): it and every descendant mask every present scrubbable
+     * field to the plain [CompiledRedact.REDACTED] constant, and no entry is evaluated below it, so a descendant's
+     * `keepExact` cannot reopen a draft a composite text input renders in a child. Compiled only beside [plainMask]
+     * and without [keepPrefix], [keepExact], [normalize] or [stripSuffix].
+     */
+    val maskSubtree: Boolean = false,
 ) {
     /** Mask one field of a node this entry matched, keeping it only when it is exactly a [keepExact] label. */
     fun maskField(value: String?): String? =
@@ -308,6 +315,12 @@ data class CompiledRedactEntry(
             CompiledRedact.mask(value, keepPrefix, normalize, plainMask, stripSuffix)
         }
 }
+
+/**
+ * The redact entry a node takes ([entry], null when none matched or a selector [failed]) and whether the node owns
+ * its subtree (#1228): a `maskSubtree` match, or a selector failure at or before the last `maskSubtree` entry.
+ */
+internal class RedactSelection(val entry: CompiledRedactEntry?, val failed: Boolean, val ownsSubtree: Boolean)
 
 /**
  * The compiled `redact` block for a screen rule (#598) — "recognition is data"
@@ -329,6 +342,25 @@ data class CompiledRedact(
     /** Return a redacted copy of [tree] with matched node text/desc masked. */
     fun apply(tree: UiNode): UiNode = maskNode(tree)
 
+    /** The last entry that can establish subtree ownership; a selector failing at or before it masks its subtree. */
+    private val lastSubtreeEntry: Int = entries.indexOfLast { it.maskSubtree }
+
+    /**
+     * Which entry [node] takes, first match wins, and whether it owns its subtree (#1228). The one decision
+     * [maskNode] masks by and the shadow mask scan prices by.
+     */
+    internal fun select(node: UiNode): RedactSelection {
+        for ((index, entry) in entries.withIndex()) {
+            val hit = try {
+                entry.find(node)
+            } catch (_: RegexEvaluationFailed) {
+                return RedactSelection(entry = null, failed = true, ownsSubtree = index <= lastSubtreeEntry)
+            }
+            if (hit) return RedactSelection(entry = entry, failed = false, ownsSubtree = entry.maskSubtree)
+        }
+        return RedactSelection(entry = null, failed = false, ownsSubtree = false)
+    }
+
     private fun maskNode(node: UiNode): UiNode {
         // #1053 round 5 — a redact selector that cannot be EVALUATED masks the whole node.
         //
@@ -339,15 +371,12 @@ data class CompiledRedact(
         // reading of "we could not tell whether this node carries PII" that justifies the raw
         // value, so the answer is the plain `[redacted]` constant: no keepPrefix (we do not know
         // which entry would have matched, so we cannot honour its prefix) and no distinctness hash.
-        val match = try {
-            entries.firstOrNull { it.find(node) }
-        } catch (e: RegexEvaluationFailed) {
-            // #1147: an ABSENT field stays absent — it carries nothing to leak, and writing the mask
-            // into every null scrub-contract field would stamp phantom pane/role/uid/… keys onto the
-            // envelope. Every PRESENT value (empty included) is still masked whole.
-            return node.mapScrubbableStrings { it?.let { REDACTED } }
-                .copy(children = node.children.map { maskNode(it) })
-        }
+        // #1228: when the failed entry or a later one is a `maskSubtree` entry, the node might have owned its
+        // subtree, so the whole subtree masks plain.
+        val selection = select(node)
+        if (selection.ownsSubtree) return maskOwned(node)
+        if (selection.failed) return plainMasked(node).copy(children = node.children.map { maskNode(it) })
+        val match = selection.entry
         // #835: mask EVERY serialized string field of the matched node via the
         // UiNode scrubbable-fields SSOT — `stateDescription` used to be skipped
         // here, so a matched node's `state` shipped verbatim. Each field is
@@ -362,6 +391,15 @@ data class CompiledRedact(
             }
         return maskedSelf.copy(children = node.children.map { maskNode(it) })
     }
+
+    /** [node] and every descendant plain-masked, structure intact; no entry is evaluated inside (#1228). */
+    private fun maskOwned(node: UiNode): UiNode =
+        plainMasked(node).copy(children = node.children.map { maskOwned(it) })
+
+    // #1147: an ABSENT field stays absent — it carries nothing to leak, and writing the mask into every null
+    // scrub-contract field would stamp phantom pane/role/uid/… keys onto the envelope. Every PRESENT value (empty
+    // included) is masked whole.
+    private fun plainMasked(node: UiNode): UiNode = node.mapScrubbableStrings { it?.let { REDACTED } }
 
     companion object {
         /**

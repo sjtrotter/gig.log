@@ -99,6 +99,41 @@ class ShadowMaskScanTest {
         assertEquals(CandidateOutcome.Matched(null, null, MaskScan.HIT), scan(candidate("")))
     }
 
+    /** #1228: the scan reads the candidate's mask through the same `apply`, so an owned input subtree is clean. */
+    @Test
+    fun `a draft drawn inside an owned input is clean, and inside an input masked alone is a hit`() {
+        val inputFrame = UiNode(
+            children = listOf(UiNode(isEditable = true, hintText = "Message", children = listOf(UiNode(text = "Deliver to Riley S.")))),
+        ).restoreParents()
+        fun outcome(entry: String) =
+            ShadowCandidateEngine.evaluate(candidate(""", "redact": [ $entry ]"""), inputFrame, FuelMeter(1_000_000L))
+        assertEquals(
+            CandidateOutcome.Matched(null, null, MaskScan.CLEAN),
+            outcome("""{ "find": { "isEditable": true }, "plainMask": true, "maskSubtree": true }"""),
+        )
+        assertEquals(
+            CandidateOutcome.Matched(null, null, MaskScan.HIT),
+            outcome("""{ "find": { "isEditable": true }, "plainMask": true }"""),
+        )
+    }
+
+    /** #1228: pricing follows the masking decision, so a failure that makes a node own its subtree prices nothing below. */
+    @Test
+    fun `a selector failure that establishes ownership evaluates no find below the node`() {
+        val draft = "Deliver to Riley S."
+        var evaluatedBelow = 0
+        val redact = CompiledRedact(
+            listOf(
+                CompiledRedactEntry(find = { node -> if (node.isEditable) throw RegexEvaluationFailed(1) else false }),
+                CompiledRedactEntry(find = { it.isEditable }, plainMask = true, maskSubtree = true),
+                CompiledRedactEntry(find = { node -> if (node.text == draft) evaluatedBelow++; false }),
+            ),
+        )
+        val tree = UiNode(children = listOf(UiNode(isEditable = true, children = listOf(UiNode(text = draft))))).restoreParents()
+        assertEquals(MaskScan.CLEAN, ShadowFuel.metering(FuelMeter(1_000_000L)) { ShadowMaskScan.scan(tree, redact) })
+        assertEquals(0, evaluatedBelow)
+    }
+
     @Test
     fun `fuel that runs out mid-scan leaves the scan incomplete`() {
         val candidate = candidate(masking)

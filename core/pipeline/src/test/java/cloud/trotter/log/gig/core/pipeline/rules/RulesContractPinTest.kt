@@ -43,6 +43,9 @@ class RulesContractPinTest {
         // #1217 re-pinned under 4: a redact entry's `stripSuffixRegex` still loads on an older app, which ignores it and
         // hashes the whole masked remainder.
         4 to "28d98eabe538d671a48a28522c0d50a32a4882c590126291ce3af28d45335ae7",
+        // #1228: the `isEditable` node predicate and the redact `maskSubtree` flag; a rule using the predicate fails to
+        // load on a contract-4 app.
+        5 to "cb89d97410b54e255fe69d8b4f26f38592ba857455b1b0e96ad59b2a44c35ade",
     )
 
     @Test

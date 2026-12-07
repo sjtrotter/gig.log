@@ -138,20 +138,20 @@ internal object ShadowMaskScan {
     /**
      * The masking walk's price, paid before [CompiledRedact.apply] runs: a dispatch per node plus its characters, and a
      * digest ([ShadowFuel.HASH_UNITS]) per value of a node an entry will mask with a hash. Which node that is comes from
-     * evaluating the entries' (metered) `find`s here once, first match wins as in `maskNode`; this decides only the
-     * price, never the mask.
+     * evaluating the entries' (metered) `find`s here once through [CompiledRedact.select], the decision `maskNode`
+     * masks by; this decides only the price, never the mask. Below a node that owns its subtree no `find` runs and
+     * nothing is hashed, as in `maskNode` (#1228).
      */
-    private fun chargeMasking(node: UiNode, redact: CompiledRedact) {
+    private fun chargeMasking(node: UiNode, redact: CompiledRedact, owned: Boolean = false) {
         val values = node.scrubbableStrings()
         ShadowFuel.charge(ShadowFuel.DISPATCH_UNITS + values.sumOf { it.second?.length?.toLong() ?: 0L })
-        if (!redact.isEmpty()) {
-            val entry = try {
-                redact.entries.firstOrNull { it.find(node) }
-            } catch (_: RegexEvaluationFailed) {
-                null // maskNode writes the plain mask: no digest
-            }
+        var ownsSubtree = owned
+        if (!owned && !redact.isEmpty()) {
+            val selection = redact.select(node)
+            val entry = selection.entry
             if (entry != null && !entry.plainMask) ShadowFuel.charge(ShadowFuel.HASH_UNITS * values.count { it.second != null })
+            ownsSubtree = selection.ownsSubtree
         }
-        node.children.forEach { chargeMasking(it, redact) }
+        node.children.forEach { chargeMasking(it, redact, ownsSubtree) }
     }
 }
