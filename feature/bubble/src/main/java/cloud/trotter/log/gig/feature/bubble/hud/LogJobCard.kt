@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -98,7 +99,7 @@ private fun LogJobLine(line: JobLine, onUndo: (UndoTarget) -> Unit) {
                 Text(stringResource(R.string.hud_log_undo), color = AppTheme.colors.accent, fontSize = 13.sp,
                     fontWeight = FontWeight.Bold, modifier = Modifier.testTag("hud.log.undo")
                         .semantics { contentDescription = description }.clickable(role = Role.Button) { onUndo(window.target) }
-                        .padding(vertical = 8.dp))
+                        .minimumInteractiveComponentSize())
             }
         }
     }

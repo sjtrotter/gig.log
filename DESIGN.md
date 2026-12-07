@@ -243,8 +243,7 @@ adds the gap below, and never leaves it worse.
 
 - **Words under 12 sp:** `labelSmall` is 10 sp and `bodySmall` 11 sp in `AppTypography`, and the `xs` number style
   is 11 sp.
-- **Targets under 48 dp:** in the bubble, the platform switcher chips, the compact goal pill in the log (44 dp) and
-  the log's cash-tip Undo.
+- **Targets under 48 dp:** the bubble's platform switcher chips.
 - **Numbers outside a number style:** the setup sliders' values (`MetricSliderCard`, Material `displayMedium`) and
   the bubble's gas prices (`GasQuickEdit`, which also reads Material colour roles instead of `AppTheme.colors`).
 - **Bubble text the driving multiplier misses:** the offer card's literal `20.sp` text and `14.sp` countdown label

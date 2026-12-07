@@ -41,7 +41,7 @@ class HudTouchTargetsTest {
         compose.mainClock.autoAdvance = false
         compose.setContent {
             GigLogTheme {
-                CompositionLocalProvider(LocalNowProvider provides MutableClock(1_700_000_000_000L)) {
+                CompositionLocalProvider(LocalNowProvider provides MutableClock(T0)) {
                     WithoutTouchExpansion {
                         Column(Modifier.width(352.dp).height(600.dp), content = content)
                     }
@@ -76,9 +76,19 @@ class HudTouchTargetsTest {
         assertTags(listOf("odometer.save") + keys)
     }
 
-    @Test fun `goal sheet No goal, steppers and presets`() {
-        show { GoalSheet(GoalSheetModel(150, 71.20), onSet = {}, onClear = {}, onPreset = {}) }
-        assertTags(listOf("goal.clear", "goal.minus", "goal.plus") +
+    @Test fun `goal sheet No goal, steppers and presets, and the log's goal pill and cash-tip Undo`() {
+        val undo = UndoWindow(UndoTarget.CashTip(null, "drop"), 5.0, T0 + 10_000)
+        show {
+            Box(Modifier.height(330.dp)) {
+                GoalSheet(GoalSheetModel(150, 71.20), onSet = {}, onClear = {}, onPreset = {})
+            }
+            GoalPill(GoalPillState.InProgress("$79", 0.47f), compact = true, onClick = {})
+            LogJobCard(JobCardModel("job", "Store", 81, ScoreTone.GOOD, 10.6, 4.2,
+                listOf(JobLine.CashTip(T0, 5.0, true, undo)), true, T0), onNow = {}, onUndo = {})
+        }
+        assertTags(listOf("goal.clear", "goal.minus", "goal.plus", "hud.goal", "hud.log.undo") +
             listOf(100, 125, 150, 175, 200).map { "goal.preset.$it" })
     }
+
+    private companion object { const val T0 = 1_700_000_000_000L }
 }

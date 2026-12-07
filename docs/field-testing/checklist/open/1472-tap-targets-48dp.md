@@ -10,6 +10,6 @@ issues: #1472
   button always stays in view; the key block scrolls when the bubble is too short for it. Note whether the bottom
   key row (., 0, backspace) shows without scrolling at normal font and at 150 %: a row you must scroll to reach is
   a finding to report. Broken = a mistyped neighbour key, or a commit button out of view. The goal sheet's
-  presets, No goal and the -/+ buttons, the expense label chips and the Back arrows should each take one clean
-  tap.
+  presets, No goal and the -/+ buttons, the expense label chips, the Back arrows, and in the log the goal pill
+  and a cash tip's Undo should each take one clean tap.
   - Confirmed: 0/2
