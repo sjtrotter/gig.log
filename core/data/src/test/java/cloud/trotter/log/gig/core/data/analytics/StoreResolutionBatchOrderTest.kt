@@ -38,9 +38,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 
 /**
- * #1763: store resolution sees only the offers and jobs logged before its trigger, so one batch, one event per batch,
- * any split in between and a version rebuild link the same offers and fold the same rows. Store names are invented.
- * Non-vacuity: on master the one-batch fold links each late-logged offer to the earlier job.
+ * #1763: store resolution sees only the offers, jobs and job rows logged up to its trigger, so one batch, one event
+ * per batch, any split in between and a version rebuild link the same offers and fold the same rows. Store names are
+ * invented. Non-vacuity: on master the one-batch fold links each late-logged offer, or the offer a late pickup makes
+ * nominable, to the earlier job.
  */
 @RunWith(RobolectricTestRunner::class)
 class StoreResolutionBatchOrderTest {
@@ -164,6 +165,29 @@ class StoreResolutionBatchOrderTest {
             assertNotNull(j5.storeKey)
             assertEquals("both visits key the same store", j5.storeKey, j1.storeKey)
             assertEquals(j5.storeKey, p.storeKey)
+        }
+    }
+
+    private class LatePickup(val p: Long, val j2Drop: Long)
+
+    @Test
+    fun `a pickup logged after its job's drop is invisible to that drop's resolution - P links to J2`() { // non-vacuous
+        val (h, ids) = foldEveryWay {
+            start(1_000)
+            val p = accepted(loggedAt = 2_000, decidedAt = 2_000, hash = "hP")
+            drop(J1, 20_000) // no offer hash and no pickup yet: anchorless when it resolves
+            pickup(J2, 25_000)
+            val j2Drop = drop(J2, 30_000, hashes = listOf("hP"))
+            pickup(J1, 35_000) // J1's pickup, logged after its drop; P was decided before this pickup started
+            stop(90_000)
+            LatePickup(p, j2Drop)
+        }
+        runBlocking {
+            val p = h.offer(ids.p)
+            assertEquals(J2, p.linkedJobId)
+            val j2Key = h.delivery(ids.j2Drop).storeKey
+            assertNotNull(j2Key)
+            assertEquals(j2Key, p.storeKey)
         }
     }
 

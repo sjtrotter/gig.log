@@ -159,11 +159,13 @@ loops in `foldBatch`), and a resolution sees only rows whose source event preced
 `eventSequenceId < :beforeSequenceId` in SQL before its `ORDER BY … LIMIT 1` (so a later row cannot displace an
 eligible one), the exact and anchorless hash candidates are filtered the same way before any is chosen or claimed, and
 a session-level trigger enumerates only jobs with a pickup or delivery row logged before it (`jobIdsForSession`). The
-`decidedAt` pool semantics, the brand check, session scope, the claim guards and the #1606 tie-event resolution order
-are unchanged. Rebuild, one-event batches and any split now link the same offers (`StoreResolutionBatchOrderTest`).
-Not cut off: the job's own pickup and delivery rows (in one batch a pickup of the same job logged after its delivery
-is visible to that delivery's resolution; the session close resolves the job again with it in every batch shape), and
-the batch's corrections, which still run before its resolutions (the #1606 tie events excepted).
+job's own pickup and delivery rows are cut off the same way, up to and including the trigger (a `DELIVERY_COMPLETED`
+trigger's own row carries its `sequenceId`): a pickup logged after its job's drop would otherwise anchor that drop's
+resolution in one batch and let the time-based nominee claim an offer a later job's hash names, while one-event batches
+leave the drop anchorless. The `decidedAt` pool semantics, the brand check, session scope, the claim guards and the #1606
+tie-event resolution order are unchanged. Rebuild, one-event batches and any split now link the same offers
+(`StoreResolutionBatchOrderTest`). Not cut off: the batch's corrections, which still run before its resolutions (the
+#1606 tie events excepted).
 
 **#1030 (early_offline fake $0 report, `PROJECTOR_VERSION` 10→11):** the EARLY_OFFLINE `DASH_STOP`
 branch stamped `totalEarnings = Session.runningEarnings`, a non-nullable `Double = 0.0` whose only

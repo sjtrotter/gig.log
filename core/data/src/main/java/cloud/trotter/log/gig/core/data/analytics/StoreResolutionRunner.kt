@@ -26,8 +26,8 @@ import timber.log.Timber
  * once nothing references it any more. Because it reads committed rows only and the key is row-sourced +
  * monotonic, incremental fold ≡ from-zero refold (B1) and a re-run is a byte-identical no-op (L1).
  * **#1763:** a batch writes every offer row before any resolution runs, so each resolution takes its trigger's
- * `sequenceId` and sees only the offers (and, for a session trigger, the jobs) logged before it, as a one-event batch
- * would.
+ * `sequenceId` and sees only the offers, jobs and the job's own pickup and delivery rows logged up to it, as a
+ * one-event batch would.
  * **#1000:** a job with NO anchor at all — no pickup rows, or pickup rows whose only storeName(s) are
  * blank/`UNKNOWN_STORE` (#733) — still stamps its EXACT offer↔job `linkedJobId` from the trigger's own
  * carried offer hashes — `storeKey` stays fail-null (no anchor to key with) — see [linkAnchorlessJob].
@@ -41,7 +41,8 @@ internal class StoreResolutionRunner(private val dao: AnalyticsDao) {
 
     /** Resolve one trigger: a job-scoped task ([StoreResolution.jobId] set) or a session-level task
      *  (jobId null ⇒ enumerate the session's jobs, L2). [beforeSequenceId] is the trigger event's own
-     *  `sequenceId`: offer and job rows from events at or after it are not visible (#1763). */
+     *  `sequenceId`: offers and jobs logged at or after it, and the job's pickup and delivery rows logged after it,
+     *  are not visible (#1763). */
     suspend fun resolve(task: StoreResolution, beforeSequenceId: Long) {
         val sessionId = task.sessionId
         val taskJobId = task.jobId
@@ -54,7 +55,9 @@ internal class StoreResolutionRunner(private val dao: AnalyticsDao) {
     }
 
     private suspend fun resolveJob(jobId: String, task: StoreResolution, beforeSequenceId: Long) {
-        val pickups = dao.pickupRecordsForJob(jobId)
+        // The job's own rows up to and including the trigger: a DELIVERY_COMPLETED trigger's row carries its own
+        // sequenceId, so it stays visible; a pickup or drop logged after the trigger does not (#1763).
+        val pickups = dao.pickupRecordsForJob(jobId).filter { it.eventSequenceId <= beforeSequenceId }
         // v1 (matches the field-verified shadow): anchors come from pickup rows. FIX 2: exclude the
         // UNKNOWN_STORE sentinel — a null-store pickup must not mint a `platform|unknown|` entity (the
         // fielded #733 NULL-store shape). Same idiom as :domain's DisplayNames (import the constant,
@@ -71,7 +74,7 @@ internal class StoreResolutionRunner(private val dao: AnalyticsDao) {
             linkAnchorlessJob(jobId, task, beforeSequenceId)
             return
         }
-        val deliveries = dao.deliveryRecordsForJob(jobId)
+        val deliveries = dao.deliveryRecordsForJob(jobId).filter { it.eventSequenceId <= beforeSequenceId }
 
         val dropoffForms = deliveries.mapNotNull { it.storeName }
             .filter { it.isNotBlank() && it != UNKNOWN_STORE } // FIX 2: never feed the sentinel to the resolver
