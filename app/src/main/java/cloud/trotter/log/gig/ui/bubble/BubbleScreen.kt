@@ -209,8 +209,9 @@ fun BubbleScreen(viewModel: BubbleViewModel = hiltViewModel()) {
             log = {
                 val logData by viewModel.logData.collectAsStateWithLifecycle()
                 val messages by viewModel.messages.collectAsStateWithLifecycle()
-                val items = remember(cards.stack, logData, messages, model, region?.activeJob, context) {
+                val items = remember(cards, logData, messages, model, region?.activeJob, context) {
                     LogMapper.map(cards.stack, logData, messages, model,
+                        platformLabels = cards.platformLabels,
                         vehicleDisplayName = { it.displayName(context) },
                         liveLinks = region?.activeJob?.let { job ->
                             mapOf(job.jobId to job.acceptedOffers.mapNotNull { it.offerHash }.toSet())
