@@ -89,4 +89,29 @@ class GarageScreenTest {
         verify(vm, never()).swapLocked()
         assertNull(ShadowToast.getTextOfLatestToast())
     }
+
+    /** #1448: placeholders before the read, the empty state, the unreadable state with Retry, then the list. */
+    @Test fun `loading, empty, unreadable and recovered each draw their own content`() {
+        selected.value = null
+        show()
+        val add = compose.onNodeWithText("Add vehicle")
+        compose.onNodeWithContentDescription("Loading").assertExists()
+        add.assertIsNotEnabled()
+
+        compose.runOnIdle { selected.value = Garage(emptyList(), null, true) }
+        compose.onNodeWithText("No vehicles yet. Tap Add vehicle.").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Loading").assertDoesNotExist()
+        add.assertIsEnabled()
+
+        compose.runOnIdle { selected.value = Garage(emptyList(), null, false) }
+        compose.onNodeWithText("Couldn't load saved vehicles").assertIsDisplayed()
+        add.assertIsNotEnabled()
+        compose.onNodeWithText("Retry").performClick()
+        verify(vm).retry()
+
+        compose.runOnIdle { selected.value = Garage(listOf(Vehicle("active", "Commute", 1)), "active", true) }
+        compose.onNodeWithText("Commute").assertIsDisplayed()
+        compose.onNodeWithText("Couldn't load saved vehicles").assertDoesNotExist()
+        add.assertIsEnabled()
+    }
 }

@@ -16,6 +16,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.shadows.ShadowLog
 import java.io.File
+import org.junit.Assert.assertThrows
+import java.io.IOException
 import java.io.FileFilter
 
 /**
@@ -165,6 +167,21 @@ class LogRepositoryTest {
         assertTrue(firehose().readText().contains("debug-only"))
         // Shareable sink saw nothing (below INFO) — file never created, contents empty.
         assertEquals("", repo.shareableLogContents())
+    }
+
+    /** #1448: no shareable file is an empty log; a file that cannot be read is a failure the export reports. */
+    @Test
+    fun `an unreadable shareable log throws instead of reading as empty`() = runTest {
+        val repo = LogRepository(RuntimeEnvironment.getApplication(), StandardTestDispatcher(testScheduler), realScrubber)
+        shareable().deleteRecursively()
+        assertEquals("", repo.shareableLogContents())
+
+        assertTrue(shareable().mkdirs())
+        try {
+            assertThrows(IOException::class.java) { repo.shareableLogContents() }
+        } finally {
+            shareable().deleteRecursively()
+        }
     }
 
     @Test

@@ -16,7 +16,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
-/** #1524: Home never shows the first-run card before the setup flag is read; it shows the loading body. */
+/** #1524, #1448: Home never shows the first-run card before the setup flag is read; it shows placeholders. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class DashboardLoadingTest {
@@ -42,16 +42,12 @@ class DashboardLoadingTest {
         }
     }
 
-    @Test fun `an unread setup flag shows neither the first-run card nor Home, then the loading indicator`() {
+    @Test fun `an unread setup flag shows neither the first-run card nor Home, only placeholders`() {
         show(ScreenshotData.dashboard().copy(isFirstRun = null))
         compose.mainClock.advanceTimeBy(100)
-        compose.onNodeWithText(firstRunTitle).assertDoesNotExist()
-        compose.onNodeWithText(homeContent).assertDoesNotExist()
-        compose.onNodeWithContentDescription(loading).assertDoesNotExist()
-
-        compose.mainClock.advanceTimeBy(500)
         compose.onNodeWithContentDescription(loading).assertExists()
         compose.onNodeWithText(firstRunTitle).assertDoesNotExist()
+        compose.onNodeWithText(homeContent).assertDoesNotExist()
     }
 
     @Test fun `a read setup flag that is not first run shows Home without the first-run card`() {

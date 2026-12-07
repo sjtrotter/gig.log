@@ -23,11 +23,13 @@ path — a ViewModel that injects `:app`/`:core:state` machinery (`DashboardView
 doctrine), and a multi-consumer string/color is duplicated by choice into a module with the `:app`
 copy authoritative, documented at both sites (`common_content_desc_back` #99, `@color/white` #854).
 
-Shipped: `:feature:settings` (#99; #640 added Settings > Recognition rules, `RulesUpdatesScreen`, whose `RulesUpdatesToggle` the `:app`-hosted wizard step `RULES_UPDATES` renders too, so the switch and its timing disclosure have one owner; the wizard keeps the answer in `WizardState.keepRulesUpToDate` and saves it through `RulesFeedSwitch` with the rest); `:feature:setup` (#98 — wizard VM/model/step cards; #1359 slice A made `wizard/vehicle/VehicleDraft` +
+Shipped: `:feature:settings` (#99; Export data (`DataExportContent`) names a failed step (`ExportFailure`: reading or writing) in plain words with Retry, which opens the folder picker again, and logs only the step and the exception class (#1448); #640 added Settings > Recognition rules, `RulesUpdatesScreen`, whose `RulesUpdatesToggle` the `:app`-hosted wizard step `RULES_UPDATES` renders too, so the switch and its timing disclosure have one owner; the wizard keeps the answer in `WizardState.keepRulesUpToDate` and saves it through `RulesFeedSwitch` with the rest); `:feature:setup` (#98 — wizard VM/model/step cards; #1359 slice A made `wizard/vehicle/VehicleDraft` +
 `VehicleDraftState` the vehicle form's one owner — the EPA lookup cascade, type/class/powertrain and EV-trim changes, and the
 five vehicle-shaped user-set fields — rendered by `VehicleCard(step, draft, actions, …)`, hosted by the wizard and by the
 `:app` Garage editor (`ui/main/settings/garage/`, #1359 slice B); the Garage list is an Android two-part row
 (radio + name selects; divider + gear opens the details, where Retire lives) and honours the mid-dash swap lock (#1379);
+before the vehicles are read it shows placeholder rows, and vehicles it cannot read show Couldn't load with Retry,
+which reads them again (`GarageViewModel.retry`) and leaves Add and select off until they read (#1448);
 a saved vehicle's details page is the one live editor of its costs and name, addressed by id, with fixed identity
 in the heading and no Save button; its facts card lists the running costs read-only only for a retired vehicle, so
 each cost shows once (#1474); Reset to estimates resets its costs, keeping name, identity and fuel economy;
@@ -77,7 +79,8 @@ and `:feature:bubble` (#96/#867, the HUD redesign #1333 — the HUD's presentati
   `undo`. Live, the dash ribbon (`RibbonMapper`/`RibbonLayout`) sits under the state card while a session runs.
   `HudStateMapper` assembles `HudUiState`.
 - **State cards.** `StateCardMapper` picks waiting / pickup navigating, arrived, shopping / dropoff navigating, at the
-  door / receipt from the active card first, the flow second, and none while paused; `TrackMapper` draws the
+  door / receipt from the active card first, the flow second; paused wins over every snapshot and gives the paused
+  card (`StateCardModel.Paused`: "Resume in <app> to get offers", the registry's `appName`, #1448); `TrackMapper` draws the
   current-timer track with the late rule; `StateHeadline`, `WaitingAnchor`, `ShopPace`. `PostTask.totalPay` is
   nullable: an unparsed receipt total is the em dash, never `$0.00`.
 - **Offer card.** `OfferCardMapper` picks the standard card, the COMBINED add-on card when the job was minted from a

@@ -134,6 +134,6 @@ object LogMapper {
         is StateCardModel.DropoffNav -> JobLine.Now(NowPhase.DROPOFF_NAV, anchorAt, facts.deadlineAt, facts.pay)
         is StateCardModel.DropoffArrived -> JobLine.Now(NowPhase.DROPOFF_ARRIVED, arrivedAt, facts.deadlineAt, facts.pay)
         is StateCardModel.Receipt -> JobLine.Now(NowPhase.RECEIPT, deliveredAt, null, null)
-        is StateCardModel.Waiting -> null
+        is StateCardModel.Waiting, is StateCardModel.Paused -> null
     }
 }

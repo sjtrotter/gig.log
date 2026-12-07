@@ -41,6 +41,7 @@ import cloud.trotter.log.gig.ui.main.analytics.day.DayUiState
 import cloud.trotter.log.gig.ui.main.analytics.month.MonthUiState
 import cloud.trotter.log.gig.ui.main.analytics.shifts.ShiftsUiState
 import cloud.trotter.log.gig.ui.main.dashboard.DashboardUiState
+import cloud.trotter.log.gig.ui.main.dashboard.HomeRecordsRead
 import cloud.trotter.log.gig.ui.main.dashboard.HomeWeek
 import cloud.trotter.log.gig.ui.main.playbook.PlaybookUiState
 import cloud.trotter.log.gig.R
@@ -273,6 +274,7 @@ internal object ScreenshotData {
         statusText = R.string.dashboard_status_ready,
         isDashing = false,
         today = today,
+        todayRead = HomeRecordsRead.LOADED,
         todayEconomics = todayEconomics,
         heatmap = heatmap,
         week = HomeWeek(

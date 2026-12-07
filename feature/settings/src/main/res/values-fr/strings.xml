@@ -26,12 +26,14 @@
     <string name="data_export_csv_desc">Enregistre tout votre historique sous forme de fichiers de tableur dans un dossier de votre choix :\ndeliveries.csv : une ligne par livraison\nsessions.csv : une ligne par service\nsummary.csv : totaux et déduction kilométrique IRS estimée\nexpenses.csv : dépenses enregistrées, y compris celles annulées\nfuel.csv : pleins enregistrés, y compris ceux annulés\n\nLes fichiers contiennent les noms des magasins, vos libellés de dépenses tels que vous les avez saisis et les milles suivis par gig.log à chaque plein. Les noms et adresses des clients, que gig.log garde seulement sous forme de codes, sont exclus. gig.log ne les envoie pas en ligne, mais un dossier dans le cloud peut le faire. Les fichiers restent après la désinstallation ; supprimez-les du dossier. Exporter de nouveau les remplace.</string>
     <string name="data_export_csv_button">"  Choisir un dossier et exporter"</string>
     <string name="data_export_csv_success_format">%1$d fichiers exportés dans le dossier choisi.</string>
-    <string name="data_export_csv_error_format">Échec de l\'export (%1$s). Vérifiez le dossier et réessayez.</string>
+    <string name="data_export_csv_failed_read">Impossible de lire vos données pour l\'export.</string>
+    <string name="data_export_csv_failed_write">Impossible d\'enregistrer les fichiers dans ce dossier. Réessayez avec un autre dossier.</string>
     <string name="data_export_log_heading">Exporter un rapport de bug</string>
     <string name="data_export_log_desc">Enregistre un rapport de bug, giglog-bug-report.txt, dans un dossier de votre choix. Il liste les principaux événements de l\'app, comme les offres et les livraisons. gig.log remplace d\'abord les informations privées connues mais peut en manquer, donc lisez-le avant de le partager. gig.log ne l\'envoie pas au développeur ; un dossier dans le cloud peut l\'envoyer en ligne. Il reste après la désinstallation ; supprimez-le du dossier. Exporter de nouveau le remplace.</string>
     <string name="data_export_log_button">"  Choisir un dossier et exporter le journal"</string>
     <string name="data_export_log_success_format">giglog-bug-report.txt exporté. Informations privées retirées de %1$d lignes.</string>
-    <string name="data_export_log_error_format">Échec de l\'export du rapport de bug (%1$s). Vérifiez le dossier et réessayez.</string>
+    <string name="data_export_log_failed_read">Impossible de lire le journal de l\'app.</string>
+    <string name="data_export_log_failed_write">Impossible d\'enregistrer le rapport de bug dans ce dossier. Réessayez avec un autre dossier.</string>
     <string name="consent_title">Automatisation et consentement</string>
     <string name="consent_disclosure_heading">Appuis que gig.log peut faire</string>
     <string name="consent_disclosure_body">Chaque appui automatique reste désactivé jusqu\'à ce que vous l\'autorisiez, et gig.log redemande quand ses instructions pour trouver ce bouton changent. Vos propres appuis sur Accept et Decline fonctionnent dans les deux cas.</string>

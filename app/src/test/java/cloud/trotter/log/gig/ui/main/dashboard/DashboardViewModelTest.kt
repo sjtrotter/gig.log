@@ -51,6 +51,7 @@ import cloud.trotter.log.gig.ui.main.analytics.recap.RecapWeekReader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flow
@@ -70,6 +71,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.argumentCaptor
+import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.anyOrNull
@@ -110,7 +112,10 @@ class DashboardViewModelTest {
     private val recapRepository: RecapRepository = mock()
     private val shiftChecksRepository: ShiftChecksRepository = mock()
     private val recordsStatus = MutableStateFlow(RecordsStatus.UP_TO_DATE)
-    private val recordsStatusRepository: RecordsStatusRepository = mock { on { status } doReturn recordsStatus }
+
+    /** #1448: what the records status reads; a test swaps in a suspended or failing source before building. */
+    private var statusSource: () -> kotlinx.coroutines.flow.Flow<RecordsStatus> = { recordsStatus }
+    private val recordsStatusRepository: RecordsStatusRepository = mock { on { status } doAnswer { statusSource() } }
     private val appPreferencesRepository: AppPreferencesRepository = mock()
     private val bubbleManager: BubbleManager = mock()
     private val weeklyPlanRepository: WeeklyPlanRepository = mock()
@@ -125,6 +130,9 @@ class DashboardViewModelTest {
     /** #1533: each shift's last recorded activity in the read model; unlisted shifts have none. */
     private val lastActivity = mutableMapOf<String, Long>()
 
+    /** #1448: how a shift's activity is read; a test swaps in a suspended or failing read. */
+    private var activityRead: (String) -> kotlinx.coroutines.flow.Flow<Long?> = { flowOf(lastActivity[it]) }
+
     /** The plan the stubbed repository serves for the current week; null ⇒ Home renders no pointer. */
     private var savedPlan: SavedWeeklyPlan? = null
 
@@ -135,6 +143,9 @@ class DashboardViewModelTest {
     /** Per-window economics the stubbed repository serves; anything unlisted reads EMPTY. */
     private val economicsByWindow = mutableMapOf<AnalyticsWindow, PeriodEconomics>()
     private var todayEconomics: PeriodEconomics = PeriodEconomics.EMPTY
+
+    /** #1448: what each subscription to today's economics reads; a retry subscribes again. */
+    private var todaySource: () -> kotlinx.coroutines.flow.Flow<PeriodEconomics> = { flowOf(todayEconomics) }
     private var heatmap: EarningsHeatmap = EarningsHeatmap.EMPTY
     private val factsByWindow = mutableMapOf<AnalyticsWindow, List<DayFacts>>()
     private var checks: Map<String, List<ShiftCheck>> = emptyMap()
@@ -147,7 +158,7 @@ class DashboardViewModelTest {
 
     private fun stubRepositories() {
         whenever(analyticsRepository.periodEconomics(eq(AnalyticsPeriod.TODAY), anyOrNull()))
-            .thenAnswer { flowOf(todayEconomics) }
+            .thenAnswer { todaySource() }
         whenever(analyticsRepository.periodEconomics(any<AnalyticsWindow>(), anyOrNull(), any<ZoneId>()))
             .thenAnswer { invocation ->
                 flowOf(economicsByWindow[invocation.getArgument<AnalyticsWindow>(0)] ?: PeriodEconomics.EMPTY)
@@ -166,7 +177,7 @@ class DashboardViewModelTest {
         // state every pre-#981 assertion here was written against.
         whenever(weeklyPlanRepository.planFor(any())).thenAnswer { flowOf(savedPlan) }
         whenever(analyticsRepository.shiftLastActivityAt(any())).thenAnswer { invocation ->
-            flowOf(lastActivity[invocation.getArgument<String>(0)])
+            activityRead(invocation.getArgument(0))
         }
         whenever(appPreferencesRepository.analyticsWindow).thenReturn(selectionFlow)
         whenever(runBlocking { appPreferencesRepository.setAnalyticsWindow(any()) }).thenAnswer { invocation ->
@@ -361,6 +372,95 @@ class DashboardViewModelTest {
         }
     }
 
+    /**
+     * #1448: the Today card's reads stand apart from the live state and from the week card. A read still pending is
+     * LOADING, a failed one is FAILED, and Retry subscribes again; the setup flag, the status and the week arrive
+     * throughout.
+     */
+    @Test
+    fun `a failed today read fails the Today card alone, and Retry reads again`() = runTest {
+        whenever(stateManager.state).thenReturn(MutableStateFlow(onlineState()))
+        whenever(appStateRepository.isFirstRun).thenReturn(flowOf(false))
+        todaySource = { MutableSharedFlow<PeriodEconomics>() }
+
+        runWithViewModel { viewModel ->
+            assertEquals(HomeRecordsRead.LOADING, viewModel.uiState.value.todayRead)
+            assertEquals(false, viewModel.uiState.value.isFirstRun)
+            assertTrue(viewModel.uiState.value.isDashing)
+
+            todaySource = { flow<PeriodEconomics> { throw IllegalStateException("read failed") } }
+            viewModel.retryToday()
+            testScheduler.runCurrent()
+            assertEquals(HomeRecordsRead.FAILED, viewModel.uiState.value.todayRead)
+            assertEquals(false, viewModel.uiState.value.isFirstRun)
+            assertTrue(viewModel.uiState.value.week.loaded)
+            assertFalse(viewModel.uiState.value.week.failed)
+
+            todaySource = { flowOf(economics(net = 55.0)) }
+            viewModel.retryToday()
+            testScheduler.runCurrent()
+            assertEquals(HomeRecordsRead.LOADED, viewModel.uiState.value.todayRead)
+            assertEquals(55.0, viewModel.uiState.value.todayEconomics.netProfit, 1e-9)
+        }
+    }
+
+    /** #1448: reads that never answer hold back only their own card; the live controls arrive. */
+    @Test
+    fun `suspended status and activity reads do not hold back the live state`() = runTest {
+        whenever(stateManager.state).thenReturn(MutableStateFlow(onlineState()))
+        whenever(appStateRepository.isFirstRun).thenReturn(flowOf(false))
+        statusSource = { MutableSharedFlow<RecordsStatus>() }
+        activityRead = { MutableSharedFlow<Long?>() }
+
+        runWithViewModel { viewModel ->
+            val ui = viewModel.uiState.value
+            assertEquals(false, ui.isFirstRun)
+            assertTrue(ui.isDashing)
+            assertEquals(R.string.dashboard_status_looking_for_offers, ui.statusText)
+            assertEquals(HomeRecordsRead.LOADING, ui.todayRead)
+            assertFalse(ui.week.loaded)
+            // End shift is offered while the activity read is pending; the read only adds the last activity.
+            val candidate = ui.endShiftCandidates.single()
+            assertEquals("s1", candidate.sessionId)
+            assertNull(candidate.lastActivityAt)
+        }
+    }
+
+    /**
+     * #1448: a records status that cannot be read fails both cards (never a guess at UP_TO_DATE); a failed activity
+     * read leaves End shift offered without the last activity. Home keeps emitting, and each Retry reads again.
+     */
+    @Test
+    fun `failing status and activity reads fail their owners, not Home, and Retry still works`() = runTest {
+        val state = MutableStateFlow(onlineState())
+        whenever(stateManager.state).thenReturn(state)
+        whenever(appStateRepository.isFirstRun).thenReturn(flowOf(false))
+        statusSource = { flow<RecordsStatus> { throw IllegalStateException("status failed") } }
+        activityRead = { flow<Long?> { throw IllegalStateException("activity failed") } }
+
+        runWithViewModel { viewModel ->
+            val ui = viewModel.uiState.value
+            assertEquals(false, ui.isFirstRun)
+            assertEquals(HomeRecordsRead.FAILED, ui.todayRead)
+            assertTrue(ui.week.failed)
+            val candidate = ui.endShiftCandidates.single()
+            assertEquals("s1", candidate.sessionId)
+            assertNull(candidate.lastActivityAt)
+
+            statusSource = { recordsStatus }
+            viewModel.retryToday()
+            viewModel.retryWeek()
+            testScheduler.runCurrent()
+            assertEquals(HomeRecordsRead.LOADED, viewModel.uiState.value.todayRead)
+            assertTrue(viewModel.uiState.value.week.loaded)
+            assertFalse(viewModel.uiState.value.week.failed)
+
+            state.value = offlineState()
+            testScheduler.runCurrent()
+            assertFalse(viewModel.uiState.value.isDashing)
+        }
+    }
+
     @Test
     fun `the records status rides the week card`() = runTest {
         whenever(stateManager.state).thenReturn(MutableStateFlow(offlineState()))
@@ -370,6 +470,7 @@ class DashboardViewModelTest {
             recordsStatus.value = RecordsStatus.REBUILDING
             testScheduler.runCurrent()
             assertEquals(RecordsStatus.REBUILDING, viewModel.uiState.value.week.records)
+            assertEquals(RecordsStatus.REBUILDING, viewModel.uiState.value.todayRecords)
         }
     }
 

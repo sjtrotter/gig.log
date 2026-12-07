@@ -1,7 +1,9 @@
 package cloud.trotter.log.gig.feature.bubble.hud
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import cloud.trotter.log.gig.core.designsystem.text.EMPTY_VALUE
@@ -13,6 +15,9 @@ import cloud.trotter.log.gig.domain.model.pay.ParsedPay
 import cloud.trotter.log.gig.domain.model.pay.ParsedPayItem
 import cloud.trotter.log.gig.domain.state.Flow
 import cloud.trotter.log.gig.domain.state.Mode
+import cloud.trotter.log.gig.domain.state.Platform
+import cloud.trotter.log.gig.domain.state.PlatformRegion
+import cloud.trotter.log.gig.domain.state.Session
 import cloud.trotter.log.gig.feature.bubble.MutableClock
 import org.junit.After
 import org.junit.Assert.assertTrue
@@ -56,6 +61,29 @@ class StateCardTest {
     private fun value(tag: String, text: String) = compose.onNode(
         hasText(text) and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true)
     private fun figure(text: String) = value("state.figure", text)
+
+    /** #1448: paused names where to resume over a task snapshot from before the pause, and gives way on resume. */
+    @Test fun `paused explains where to resume and gives way to the task on resume`() {
+        var mode by mutableStateOf(Mode.Paused)
+        val region = PlatformRegion(Platform.DoorDash, Mode.Online, Session("live", T0))
+        val drop = FlowCardSnapshot.Delivery(T0, taskId = "drop", jobId = "job", storeName = "Store",
+            customerHash = "private", deadlineMillis = T0 + 600_000, netPay = 8.1, distanceMiles = 4.2)
+        compose.setContent {
+            GigLogTheme {
+                CompositionLocalProvider(LocalNowProvider provides clock) {
+                    StateCard(StateCardMapper.map(Flow.TaskDropoffNavigation, mode, drop, CardStack.Empty, region, null), null)
+                }
+            }
+        }
+        settle()
+        compose.onNodeWithText("Resume in DoorDash to get offers").assertIsDisplayed()
+        compose.onNodeWithText("Store").assertDoesNotExist()
+
+        compose.runOnIdle { mode = Mode.Online }
+        settle()
+        compose.onNodeWithText("Resume in DoorDash to get offers").assertDoesNotExist()
+        compose.onAllNodesWithText("Store").onFirst().assertExists()
+    }
 
     @Test fun `dwell flips from seconds to whole minutes at the deadline edge`() {
         show(StateCardModel.PickupArrived(facts, T0))

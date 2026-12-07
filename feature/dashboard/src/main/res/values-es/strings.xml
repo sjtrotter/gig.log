@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- #1448 -->
+    <string name="dashboard_today_empty">Nada registrado hoy. Las cifras aparecen aquí cuando te conectas.</string>
+</resources>
