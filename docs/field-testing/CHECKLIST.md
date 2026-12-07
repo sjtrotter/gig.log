@@ -115,10 +115,10 @@ Five items the dev confirmed on 2026-10-07. Each full item appears once, with it
 - [Optional parse fields no longer raise the parse-rot signal (#1049)](checklist/open/1049-optional-parse-fields-quiet-the-shortfall-baseline.md)
 - [A picker row's first name masks like the pickup card (#1217)](checklist/open/1217-picker-first-name-row-masks-like-the-pickup-card.md)
 - [A chat box and everything inside it mask on recognized screens (#1228)](checklist/open/1228-chat-box-subtree-masks-on-recognized-frames.md)
-- [A paused bubble says where to resume; Home, Garage and export show their loading and failed states (#1448)](checklist/open/1448-paused-bubble-says-where-to-resume.md)
+- [A paused bubble says where to resume (#1448)](checklist/open/1448-paused-bubble-says-where-to-resume.md)
 - [Costs reset, review Delete and replacing an export ask first (#1449)](checklist/open/1449-confirm-only-lasting-steps.md)
 - [Hurried taps have 48 dp targets and the offer pop-up survives large text (#1472)](checklist/open/1472-tap-targets-48dp.md)
-- [A late save or a back gesture leaves a deep-linked screen open (#1494)](checklist/open/1494-deep-links-and-back-after-a-save.md)
+- [Deep links still open, and a save's Back closes its own screen (#1494)](checklist/open/1494-deep-links-and-back-after-a-save.md)
 - [Notifications already showing at connect are read but never act; removals are logged (#1714)](checklist/open/1714-already-showing-notifications-and-removals.md)
 - [An offer restored mid store-drive wait is evaluated once (#1773)](checklist/open/1773-restored-batch-evaluated-once.md)
 
