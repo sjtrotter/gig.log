@@ -291,7 +291,6 @@
     <!-- #977: Home's review section navigates into the Analytics hub (which owns the assign/attest
          flows), so it carries a navigation label rather than the hub's in-place action wording.
          #1024 D4: one label for the whole row, since every flag's action was already this one. -->
-    <string name="dashboard_review_action">Review</string>
     <!-- #1447: the entry tiles went with the bottom bar (Analytics and Playbook are tabs, Settings
          is the title bar's gear). Ratings is one row on Home. -->
     <string name="dashboard_ratings_action">Open</string>

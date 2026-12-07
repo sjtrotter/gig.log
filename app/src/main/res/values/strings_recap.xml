@@ -105,7 +105,8 @@
     <!-- Opens the bubble's expense entry. -->
     <string name="spending_log">Log spending</string>
     <string name="spending_could_not_load_what">spending</string>
-    <!-- Home's week card (#1521): a week with no shift, and what failed to load. -->
+    <!-- Home's week card (#1521): a week with no shift, what failed to load, and the shift-to-check row's action. -->
     <string name="home_week_no_shifts">No shifts this week</string>
     <string name="home_week_could_not_load_what">this week</string>
+    <string name="home_week_check_action">Check</string>
 </resources>

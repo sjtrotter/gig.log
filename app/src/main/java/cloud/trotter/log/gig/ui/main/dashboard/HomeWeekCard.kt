@@ -111,7 +111,7 @@ private fun ShiftCheckRow(
 ) {
     val single = shifts.singleOrNull()
     DashboardRow(
-        actionLabel = stringResource(R.string.dashboard_review_action),
+        actionLabel = stringResource(R.string.home_week_check_action),
         onClick = {
             if (single != null) onOpenShift(single.shift.sessionId, landingRowOf(single.checks)) else onOpenRecap()
         },
