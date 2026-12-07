@@ -1339,6 +1339,12 @@
           "plainMask": true
         },
         {
+          "comment": "#919: the chat compose box — user-authored draft text; `ID_MARKERS` row, plain-masked. #1228: it owns its subtree (`maskSubtree`), so a box that draws its draft in a child node masks whole; second, after the instruction body, so no id-less entry below can claim the box first.",
+          "find": { "hasIdSuffix": "message_input" },
+          "plainMask": true,
+          "maskSubtree": true
+        },
+        {
           "comment": "#1122-class belt, COMPLETE (Astra r2 of PR #1216): a RECOGNIZED frame keeps only its rule's deliberate decisions and loses the UNKNOWN-path `ID_MARKERS` backstop, so a recognize-only privacy rule carries EVERY `CustomerTextMarkers.ID_MARKERS` suffix with the family posture (names normalize to the customer key; address_line_1 / arriving_at_title hash; the bounded slots — city/ST/ZIP, subpremise, instruction bodies, the generic `tvTitle` / `tvLastMessage` — plain-mask). `CaptureRedactionCorpusTest` pins the belt ⊇ `ID_MARKERS`, so a table row added later fails here instead of leaking. Inert on the committed fixtures, which render none of these ids.",
           "find": {
             "hasIdSuffix": "customer_name"
@@ -1440,11 +1446,6 @@
           "plainMask": true
         },
         {
-          "comment": "#919: the chat compose box — user-authored draft text; `ID_MARKERS` row, plain-masked.",
-          "find": { "hasIdSuffix": "message_input" },
-          "plainMask": true
-        },
-        {
           "comment": "#1139: each row's 'For <customer> by <h:mm>' line. Id-scoped to `instructions` so no other 'For ' text on a combined frame is touched by THIS entry; keepPrefix keeps the 'For ' lead-in for replay context and the whole remainder — name AND the due time — masks to ONE token. normalize customerName keys the hex on the canonical first-token + second-token-initial form, the same normalization the For-family siblings (`pickup_resolution_options` et al.) use, so a customer rendered 'Jane D' here keys to the same canonical `jane d` as their other surfaces. #1217: `stripSuffixRegex` drops the ' by <h:mm>' due time from the hash preimage only (the masked value still covers it), so a first-name-only row ('For John by 12:28') keys to the pickup card's `john`, not `john b`. The merchant lives in its own `restaurant_name` node and stays raw (merchant names are driver-owned, not PII).",
           "find": {
             "all": [
@@ -1510,6 +1511,12 @@
             ]
           },
           "plainMask": true
+        },
+        {
+          "comment": "#919: the chat compose box — user-authored draft text; `ID_MARKERS` row, plain-masked. #1228: it owns its subtree (`maskSubtree`), so a box that draws its draft in a child node masks whole; second, after the instruction body, so no id-less entry below can claim the box first.",
+          "find": { "hasIdSuffix": "message_input" },
+          "plainMask": true,
+          "maskSubtree": true
         },
         {
           "comment": "#1122-class belt, COMPLETE (Astra r2 of PR #1216): a RECOGNIZED frame keeps only its rule's deliberate decisions and loses the UNKNOWN-path `ID_MARKERS` backstop, so a recognize-only privacy rule carries EVERY `CustomerTextMarkers.ID_MARKERS` suffix with the family posture (names normalize to the customer key; address_line_1 / arriving_at_title hash; the bounded slots — city/ST/ZIP, subpremise, instruction bodies, the generic `tvTitle` / `tvLastMessage` — plain-mask). `CaptureRedactionCorpusTest` pins the belt ⊇ `ID_MARKERS`, so a table row added later fails here instead of leaking. Copied VERBATIM from `pickup_order_picker` by #1079 (same bytes, same mask hex); unlike the picker, this sheet DOES render `user_name` (the customer, under `customer_contact_view`, and the merchant slot under `mx_contact_view` — both normalize, fail-toward-privacy) and the `address_line_1/_2` / `address_subpremise_line` trio.",
@@ -1610,11 +1617,6 @@
         },
         {
           "find": { "hasIdSuffix": "list_communication_row_message_textview" },
-          "plainMask": true
-        },
-        {
-          "comment": "#919: the chat compose box — user-authored draft text; `ID_MARKERS` row, plain-masked.",
-          "find": { "hasIdSuffix": "message_input" },
           "plainMask": true
         },
         {
