@@ -43,6 +43,12 @@ interface StoreLegLookup {
     /** Starts a lookup for [address] whose answer only fills the cache (a late address, #1729 A1). Never waits. */
     fun warm(address: PickupAddress)
 
+    /**
+     * #1773: the leg for [address] from the cache alone, behind the same gates, fix rule and cache rules as [leg]. It
+     * sends no request and waits for no fix: nothing cached is [StoreLegOutcome.NOT_CACHED].
+     */
+    suspend fun cachedLeg(address: PickupAddress): StoreLegResult
+
     companion object {
         /** A lookup that is never on: every store-leg offer evaluates on its parsed miles. */
         val OFF: StoreLegLookup = object : StoreLegLookup {
@@ -50,6 +56,7 @@ interface StoreLegLookup {
             override val available: Boolean = false
             override suspend fun leg(address: PickupAddress, budgetMs: Long) = StoreLegResult(StoreLegOutcome.OFF)
             override fun warm(address: PickupAddress) = Unit
+            override suspend fun cachedLeg(address: PickupAddress) = StoreLegResult(StoreLegOutcome.OFF)
         }
     }
 }

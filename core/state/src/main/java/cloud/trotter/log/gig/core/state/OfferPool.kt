@@ -135,7 +135,8 @@ internal fun PlatformRegion.pooling(
     restoredAt: Long? = null,
 ): PlatformRegion {
     val entry = PooledOffer(
-        offer = offer.copy(targets = emptyMap()),
+        // Presentation-only state stays behind: a pooled offer has no live targets and is never evaluated again (#1773).
+        offer = offer.copy(targets = emptyMap(), evaluationRequested = true),
         leftAt = leftAt,
         via = via,
         sessionId = session?.sessionId,

@@ -40,6 +40,8 @@ import javax.inject.Singleton
  *   only while it lies inside the current search box; "no acceptable result" by address and rounded cell for
  *   [StoreLeg.NEGATIVE_TTL_MS]; a failure is not cached. Lookups for the same address and cell share one request,
  *   which runs to its end on the app scope, so a lookup past the caller's budget still fills the cache.
+ * - **Cache read (#1773):** [cachedLeg] answers from that cache alone, behind the same gate and fix rule, for the retry
+ *   after a crash restore: no request and no wait for a fix.
  *
  * Logs nothing but an exception's class name at DEBUG (`StoreLeg`): the evaluation logs its one line.
  */
@@ -78,28 +80,14 @@ class StoreLegRepository @Inject constructor(
 
     override suspend fun leg(address: PickupAddress, budgetMs: Long): StoreLegResult {
         val start = now()
-        if (!switch.enabled.value) return StoreLegResult(StoreLegOutcome.OFF)
-        if (!geocoder.available) return StoreLegResult(StoreLegOutcome.NO_GEOCODER)
+        gateClosed()?.let { return it }
         val fix = usableFix()
             ?: withTimeoutOrNull(budgetMs) { odometer.latestSensorFix.mapNotNull { usableFix(it) }.first() }
             ?: return StoreLegResult(StoreLegOutcome.NO_FIX)
-        val base = StoreLegResult(
-            StoreLegOutcome.NO_MATCH,
-            fixAgeMs = fix.monotonicMs?.let { now() - it },
-            fixAccuracyMeters = fix.accuracyMeters,
-        )
+        val base = noMatchAt(fix)
         val box = StoreLeg.searchBox(fix)
         val key = LookupKey(address.cacheKey, StoreLeg.cellOf(fix))
-        lock.withLock {
-            positives[address.cacheKey]?.takeIf { box.contains(it.latitude, it.longitude) }?.let { store ->
-                return measured(base.copy(outcome = StoreLegOutcome.CACHED), fix, store)
-            }
-            val notFoundUntil = negatives[key]
-            if (notFoundUntil != null) {
-                if (now() < notFoundUntil) return base
-                negatives.remove(key)
-            }
-        }
+        lock.withLock { cacheAnswer(key, box, fix, base) }?.let { return it }
         if (!switch.enabled.value) return StoreLegResult(StoreLegOutcome.OFF)
         val answer = withTimeoutOrNull((budgetMs - (now() - start)).coerceAtLeast(0L)) {
             dispatch(address, key, box, fix).await()
@@ -118,6 +106,15 @@ class StoreLegRepository @Inject constructor(
         }
     }
 
+    override suspend fun cachedLeg(address: PickupAddress): StoreLegResult {
+        gateClosed()?.let { return it }
+        val fix = usableFix() ?: return StoreLegResult(StoreLegOutcome.NO_FIX)
+        val base = noMatchAt(fix)
+        val key = LookupKey(address.cacheKey, StoreLeg.cellOf(fix))
+        return lock.withLock { cacheAnswer(key, StoreLeg.searchBox(fix), fix, base) }
+            ?: base.copy(outcome = StoreLegOutcome.NOT_CACHED)
+    }
+
     override fun warm(address: PickupAddress) {
         scope.launch {
             try {
@@ -128,6 +125,33 @@ class StoreLegRepository @Inject constructor(
                 Timber.tag(TAG).d("cache warm failed: %s", t.javaClass.simpleName)
             }
         }
+    }
+
+    /** The switch's and the geocoder's answer when either is off, else null. */
+    private fun gateClosed(): StoreLegResult? = when {
+        !switch.enabled.value -> StoreLegResult(StoreLegOutcome.OFF)
+        !geocoder.available -> StoreLegResult(StoreLegOutcome.NO_GEOCODER)
+        else -> null
+    }
+
+    private fun noMatchAt(fix: Coordinates) = StoreLegResult(
+        StoreLegOutcome.NO_MATCH,
+        fixAgeMs = fix.monotonicMs?.let { now() - it },
+        fixAccuracyMeters = fix.accuracyMeters,
+    )
+
+    /**
+     * The cache's answer for [key] at [fix], under [lock]: the cached store while it lies inside [box] (measured), or
+     * [base] while a "not found" for this cell is fresh; null when the cache knows nothing.
+     */
+    private fun cacheAnswer(key: LookupKey, box: SearchBox, fix: Coordinates, base: StoreLegResult): StoreLegResult? {
+        positives[key.address]?.takeIf { box.contains(it.latitude, it.longitude) }?.let { store ->
+            return measured(base.copy(outcome = StoreLegOutcome.CACHED), fix, store)
+        }
+        val notFoundUntil = negatives[key] ?: return null
+        if (now() < notFoundUntil) return base
+        negatives.remove(key)
+        return null
     }
 
     /** [result] with the leg from [fix] to [store]; a leg past [StoreLeg.MAX_LEG_MILES] is no match. */

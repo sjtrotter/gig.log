@@ -121,6 +121,15 @@ data class PendingOffer(
      * recovery drops it (an armed tap does not survive the crash). Default null, so an older snapshot decodes.
      */
     val confirmDeclineArmedAt: Long? = null,
+    /**
+     * #1773: this presentation's evaluation was asked for in THIS process. True for every offer the machine builds (a
+     * fresh presentation, an enrich-as-variant, the retry below) and, being `@Transient`, in a decoded snapshot. Only
+     * crash recovery clears it, on an offer with no evaluation (`recoveryHygiene`), because its request died with the
+     * process. The first card frame of that presentation after the restore sets it again, and that edge asks for the
+     * one retry (`OfferEffects`). Never persisted, so no snapshot or journal row changes.
+     */
+    @kotlinx.serialization.Transient
+    val evaluationRequested: Boolean = true,
 ) {
     /** #1119 S2: the one identity every pool, timer, outcome and effect key reads. */
     val instanceKey: String get() = instanceId ?: "$offerHash@$presentedAt"

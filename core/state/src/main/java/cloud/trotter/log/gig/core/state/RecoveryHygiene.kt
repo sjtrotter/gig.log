@@ -44,6 +44,11 @@ import timber.log.Timber
  * **Paused or Offline**, the last confirmed mode, and the next
  * Online-implying frame arms a fresh grace screen-driven, exactly as #605 intends.
  *
+ * **An offer's evaluation request** (#1773, `PendingOffer.evaluationRequested`) is in flight at the edge, and the
+ * replay never runs one (`OfferDistance` skips an evaluation while recovering). A presented offer with no evaluation
+ * is marked unrequested, so its first card frame after the restore asks once more, with its instance, presentation
+ * time, expiry and speak-once marker unchanged. An evaluation the tail replayed is kept.
+ *
  * Neither drop needs a cancel (#1054 round 5): `SideEffectEngine` SKIPS arming a
  * [TimeoutType.REGION_TIMERS] member while `recovering == true`, so the replay never armed one to
  * begin with. Round 4 cancelled them instead, which could not work — the replayed arm had already
@@ -150,8 +155,13 @@ fun AppState.recoveryHygiene(nowMs: Long): AppState {
                 val scrubbed = region.copy(
                     pendingSessionPay = null,
                     pendingModeResume = null,
+                    // #1773: an offer with no evaluation lost its request with the process.
                     pendingOffers = region.pendingOffers.map {
-                        it.copy(declineSheetSeenAt = null, confirmDeclineArmedAt = null)
+                        it.copy(
+                            declineSheetSeenAt = null,
+                            confirmDeclineArmedAt = null,
+                            evaluationRequested = it.evaluation != null,
+                        )
                     },
                     heldWorkFrame = region.heldWorkFrame?.takeIf { nowMs <= it.deadline },
                     // #823 Phase 2 (Astra review): an arrival request whose loopback never landed before the crash

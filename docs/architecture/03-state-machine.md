@@ -327,7 +327,10 @@ LIVE path (`recovering = false`) before `_state.value` is set, `durationMs` is t
 (`deadlineMs` is the authority), and one counts-only INFO line reports the re-arms
 (`Recovery re-armed N timers`, tag `StateMachine`); each restored card timed out by the hygiene logs
 one INFO line with its hash. `OFFER_EXPIRY` is a `TimeoutType.REGION_TIMERS` member since #1076, so the
-replay skips its arms and the reconcile is its sole armer. **Deferred-action recovery is still not
+replay skips its arms and the reconcile is its sole armer. **An offer evaluation in flight is re-asked, not
+replayed** (#1773): the replay runs no `EvaluateOffer`, the hygiene marks a presented offer with no evaluation
+unrequested, and its first card frame after the restore asks once (see "The store leg in the state layer").
+**Deferred-action recovery is still not
 supported:** a `SETTLE_UI` tap (expand earnings, confirm decline) lives only in its timer's payload, and
 `ObservationJournal` stores no screen targets, so the tail replay cannot re-emit its arm and nothing
 re-arms it; a tap pending at the crash is lost and the dasher taps by hand. Its arm carries `deadlineMs`
@@ -1102,6 +1105,17 @@ The state layer only CARRIES the store leg; no step branches on the distance bas
   the edge) lands ONLY on the pending or pooled offer with that instance key and hash, or is discarded (DEBUG, a hash
   prefix). It never lands on a later showing of the same economics (the batch left and reopened inside the wait). A
   result with no instance key (every whole-trip offer) lands exactly as before.
+- **The recovery retry (#1773).** `PendingOffer.evaluationRequested` is `@Transient` and true for every offer the
+  machine builds (a decoded snapshot too). `recoveryHygiene` sets it false on a pending offer with NO evaluation: its
+  request died with the process, and the replay runs none (04, "One offer pipeline"). An evaluation the journal tail
+  replayed keeps it true. `pushOrReplaceOffer`'s same-hash and variant arms set it true, so the first admitted card
+  frame of that presentation after the restore is the edge (false → true, still unevaluated) on which
+  `diffOfferLifecycle` emits ONE `EvaluateOffer(recoveryRetry = true)` for the same instance, carrying that frame's
+  leg. It takes the address hand-over's place on that frame; a later address frame hands over to it as usual. No
+  `OFFER_RECEIVED`, cancel or re-arm beyond the ordinary countdown refresh; presentation time, instance and
+  `firstEvalLandedAt` are untouched, so the landing speaks only if the presentation never did. A confirm-decline
+  sheet frame is not a card frame and asks nothing. Generic: a whole-trip offer takes the same retry on its parsed
+  miles. A variant frame after the restore asks through its own enrich, as live.
 
 ## Arrival re-evaluation (#823 Phase 2)
 

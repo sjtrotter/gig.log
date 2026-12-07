@@ -8,7 +8,8 @@
 # Side Effect Engine (`app/.../state/effects/`)
 
 `SideEffectEngine` executes `AppEffect`s with `effects_fired` idempotency dedup (recovery-aware),
-runs the evaluation loopback (offer eval → `OfferEvaluationEvent` back into the machine), and owns
+runs the evaluation loopback (offer eval → `OfferEvaluationEvent` back into the machine; never during a recovery
+replay, #1773, see "One offer pipeline" below), and owns
 the fail-closed action gates (#417): live `PermissionTierChecker` + the capability consent gate on
 automation-triggered `RuleAction`s (grant store: `RuleCapabilityRepository` over the
 `rule_capability_grants` DataStore; **no auto-grant (#843)** — `reconcile` only publishes the
@@ -517,17 +518,33 @@ thing that decides the distance; no `Platform` is named anywhere on this path.
 - **Diagnostics.** ONE DEBUG line per evaluation under `StoreLeg`: `outcome= batch= leg= total= results= inBox=
   houseMatch= streetMatch= fixAgeS= fixAccM= waitedMs=`; counts and miles only, never an address, a coordinate or
   provider text. Outcomes: `LEG`, `CACHED`, `OFF`, `NO_GEOCODER`, `NO_ADDRESS`, `AMBIGUOUS_ADDRESS`,
-  `LATE_ADDRESS`, `NO_FIX`, `NO_MATCH`, `FAILED`, `TIMEOUT`.
+  `LATE_ADDRESS`, `NO_FIX`, `NO_MATCH`, `FAILED`, `TIMEOUT`, `NOT_CACHED` (the recovery retry's cache miss).
 - **Budget, not a platform value (P8).** `ADDRESS_WAIT_MS` is an engine budget for every rule that declares
   `delivery_leg`: the settle time of the map pin the address rides on (fielded 250-400 ms), not a per-platform tuning.
 - **Records.** The evaluation, and so the voice, card, heads-up and chat line, carries the total. `offer_records`
   and the historical card show `ParsedOffer.evaluatedMiles(evaluation)`: the evaluation's distance when it measured
   one, else the parsed miles; equal for every whole-trip offer, so no refold changes and `PROJECTOR_VERSION` stays.
   The event keeps the platform's own miles in `ParsedOffer`.
-- **Recovery.** The leg is `@Transient`, so a restored offer has none. An evaluation in flight at process death (a
-  window of about 4 s) is not recovered, and no request record survives: after the restore, the settled frame's
-  address hand-over (`addressRefresh`) finds no record and only warms the cache. That offer is evaluated again, with
-  the leg from the cache, only when the dasher reopens the batch or it is replaced. Follow-up, not handled here.
+- **Recovery (#1773).** The leg is `@Transient`, so a restored offer has none, and no request record survives a
+  process death (an evaluation in flight then is a window of about 4 s). Three rules recover it, exactly once:
+  1. **The replay runs no evaluation.** `SideEffectEngine` hands `recovering` to `OfferDistance.resolve`, which skips
+     every `EvaluateOffer` of the journal replay (one DEBUG line, a hash prefix), whatever the basis. A result the
+     journal holds still reduces as a replayed observation. Before #1773 a replayed request ran on the parsed miles
+     (the journal drops the leg) and its unpinned result could race the retry below.
+  2. **The state asks again** (03-state-machine, "The store leg in the state layer"): recovery marks a presented offer
+     with no evaluation unrequested, and its first card frame after the restore emits ONE
+     `EvaluateOffer(recoveryRetry = true)` for the same instance. No second `OFFER_RECEIVED`; presentation time,
+     expiry and speak-once marker are kept, so the landing posts the heads-up, chat line and voice once, or only
+     re-posts the heads-up when the presentation already spoke.
+  3. **The retry sends nothing.** It takes the same address wait and hand-over as any request, then reads the leg with
+     `StoreLegLookup.cachedLeg`: the repository's gates, fix rule and cache rules (`CACHED`, a remembered `NO_MATCH`,
+     `NO_FIX`, else `NOT_CACHED`) with no geocoder dispatch and no wait for a fix. The cache is in memory, so after a
+     cold process start it is empty and the retry evaluates on the parsed miles; the result is pinned to the instance.
+     An address that arrives after the retry's wait takes the ordinary `LATE_ADDRESS` warm. A restored whole-trip
+     offer with no evaluation takes the same retry and evaluates at once on its parsed miles.
+  No Room table, snapshot field or projector change: the request marker (`PendingOffer.evaluationRequested`) is
+  `@Transient` too. Pinned by `StoreLegOfferStateTest`, `StoreLegEvaluationsTest`, `StoreLegRepositoryTest` and
+  `CrashRestartE2ETest` (a crash while the lookup waits, and one before the request ran).
 
 ## Logging levels and sinks
 
