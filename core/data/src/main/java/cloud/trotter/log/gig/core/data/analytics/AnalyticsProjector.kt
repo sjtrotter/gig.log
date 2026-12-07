@@ -38,6 +38,7 @@ import cloud.trotter.log.gig.domain.analytics.SessionMilesCorrectionFold
 import cloud.trotter.log.gig.domain.analytics.SessionReportCorrectionFold
 import cloud.trotter.log.gig.domain.analytics.StoreResolution
 import cloud.trotter.log.gig.domain.evaluation.NetProfit
+import cloud.trotter.log.gig.domain.model.event.payload.SessionEndSource
 import cloud.trotter.log.gig.domain.state.Platform
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -699,7 +700,7 @@ class AnalyticsProjector @Inject constructor(
     private companion object {
         private const val TAG = "Analytics"
         private const val BATCH_SIZE = 500
-        private const val INFERRED = "inferred"
+        private const val INFERRED = SessionEndSource.INFERRED
 
         /** Supervised-restart backoff bounds after a drain crash (#430 pattern). */
         private const val INITIAL_BACKOFF_MS = 1_000L
@@ -797,6 +798,7 @@ class AnalyticsProjector @Inject constructor(
         // 21: #1428 — a legacy PAY_ADJUSTMENT no longer puts pay back onto a SUSPECT_FULL_RECEIPT row
         // 22: #1330 — an unanchored job budget that measured nothing folds UNKNOWN; a float-noise shortfall stays LEG_SUM
         // 23: #1763 — store resolution sees only offers and jobs logged before its trigger, so a rebuild links as live did
-        private const val PROJECTOR_VERSION = 23
+        // 24: #1708 — a DASH_STOP's mileage cutoff is the shift's endpoint, and an ended shift's endpoint never advances
+        private const val PROJECTOR_VERSION = 24
     }
 }

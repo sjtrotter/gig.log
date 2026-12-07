@@ -1,0 +1,5 @@
+status: active
+issues: #1708
+
+- **A stale Uber shift's miles stop at its last online screen (#1708):** in the #1698 sequence (an Uber shift left open, at least 30 minutes with no Uber screen, then Uber's "You're offline" and GO), drive some miles during the silence. The old Uber shift's end time is still the offline screen, but its miles in Recap stop at the last "Finding trips" (or offer) screen before the silence: they do not include the miles driven while Uber was closed. The new shift starts counting from its own first screen. If gig.log had no odometer reading at that last screen (the app had just started), the old shift shows no miles rather than the late total; the dasher's shift-miles correction still fixes either. The watch: an ordinary shift end (DoorDash, or an Uber offline flash inside an active shift) records miles up to its end as before. Desk check: the old shift's `DASH_STOP` payload carries `mileageCutoff` with the last online screen's time, and `session_records.lastOdometer` equals its `totalMiles`.
+  - Confirmed: 0/2

@@ -2,11 +2,14 @@ package cloud.trotter.log.gig.replay
 
 import cloud.trotter.log.gig.core.database.analytics.AnalyticsProjectionStateEntity
 import cloud.trotter.log.gig.core.state.AppEffect
+import cloud.trotter.log.gig.core.state.OdometerReader
 import cloud.trotter.log.gig.domain.capture.ReplayMetadata
 import cloud.trotter.log.gig.domain.location.StoreLegLookup
 import cloud.trotter.log.gig.domain.location.StoreLegOutcome
 import cloud.trotter.log.gig.domain.location.StoreLegResult
+import cloud.trotter.log.gig.domain.model.event.AppEventCodec
 import cloud.trotter.log.gig.domain.model.event.AppEventType
+import cloud.trotter.log.gig.domain.model.event.payload.SessionStopPayload
 import cloud.trotter.log.gig.domain.model.offer.OfferScope
 import cloud.trotter.log.gig.domain.model.offer.ParsedOffer
 import cloud.trotter.log.gig.domain.model.offer.PickupAddress
@@ -17,6 +20,7 @@ import cloud.trotter.log.gig.domain.pipeline.Observation
 import cloud.trotter.log.gig.domain.state.DestructiveKind
 import cloud.trotter.log.gig.domain.state.Flow
 import cloud.trotter.log.gig.domain.state.Mode
+import cloud.trotter.log.gig.domain.state.OdometerWitness
 import cloud.trotter.log.gig.domain.state.ParsedFields
 import cloud.trotter.log.gig.domain.state.PlatformRegion
 import cloud.trotter.log.gig.domain.state.Platform
@@ -71,6 +75,9 @@ import java.io.File
  * are not run again: the offer is spoken once across both processes and the accept is not
  * re-clicked. (A physical effect itself cannot be made exactly-once across a crash; what is pinned
  * is that recovery never re-issues one.)
+ *
+ * #1708 adds an Uber shift ended late after a silence: the mileage cutoff it records is the journaled reading of its
+ * last online screen, which the restart replays and never samples again.
  *
  * #1773 adds a cut in an Instacart batch (synthesized recognizer output, no field text) while its store-leg evaluation
  * waits at the edge: the restored offer is evaluated exactly once, by the retry its first card frame asks for.
@@ -200,6 +207,61 @@ class CrashRestartE2ETest {
             )
         }
     }
+
+    @Test
+    fun `staleMileageWitnessSurvivesRestart - a stale shift's cutoff is the journaled reading, never a replay sample`() {
+        val durable = ReplayEdges.DurableStores(File(tmp.root, "stale-miles.db"))
+        var liveMiles = 100.0
+        val first = E2ESessionReplay(app, UBER_START_MS, durable, odometerReader = OdometerReader { liveMiles })
+        var second: E2ESessionReplay? = null
+        try {
+            first.start()
+            first.observe(uber(UBER_START_MS + 1_000L, Mode.Online))
+            liveMiles = 110.0
+            first.observe(uber(UBER_LAST_ONLINE_MS, Mode.Online))
+            val shift = checkNotNull(uberRegion(first).session) { "the Uber shift started\n${first.trace()}" }
+            assertEquals(OdometerWitness(UBER_LAST_ONLINE_MS, 110.0), uberRegion(first).lastOnlineEvidence)
+            first.advanceTo(UBER_LAST_ONLINE_MS + 60_000L)
+            first.crash()
+
+            var reads = 0
+            val restarted = E2ESessionReplay(
+                app, UBER_RESTART_MS, durable, odometerReader = OdometerReader { reads++; 999.0 },
+            ).also { second = it }
+            restarted.start()
+            assertEquals("the restore replayed the journal without sampling the live odometer", 0, reads)
+            assertEquals(
+                "the restored shift's evidence is the journaled reading",
+                OdometerWitness(UBER_LAST_ONLINE_MS, 110.0), uberRegion(restarted).lastOnlineEvidence,
+            )
+
+            restarted.observe(uber(UBER_OFFLINE_MS, Mode.Offline))
+            assertEquals("the live frame is read once", 1, reads)
+            restarted.advanceTo(UBER_OFFLINE_MS + 15_000L)
+            restarted.drain()
+            assertNull("the stale end committed\n${restarted.trace()}", uberRegion(restarted).session)
+
+            val stop = restarted.rows("SELECT eventPayload FROM app_events WHERE eventType = 'DASH_STOP'").single()
+                .let { AppEventCodec.decodePayload(AppEventType.DASH_STOP, it.getValue("eventPayload")!!) as SessionStopPayload }
+            assertEquals(shift.sessionId, stop.sessionId)
+            assertEquals("the end is the offline frame", UBER_OFFLINE_MS, stop.endedAt)
+            assertEquals(OdometerWitness(UBER_LAST_ONLINE_MS, 110.0), stop.mileageCutoff)
+            val endpoint = restarted.rows("SELECT lastOdometer FROM session_records WHERE sessionId = '${shift.sessionId}'")
+                .single().getValue("lastOdometer")!!.toDouble()
+            assertEquals("the shift's miles end at the cutoff, not the 999 read after the restart", 110.0, endpoint, 1e-9)
+        } finally {
+            (second ?: first).close()
+        }
+    }
+
+    /** An Uber idle screen ("Finding trips" online, the offline home offline), synthesized recognizer output. */
+    private fun uber(at: Long, hint: Mode) = Observation.Screen(
+        timestamp = at, captureId = null, ruleId = "${Platform.Uber.wire}.screen.synthetic",
+        metadata = ReplayMetadata.EMPTY, flow = Flow.Idle, modeHint = hint, parsed = ParsedFields.None,
+    )
+
+    private fun uberRegion(replay: E2ESessionReplay): PlatformRegion =
+        replay.manager.state.value.regions.platforms.getValue(Platform.Uber)
 
     /** The store lookup the engine asks: [leg] never answers, and the cache holds nothing (a cold process). */
     private class HeldLookup : StoreLegLookup {
@@ -479,6 +541,13 @@ class CrashRestartE2ETest {
 
         /** [baseline], once per JVM. */
         var baselineCache: Outcome? = null
+
+        const val UBER_START_MS = 1_795_000_000_000L
+        const val UBER_LAST_ONLINE_MS = UBER_START_MS + 60_000L
+
+        /** Restarted 31 min into the silence; the offline home lands past Uber's 30-min stale threshold. */
+        const val UBER_RESTART_MS = UBER_LAST_ONLINE_MS + 31 * 60_000L
+        const val UBER_OFFLINE_MS = UBER_RESTART_MS + 10_000L
 
         const val IC_START_MS = 1_790_000_000_000L
         const val CARD_MS = IC_START_MS + 30_000L

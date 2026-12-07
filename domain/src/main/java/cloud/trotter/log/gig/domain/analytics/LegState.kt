@@ -74,6 +74,12 @@ data class LegState(
     val sessionMeasured: Double = 0.0,
     /** Sum of machine completion allocations, bounded by [sessionMeasured]. */
     val sessionAllocated: Double = 0.0,
+    /**
+     * #1708: set by a stale stop whose mileage cutoff had no reading. How much of [sessionMeasured] is the silence's is
+     * unknown, so the unallocated rest is withheld: a completion folded after it gets null (UNKNOWN) miles, never the
+     * silence's miles and never a fabricated 0.0. Rows minted before keep theirs. Default false for older blobs.
+     */
+    val sessionBudgetWithheld: Boolean = false,
 ) {
     companion object {
         /** Bounded-ingestion cap on each pending collection (drop-oldest on overflow). */

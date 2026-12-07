@@ -132,6 +132,7 @@ internal fun EffectMap.diffMode(
                                 offersTotal = endParsed.offersTotal,
                                 weeklyEarnings = endParsed.weeklyEarnings,
                                 platform = prev.platform.name, // #314 capture-gap: harden the log
+                                mileageCutoff = pend?.mileageCutoff,
                             ),
                         ),
                     )
@@ -165,6 +166,7 @@ internal fun EffectMap.diffMode(
                                 // path is not a report. Owner: `RecordFolds.reportedEarningsOf`.
                                 totalEarnings = endedSession.runningEarnings?.takeIf { it > 0.0 },
                                 platform = prev.platform.name, // #314 capture-gap: harden the log
+                                mileageCutoff = pend?.mileageCutoff,
                             ),
                         ),
                     )

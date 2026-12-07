@@ -15,6 +15,7 @@ import cloud.trotter.log.gig.domain.state.FlowRegion
 import cloud.trotter.log.gig.domain.state.Job
 import cloud.trotter.log.gig.domain.state.JobReceiptAnchors
 import cloud.trotter.log.gig.domain.state.Mode
+import cloud.trotter.log.gig.domain.state.OdometerWitness
 import cloud.trotter.log.gig.domain.state.ParsedFields
 import cloud.trotter.log.gig.domain.state.PendingDestructive
 import cloud.trotter.log.gig.domain.state.PendingModeResume
@@ -125,18 +126,30 @@ class SerializationRoundTripTest {
     }
 
     @Test
-    fun `#1698 the online-evidence anchor round-trips, and an old region blob decodes it null`() {
-        val region = PlatformRegion(platform = Platform.Uber, lastOnlineEvidenceAt = 1_300L)
-        assertEquals(region, StateJson.decodeFromString<PlatformRegion>(StateJson.encodeToString(region)))
-        assertNull(StateJson.decodeFromString<PlatformRegion>("""{"platform":"Uber"}""").lastOnlineEvidenceAt)
-        val start = PendingModeResume(
-            since = 1_000L, deadline = 9_000L, evidenceAt = 1_200L,
-            wakeId = PlatformRegion(Platform.Uber, wakeSeq = 6L).mintWakeId().second,
+    fun `#1698 #1708 the online-evidence witness round-trips with its odometer total, and an old blob decodes it null`() {
+        for (miles in listOf(110.25, null)) {
+            val witness = OdometerWitness(at = 1_300L, totalMiles = miles)
+            val region = PlatformRegion(platform = Platform.Uber, lastOnlineEvidence = witness)
+            assertEquals(region, StateJson.decodeFromString<PlatformRegion>(StateJson.encodeToString(region)))
+            val start = PendingModeResume(
+                since = 1_000L, deadline = 9_000L, evidence = witness,
+                wakeId = PlatformRegion(Platform.Uber, wakeSeq = 6L).mintWakeId().second,
+            )
+            assertEquals(start, StateJson.decodeFromString<PendingModeResume>(StateJson.encodeToString(start)))
+            val end = PendingDestructive(
+                DestructiveKind.SESSION_END, since = 2_000L, deadline = 12_000L, authoritative = true,
+                mileageCutoff = witness, wakeId = PlatformRegion(Platform.Uber, wakeSeq = 6L).mintWakeId().second,
+            )
+            assertEquals(end, StateJson.decodeFromString<PendingDestructive>(StateJson.encodeToString(end)))
+        }
+        assertNull(StateJson.decodeFromString<PlatformRegion>("""{"platform":"Uber"}""").lastOnlineEvidence)
+        assertNull(
+            "a region written before #1708 (a bare timestamp anchor) decodes with no witness",
+            StateJson.decodeFromString<PlatformRegion>("""{"platform":"Uber","lastOnlineEvidenceAt":1300}""").lastOnlineEvidence,
         )
-        assertEquals(start, StateJson.decodeFromString<PendingModeResume>(StateJson.encodeToString(start)))
         assertNull(
             "a pending start written before #1698 decodes with no evidence",
-            StateJson.decodeFromString<PendingModeResume>("""{"since":1000,"deadline":9000,"wakeId":7}""").evidenceAt,
+            StateJson.decodeFromString<PendingModeResume>("""{"since":1000,"deadline":9000,"wakeId":7}""").evidence,
         )
     }
 
@@ -263,7 +276,7 @@ class SerializationRoundTripTest {
                         lastPostTaskFields = ParsedFields.PostTaskFields(totalPay = 9.75),
                         mintCounter = 3L,
                         lastObservedAt = 1_000L,
-                        lastOnlineEvidenceAt = 950L,
+                        lastOnlineEvidence = OdometerWitness(at = 950L, totalMiles = 1_204.5),
                     ),
                 ),
             ),
@@ -325,11 +338,11 @@ class SerializationRoundTripTest {
             """{"value":16.7,"since":1000,"deadline":4000,"flow":"Idle","unconfirmed":false,"wakeId":7}""",
         )
         assertWakeJson<PendingModeResume>(
-            """{"since":1000,"deadline":9000,"wakeId":7,"idleFields":null,"evidenceAt":null}""",
+            """{"since":1000,"deadline":9000,"wakeId":7,"idleFields":null,"evidence":null}""",
         )
         assertWakeJson<PendingWake>("""{"deadline":9000,"wakeId":7}""")
         assertWakeJson<PendingDestructive>(
-            """{"kind":"SESSION_END","since":1000,"deadline":3500,"reason":null,"authoritative":true,"armedFromFlow":null,"endFields":null,"absorbedRetireSince":900,"absorbedRetireDeadline":3400,"absorbedAbandonSince":null,"absorbedAbandonDeadline":null,"armedByTap":false,"wakeId":7,"servedFrom":null,"servedLastSeen":null,"windowFrom":1000}""",
+            """{"kind":"SESSION_END","since":1000,"deadline":3500,"reason":null,"authoritative":true,"armedFromFlow":null,"endFields":null,"absorbedRetireSince":900,"absorbedRetireDeadline":3400,"absorbedAbandonSince":null,"absorbedAbandonDeadline":null,"armedByTap":false,"mileageCutoff":null,"wakeId":7,"servedFrom":null,"servedLastSeen":null,"windowFrom":1000}""",
         )
     }
 

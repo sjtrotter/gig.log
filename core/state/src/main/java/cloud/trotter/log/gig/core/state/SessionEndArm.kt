@@ -4,6 +4,7 @@ import cloud.trotter.log.gig.domain.pipeline.Observation
 import cloud.trotter.log.gig.domain.state.DestructiveKind
 import cloud.trotter.log.gig.domain.state.Flow
 import cloud.trotter.log.gig.domain.state.Mode
+import cloud.trotter.log.gig.domain.state.OdometerWitness
 import cloud.trotter.log.gig.domain.state.ParsedFields
 import cloud.trotter.log.gig.domain.state.PendingDestructive
 import cloud.trotter.log.gig.domain.state.PlatformRegion
@@ -107,6 +108,7 @@ internal fun PlatformRegion.installSessionEnd(
     authoritative: Boolean = false,
     endFields: ParsedFields.SessionEndedFields? = null,
     byTap: Boolean = false,
+    mileageCutoff: OdometerWitness? = null,
 ): PlatformRegion {
     val retire = absorbableRetire()
     val abandon = absorbableAbandon()
@@ -123,6 +125,7 @@ internal fun PlatformRegion.installSessionEnd(
             absorbedAbandonDeadline = abandon?.deadline,
             wakeId = wakeId,
             armedByTap = byTap,
+            mileageCutoff = mileageCutoff,
         )
     }
 }
@@ -136,7 +139,8 @@ internal fun PlatformRegion.installSessionEnd(
  * moves `since` or the deadline.
  *
  * [authoritative] (#1698): the offline edge after a stale silence ([StaleShiftEnd]) arms the same
- * grace marked authoritative, so a resume cannot cancel it; the timing is unchanged.
+ * grace marked authoritative, so a resume cannot cancel it; the timing is unchanged. It also freezes the shift's last
+ * online evidence as [mileageCutoff] (#1708).
  *
  * #1078: this arm used to OVERWRITE a standing `TASK_RETIRE` with `SESSION_END` (the loss documented
  * as a #1076 gap) — the retire's evidence simply vanished and the eventual teardown force-stamped an
@@ -151,10 +155,12 @@ internal fun PlatformRegion.armSessionEndGrace(
     policy: TransitionPolicy,
     byTap: Boolean = false,
     authoritative: Boolean = false,
+    mileageCutoff: OdometerWitness? = null,
 ): PlatformRegion {
     if (session == null || pendingDestructive?.kind == DestructiveKind.SESSION_END) return this
     return installSessionEnd(
         since = at, candidate = at + policy.gracePeriodMs(platform), authoritative = authoritative, byTap = byTap,
+        mileageCutoff = mileageCutoff,
     )
 }
 

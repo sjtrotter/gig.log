@@ -592,6 +592,12 @@ identity export. Vehicle/default resets preserve these learned preferences.
   When you say which offer a delivery was from (#1606), that is an event in the same log naming the offer, the job
   and the estimated pay it gives each delivery; the offer's row then reads accepted. It holds no customer data and is
   sent nowhere.
+- The GPS odometer total beside each screen (#1708): when gig.log takes in a recognized screen it notes its own GPS
+  odometer total (miles, a number, never a location) with that screen in the on-device screen history it replays after
+  a crash, and keeps the latest online screen's total in the saved shift state. When a shift's end is learned late,
+  after a long silence, its end event carries that screen's time and total, and the shift's miles stop there. It stays
+  on the phone, is written to no log at INFO or above, and is in the database that Android backup and device transfer
+  include (§6).
 - Miles you correct for a shift stay on the device (#1535): a `SESSION_MILES_CORRECTION` event in the local
   database and its value on the shift's read-model row. The tracked GPS figure is kept beside it, and the CSV export
   marks each shift's miles as tracked or corrected.
@@ -755,6 +761,10 @@ under `core/pipeline/`, the consent model under `docs/design/rule-capability-con
 
 ## Revision history
 
+- **r44 (2026-12-07)** — §7: each recognized screen gig.log takes in now carries gig.log's GPS odometer total (miles,
+  never a location) in the on-device screen history and the saved shift state, and a shift ended late after a long
+  silence records the total at its last online screen on its end event, where its miles stop (#1708). Nothing new
+  leaves the phone. Receipts created under r43 retain that revision.
 - **r43 (2026-12-07)** — §3: a recognized screen, and a tap on one, gets a second pass after its rule in debug captures: text
   under customer view ids (a chat box with everything drawn inside it), `For <customer> • <store>` / `For <customer> by <time>`
   lines, `Contact <name>` step titles and a line directly above a city and ZIP line, with that city line, are replaced with `[redacted]` when the rule left them as text, store names and the
