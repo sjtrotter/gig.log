@@ -21,11 +21,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cloud.trotter.log.gig.R
 import cloud.trotter.log.gig.core.data.vehicle.Garage
+import cloud.trotter.log.gig.core.designsystem.component.AppPlaceholder
+import cloud.trotter.log.gig.core.designsystem.component.CouldNotLoad
 import cloud.trotter.log.gig.domain.format.Formats
 import cloud.trotter.log.gig.domain.model.vehicle.*
 import cloud.trotter.log.gig.ui.components.vehicle.vehicleTypeLabel
@@ -57,7 +61,7 @@ fun GarageScreen(
                     viewModel.swapLocked() -> Toast.makeText(context, R.string.hud_vehicle_locked, Toast.LENGTH_SHORT).show()
                     else -> viewModel.select(id)
                 }
-            }, onEdit = onEdit, onAdd = onAdd)
+            }, onEdit = onEdit, onAdd = onAdd, onRetry = viewModel::retry)
         }
     }
 }
@@ -70,12 +74,17 @@ fun GarageList(
     onSelect: (String) -> Unit,
     onEdit: (String) -> Unit,
     onAdd: () -> Unit,
+    onRetry: () -> Unit = {},
 ) {
     var retiredExpanded by rememberSaveable { mutableStateOf(false) }
     val unreadable = garage?.readable == false || failure == GarageWriteFailure.UNREADABLE
     val enabled = garage != null && !unreadable && !busy
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         LazyColumn(Modifier.weight(1f).selectableGroup()) {
+            when {
+                garage == null -> item { GaragePlaceholder() }
+                unreadable -> item { CouldNotLoad(stringResource(R.string.garage_could_not_load_what), onRetry) }
+            }
             if (garage != null && !unreadable) {
                 if (garage.unretired.isEmpty()) item { Text(stringResource(R.string.garage_empty)) }
                 items(garage.unretired, key = { it.id }) { vehicle ->
@@ -137,7 +146,7 @@ fun GarageList(
                     }
                 }
             }
-            item { GarageFailure(if (unreadable) GarageWriteFailure.UNREADABLE else failure) }
+            if (!unreadable) item { GarageFailure(failure) }
         }
         Text(stringResource(R.string.garage_active_hint), style = MaterialTheme.typography.bodySmall)
         Button(onClick = onAdd, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
@@ -145,6 +154,20 @@ fun GarageList(
         }
     }
 }
+
+/** Grey rows shaped like the vehicle list (#1448), read once as "Loading". */
+@Composable
+private fun GaragePlaceholder() {
+    val loading = stringResource(R.string.common_loading)
+    Column(
+        Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = loading },
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        repeat(PLACEHOLDER_ROWS) { AppPlaceholder(Modifier.fillMaxWidth().height(48.dp), contentDescription = null) }
+    }
+}
+
+private const val PLACEHOLDER_ROWS = 2
 
 @Composable
 internal fun GarageFailure(failure: GarageWriteFailure) {

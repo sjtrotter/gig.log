@@ -8,6 +8,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.*
 import org.junit.After
@@ -97,5 +98,24 @@ class GarageViewModelTest {
         verify(repo, never()).selectVehicle("two")
         verify(repo, never()).selectVehicle("three")
         assertFalse(vm.busy.value)
+    }
+
+    @Test fun `retry reads the vehicles again and forgets an unreadable write`() = runTest {
+        var reads = 0
+        val rereadable: GarageRepository = mock {
+            on { garage } doReturn flow { reads++; emit(Garage(emptyList(), null, readable = reads > 1)) }
+        }
+        whenever(rereadable.selectVehicle(any())).thenThrow(VehiclesUnreadableException())
+        val vm = GarageViewModel(rereadable, lock)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.garage.collect {} }
+        vm.select("one")
+        runCurrent()
+        assertFalse(vm.garage.value!!.readable)
+        assertEquals(GarageWriteFailure.UNREADABLE, vm.failure.value)
+
+        vm.retry()
+        runCurrent()
+        assertTrue(vm.garage.value!!.readable)
+        assertEquals(GarageWriteFailure.NONE, vm.failure.value)
     }
 }

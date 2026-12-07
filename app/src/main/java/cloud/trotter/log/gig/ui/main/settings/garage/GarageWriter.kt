@@ -22,6 +22,11 @@ internal class GarageWriter(private val scope: CoroutineScope, private val tag: 
     private val _failure = MutableStateFlow(GarageWriteFailure.NONE)
     val failure = _failure.asStateFlow()
 
+    /** Forgets an UNREADABLE outcome, so a fresh read decides whether the vehicles can be read. */
+    fun clearUnreadable() {
+        _failure.compareAndSet(GarageWriteFailure.UNREADABLE, GarageWriteFailure.NONE)
+    }
+
     /** List rows keep their previous outcome on refusal; editors supply GONE. */
     fun write(
         refused: GarageWriteFailure? = null,
