@@ -110,6 +110,7 @@ Five items the dev confirmed on 2026-10-07. Each full item appears once, with it
 - [An add-on card read while shopping keeps the pickup open (#1777)](checklist/open/1777-addon-card-keeps-pickup-open.md)
 - [Merged mode's log names each card's app (#1760)](checklist/open/1760-merged-mode-log-platform-chips.md)
 - [An automatic confirm-decline tap is for the offer it was armed for (#1239)](checklist/open/1239-automated-offer-tap-bound-to-its-offer.md)
+- [A decline confirmed more than 15 s after the confirm sheet appeared is recorded as a decline (#1398)](checklist/open/1398-slow-confirmed-decline-recorded.md)
 
 - [🆕 NEW — after a GPS dash, the delivery drill-down's rows carry an arrival odometer and…](checklist/open/1310-after-a-gps-dash-the-delivery-drill-down-s-rows.md)
 - [🆕 NEW — a 2-drop job's rows never exceed its odometer span and never show negative…](checklist/open/1108-a-2-drop-job-s-rows-never-exceed-its-odometer-span.md)

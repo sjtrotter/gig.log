@@ -78,16 +78,6 @@ data class GraceConfig(
      */
     val receiptExpandGraceMs: Long = RECEIPT_EXPAND_GRACE_MS,
     /**
-     * #1104, #1119 S2: how long after the platform's confirm-decline sheet was last observed an offer's exit from
-     * presentation (without an accept) still DEMOTES the pooled offer: it stays recorded but can never be linked, and
-     * it ends the shift as an inferred decline. The sheet is transition evidence, not a commit: the dasher may cancel
-     * back to the card. A card frame after the last sighting is that cancel (the 09-20 → 11-05 desk measurement saw
-     * no card frame after the sheet on 261 of 261 sighted offers that were not accepted), so it demotes nothing. The
-     * window separates a real decline (the exit within seconds) from a cancelled sheet whose offer later expires.
-     * Per-platform data.
-     */
-    val declineSheetWindowMs: Long = DECLINE_SHEET_WINDOW_MS,
-    /**
      * #1104: how close to the card's own countdown end an exit must land to be read as the
      * countdown running out (an EXPIRY) rather than a decline — covers the frame debounce between
      * the last countdown read and the actual zero.
@@ -130,9 +120,6 @@ data class GraceConfig(
          * while still committing the delivery well inside the gap before the next offer.
          */
         const val RECEIPT_EXPAND_GRACE_MS = 8_000L
-
-        /** #1104: 15 s — the fielded sheet→exit spread is 2–9 s; a cancelled sheet's countdown is longer. */
-        const val DECLINE_SHEET_WINDOW_MS = 15_000L
 
         /** #1104: 3 s — the offer-card frame debounce is ~3 s, so a countdown read can lag by that much. */
         const val COUNTDOWN_EXPIRY_SLACK_MS = 3_000L

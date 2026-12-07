@@ -147,12 +147,13 @@ internal fun PlatformRegion.pooling(
 }
 
 /**
- * Council round 6: the confirm-decline sheet COUNTS against an offer leaving by a frame when its last sighting is at
- * most `declineSheetWindowMs` before the leave and the countdown was parsed with more than `countdownExpirySlackMs`
- * remaining. #1610 R1: on an expiry-timer leave any sighting counts, parsed countdown or not: the sheet stood until
- * the countdown ran out, and the window and slack checks do not apply. Either way it DEMOTES the offer unless a card
- * frame of this presentation arrived after the last sighting (the caller's card-back test on
- * [PendingOffer.lastCardFrameAt]: the card coming back is the dasher cancelling the sheet).
+ * Council round 6: the confirm-decline sheet COUNTS against an offer leaving by a frame when it was sighted at or
+ * before the leave and the countdown was parsed with more than `countdownExpirySlackMs` remaining. The sighting's age
+ * is not read (#1398): the frame gate admits an unchanged sheet once, so its timestamp is the sheet's first frame,
+ * not its last. #1610 R1: on an expiry-timer leave any sighting counts, parsed countdown or not: the sheet stood until
+ * the countdown ran out, and the slack check does not apply. Either way it DEMOTES the offer unless a card frame of
+ * this presentation arrived after the last sighting (the caller's card-back test on [PendingOffer.lastCardFrameAt]:
+ * the card coming back is the dasher cancelling the sheet).
  */
 private fun sheetSightingCounts(
     offer: PendingOffer,
@@ -164,7 +165,7 @@ private fun sheetSightingCounts(
     if (via == PoolEntryVia.EXPIRY_TIMER) return offer.declineSheetSeenAt != null
     val seen = offer.declineSheetSeenAt ?: return false
     val expiresAt = offer.countdownExpiresAt ?: return false
-    if (leftAt - seen !in 0..policy.declineSheetWindowMs(region.platform)) return false
+    if (seen > leftAt) return false
     return leftAt < expiresAt - policy.countdownExpirySlackMs(region.platform)
 }
 

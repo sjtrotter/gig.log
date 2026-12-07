@@ -112,9 +112,10 @@ private fun PlatformRegionStepper.pushOrReplaceOffer(
     val newOffers = when {
         // #1104/#1114: the platform's confirm-decline sheet rendered over the presented offer. A
         // Compose control emits no click event for a human tap, so this FRAME is the only evidence
-        // a decline is under way. Record the LAST sighting on the presented offer. #1119 S2: the
+        // a decline is under way. Record the LAST admitted sighting on the presented offer (an
+        // unchanged sheet is admitted once, so this can be its first frame, #1398). #1119 S2: the
         // sighting decides no outcome. It is kept as evidence for the dasher's review, and at the
-        // leave a recent sighting with time on the countdown and no card frame after it DEMOTES the
+        // leave a sighting with time on the countdown and no card frame after it DEMOTES the
         // pooled offer (never linked, an inferred decline at the shift end; `OfferPool.kt`).
         // Rule-declared (`state.offerSurface`), P8-clean.
         (obs as? Observation.Screen)?.offerSurface == OfferSurface.DECLINE_CONFIRM -> {

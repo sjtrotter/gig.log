@@ -798,13 +798,18 @@ job refuses every re-price.
 
 **The decline sheet demotes, it does not decide (council round 6).** At a frame leave, an entry is DEMOTED when its
 LAST confirm-sheet sighting (`declineSheetSeenAt`, from a screen whose rule declares `state.offerSurface:
-decline_confirm`) is at most `GraceConfig.declineSheetWindowMs` (15 s) before the leave, its countdown was parsed
-(`countdownExpiresAt`) with more than `countdownExpirySlackMs` (3 s) left, and no card frame of the same
+decline_confirm`) is at or before the leave, its countdown was parsed (`countdownExpiresAt`) with more than
+`countdownExpirySlackMs` (3 s) left, and no card frame of the same
 instance arrived after that sighting (`PendingOffer.lastCardFrameAt`, stamped on the
 fresh push and every enrich: the card coming back is the dasher cancelling the sheet). A demoted entry stays in the
 pool, is never a candidate, and ends the shift `OFFER_DECLINED` with `declineEvidence = SHEET_WINDOW`. **The
-timer arm (#1610):** an expiry-timer leave counts ANY sighting, parsed countdown or not (the window and slack
-checks do not apply: the sheet stood until the countdown ran out), and the card-back test still cancels it. Before
+sighting's age is not read (#1398).** `FrameGate` admits a frame only when its identity changes, so an unchanged
+sheet is admitted once and `declineSheetSeenAt` holds its first frame; a dasher who read the sheet for more than 15 s
+before confirming left outside the old `declineSheetWindowMs` (deleted) and the decline was pooled live, ending
+`OFFER_NOT_TAKEN`. The card-back test and the countdown slack already separate a cancelled sheet from a decline,
+and the sighting still commits nothing at the leave. **The
+timer arm (#1610):** an expiry-timer leave counts ANY sighting, parsed countdown or not (the slack
+check does not apply: the sheet stood until the countdown ran out), and the card-back test still cancels it. Before
 #1610 a timer leave never demoted, so on a one-chain shift a run-out decline stayed a candidate all shift and tied
 every later job at its chain; the desk measurement found 12 timer leaves, 5 with a sighting, 1 with the card back
 and 4 demoted, none of them a true accept. **Tie guard:** a sole candidate at a store shared with a demoted entry
