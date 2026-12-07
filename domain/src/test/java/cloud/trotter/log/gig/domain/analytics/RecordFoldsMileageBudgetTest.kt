@@ -97,7 +97,7 @@ class RecordFoldsMileageBudgetTest {
         val row = outcomes.last().delivery!!
         val legSum = row.milesToDropoff!!
         assertTrue("the session cap is below the leg sum", row.realizedMiles!! < legSum)
-        assertEquals("the allocation stays exactly capped", ctx!!.legState.sessionMeasured, row.realizedMiles!!, 0.0)
+        assertEquals("the allocation stays exactly capped", ctx!!.legState.sessionMeasured, row.realizedMiles, 0.0)
         assertEquals(MilesBasis.LEG_SUM, row.milesBasis)
     }
 
