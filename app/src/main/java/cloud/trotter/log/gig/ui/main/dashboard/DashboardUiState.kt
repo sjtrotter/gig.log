@@ -58,6 +58,14 @@ data class DashboardUiState(
      * strip's weekday row, and the week window all roll over without a restart.
      */
     val today: LocalDate = LocalDate.now(),
+    /**
+     * #1448: where the Today card's reads ([todayEconomics], [heatmap]) stand. Both hold their empty defaults until
+     * [HomeRecordsRead.LOADED], so the card draws placeholders, never `$0.00`, before then, and the failure line with
+     * Retry after a failed read. The week card has its own ([HomeWeek]).
+     */
+    val todayRead: HomeRecordsRead = HomeRecordsRead.LOADING,
+    /** #1448: the records against the event log for the Today card; REBUILDING holds its figures back. */
+    val todayRecords: RecordsStatus = RecordsStatus.UP_TO_DATE,
     /** Frozen-net economics for the rolling `TODAY` window — the Today card's kept figure + figures. */
     val todayEconomics: PeriodEconomics = PeriodEconomics.EMPTY,
     /**
@@ -114,3 +122,6 @@ data class HomeWeek(
     /** The week's ended shifts that need a check. */
     val shiftsToCheck: List<ShiftToCheck> = emptyList(),
 )
+
+/** The Today card's reads (#1448): before the first read, read, or failed (Retry re-subscribes). */
+enum class HomeRecordsRead { LOADING, LOADED, FAILED }

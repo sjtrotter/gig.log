@@ -36,6 +36,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import cloud.trotter.log.gig.R
 import cloud.trotter.log.gig.core.designsystem.component.AppCard
+import cloud.trotter.log.gig.core.designsystem.component.CouldNotLoad
+import cloud.trotter.log.gig.domain.analytics.RecordsStatus
 import cloud.trotter.log.gig.feature.dashboard.components.DashboardRow
 import cloud.trotter.log.gig.feature.dashboard.components.DashboardRowTitle
 import cloud.trotter.log.gig.feature.dashboard.components.DashingStatusRow
@@ -43,7 +45,8 @@ import cloud.trotter.log.gig.feature.dashboard.components.StatusCard
 import cloud.trotter.log.gig.feature.dashboard.components.TodayCard
 import cloud.trotter.log.gig.feature.dashboard.components.TodayHeader
 import cloud.trotter.log.gig.ui.components.HowNumbersWorkFooter
-import cloud.trotter.log.gig.ui.components.LoadingBody
+import cloud.trotter.log.gig.ui.components.RebuildingRecords
+import cloud.trotter.log.gig.ui.components.UpdatingRecordsLine
 import cloud.trotter.log.gig.ui.main.setup.consent.FrontDoorHost
 import cloud.trotter.log.gig.ui.main.setup.permissions.PermissionType
 import cloud.trotter.log.gig.ui.main.setup.permissions.PermissionsBottomSheet
@@ -178,6 +181,7 @@ fun DashboardScreen(
         onEndShift = { endShiftForm = EndShiftForm.opening(endShiftCandidates) },
         onOpenShift = openWeekShift,
         onRetryWeek = viewModel::retryWeek,
+        onRetryToday = viewModel::retryToday,
     )
 }
 
@@ -206,6 +210,7 @@ internal fun DashboardBody(
     onEndShift: () -> Unit = {},
     onOpenShift: (sessionId: String, row: String?) -> Unit = { _, _ -> },
     onRetryWeek: () -> Unit = {},
+    onRetryToday: () -> Unit = {},
 ) {
     // #1533: offered whenever any shift is live, the permission gate included (design D5).
     val endShift = onEndShift.takeIf { uiState.endShiftCandidates.isNotEmpty() }
@@ -224,116 +229,140 @@ internal fun DashboardBody(
             )
         },
     ) { padding ->
-        // CASE 0: Loading, the permission check or the setup flag not read yet (#1524).
+        // CASE 0: Loading, the permission check or the setup flag not read yet (#1524, #1448).
         if (hasPermissions == null || (hasPermissions && uiState.isFirstRun == null)) {
-            LoadingBody(Modifier.padding(padding))
+            HomePlaceholder(Modifier.padding(padding).padding(16.dp))
             return@Scaffold
         }
-        Column(
-            modifier = Modifier
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp)
-                .fillMaxSize()
-        ) {
-            // #1560: one card per open recognition incident, before the `when` so it shows in every
-            // non-loading state — the permission gate included (a denied notification permission opens
-            // the gate, and the card is then the only place the dasher hears about the incident).
-            uiState.recognitionIncidents.forEach { incident ->
-                RecognitionIncidentCard(incident)
-                Spacer(modifier = Modifier.height(12.dp))
+        val ready = hasPermissions == true && uiState.isFirstRun == false
+        Column(Modifier.padding(padding).fillMaxSize()) {
+            if (ready) {
+                UpdatingRecordsLine(
+                    updating = uiState.todayRead == HomeRecordsRead.LOADED && uiState.todayRecords == RecordsStatus.UPDATING,
+                )
             }
-            when {
-                // CASE 1: Permissions Missing (The Gate). #1457: the button forgets every
-                // deferral and reopens the sheet at its first pending step (the disclosure card,
-                // never Android settings directly).
-                hasPermissions == false -> {
-                    PermissionGateCard(
-                        screenReadingOff = screenReadingOff,
-                        onContinue = onContinueGate,
-                    )
-                    if (endShift != null) {
-                        TextButton(modifier = Modifier.fillMaxWidth(), onClick = endShift) {
-                            Text(stringResource(DashboardR.string.dashboard_end_shift_action))
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp)
+                    .fillMaxWidth()
+            ) {
+                // #1560: one card per open recognition incident, before the `when` so it shows in every
+                // non-loading state — the permission gate included (a denied notification permission opens
+                // the gate, and the card is then the only place the dasher hears about the incident).
+                uiState.recognitionIncidents.forEach { incident ->
+                    RecognitionIncidentCard(incident)
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
+                when {
+                    // CASE 1: Permissions Missing (The Gate). #1457: the button forgets every
+                    // deferral and reopens the sheet at its first pending step (the disclosure card,
+                    // never Android settings directly).
+                    hasPermissions == false -> {
+                        PermissionGateCard(
+                            screenReadingOff = screenReadingOff,
+                            onContinue = onContinueGate,
+                        )
+                        if (endShift != null) {
+                            TextButton(modifier = Modifier.fillMaxWidth(), onClick = endShift) {
+                                Text(stringResource(DashboardR.string.dashboard_end_shift_action))
+                            }
                         }
                     }
-                }
 
-                // CASE 2: Permissions Granted, first run (The Guide)
-                uiState.isFirstRun == true -> {
-                    StatusCard(
-                        title = stringResource(R.string.dashboard_screen_first_run_title),
-                        subtitle = stringResource(R.string.dashboard_screen_first_run_subtitle),
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Button(
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = onOpenWizard
-                    ) { Text(stringResource(R.string.dashboard_screen_personalize_strategy_button)) }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    TextButton(
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = onCompleteSetup
-                    ) { Text(stringResource(R.string.dashboard_screen_skip_for_now_button)) }
-                }
-
-                // CASE 3: Ready — the "Today" screen (brief §2, decluttered by #1024 D).
-                else -> {
-                    TodayHeader(
-                        today = uiState.today,
-                        statusText = stringResource(uiState.statusText),
-                        dashing = uiState.isDashing,
-                        onEndShift = endShift,
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    if (uiState.isDashing) {
-                        DashingStatusRow(onTap = onShowBubble)
-                        Spacer(modifier = Modifier.height(12.dp))
+                    // CASE 2: Permissions Granted, first run (The Guide)
+                    uiState.isFirstRun == true -> {
+                        StatusCard(
+                            title = stringResource(R.string.dashboard_screen_first_run_title),
+                            subtitle = stringResource(R.string.dashboard_screen_first_run_subtitle),
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Button(
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = onOpenWizard
+                        ) { Text(stringResource(R.string.dashboard_screen_personalize_strategy_button)) }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        TextButton(
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = onCompleteSetup
+                        ) { Text(stringResource(R.string.dashboard_screen_skip_for_now_button)) }
                     }
 
-                    // BLOCK 1 — today: what it kept, and what is still worth working (D1).
-                    TodayCard(
-                        economics = uiState.todayEconomics,
-                        today = uiState.today,
-                        heatmap = uiState.heatmap,
-                        sessionStartedAt = uiState.sessionStartedAt,
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
+                    // CASE 3: Ready — the "Today" screen (brief §2, decluttered by #1024 D).
+                    else -> {
+                        TodayHeader(
+                            today = uiState.today,
+                            statusText = stringResource(uiState.statusText),
+                            dashing = uiState.isDashing,
+                            onEndShift = endShift,
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
 
-                    // BLOCK 2 — the week: Earned and its comparison, the plan pointer, a shift to check.
-                    // The plan row renders only with a saved plan and the check row only when a shift
-                    // needs one — both are decided by the data, not by a placeholder.
-                    HomeWeekCard(
-                        week = uiState.week,
-                        plan = uiState.weeklyPlan,
-                        onOpenRecap = onOpenRecap,
-                        onOpenPlan = onOpenPlan,
-                        onOpenShift = onOpenShift,
-                        onRetry = onRetryWeek,
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
+                        if (uiState.isDashing) {
+                            DashingStatusRow(onTap = onShowBubble)
+                            Spacer(modifier = Modifier.height(12.dp))
+                        }
 
-                    // BLOCK 3 — Ratings, the one destination below Home (#1447: Analytics and
-                    // Playbook are tabs, Settings is the title bar's gear).
-                    RatingsRow(onOpenRatings = onOpenRatings)
-                    Spacer(modifier = Modifier.height(16.dp))
+                        // BLOCK 1 — today: what it kept, and what is still worth working (D1), or its loading,
+                        // rebuilding or failed state (#1448).
+                        TodayBlock(uiState, onRetryToday)
+                        Spacer(modifier = Modifier.height(16.dp))
 
-                    Button(
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = onShowBubble
-                    ) { Text(stringResource(R.string.dashboard_screen_show_bubble_button)) }
+                        // BLOCK 2 — the week: Earned and its comparison, the plan pointer, a shift to check.
+                        // The plan row renders only with a saved plan and the check row only when a shift
+                        // needs one — both are decided by the data, not by a placeholder.
+                        HomeWeekCard(
+                            week = uiState.week,
+                            plan = uiState.weeklyPlan,
+                            onOpenRecap = onOpenRecap,
+                            onOpenPlan = onOpenPlan,
+                            onOpenShift = onOpenShift,
+                            onRetry = onRetryWeek,
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
 
-                    // BLOCK 4 — the screen's one disclosure (#1024 rule 2).
-                    Spacer(modifier = Modifier.height(20.dp))
-                    // Home projects (the plan strip's best-stretch rate), so the footer carries the
-                    // projection disclaimer #1024 D2 took off the card as a standalone line.
-                    HowNumbersWorkFooter(includePlanProjection = true)
-                    Spacer(modifier = Modifier.height(24.dp))
+                        // BLOCK 3 — Ratings, the one destination below Home (#1447: Analytics and
+                        // Playbook are tabs, Settings is the title bar's gear).
+                        RatingsRow(onOpenRatings = onOpenRatings)
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        Button(
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = onShowBubble
+                        ) { Text(stringResource(R.string.dashboard_screen_show_bubble_button)) }
+
+                        // BLOCK 4 — the screen's one disclosure (#1024 rule 2).
+                        Spacer(modifier = Modifier.height(20.dp))
+                        // Home projects (the plan strip's best-stretch rate), so the footer carries the
+                        // projection disclaimer #1024 D2 took off the card as a standalone line.
+                        HowNumbersWorkFooter(includePlanProjection = true)
+                        Spacer(modifier = Modifier.height(24.dp))
+                    }
                 }
             }
         }
+    }
+}
+
+/**
+ * The Today card or its state (#1448): placeholders before its reads answer, "Couldn't load" with Retry after a
+ * failed read, the rebuilding note while the records rebuild. The week card below has its own states.
+ */
+@Composable
+private fun TodayBlock(uiState: DashboardUiState, onRetry: () -> Unit) {
+    when {
+        uiState.todayRead == HomeRecordsRead.FAILED ->
+            CouldNotLoad(what = stringResource(R.string.home_today_could_not_load_what), onRetry = onRetry)
+        uiState.todayRead == HomeRecordsRead.LOADING -> TodayPlaceholder()
+        uiState.todayRecords == RecordsStatus.REBUILDING -> RebuildingRecords()
+        else -> TodayCard(
+            economics = uiState.todayEconomics,
+            today = uiState.today,
+            heatmap = uiState.heatmap,
+            sessionStartedAt = uiState.sessionStartedAt,
+        )
     }
 }
 

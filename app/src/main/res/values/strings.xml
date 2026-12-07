@@ -729,9 +729,11 @@
     <string name="records_updating">Updating records</string>
     <string name="records_rebuilding_title">Rebuilding records</string>
     <string name="records_rebuilding_body">Figures return when it finishes. Your shifts and deliveries are safe.</string>
-    <!-- What CouldNotLoad names on each screen: "Couldn't load Analytics", "Couldn't load the Playbook". -->
+    <!-- What CouldNotLoad names on each screen: "Couldn't load Recap", "Couldn't load today's figures". -->
     <string name="analytics_could_not_load_what">Recap</string>
     <string name="playbook_could_not_load_what">Plan</string>
+    <string name="home_today_could_not_load_what">today\'s figures</string>
+    <string name="garage_could_not_load_what">saved vehicles</string>
     <!-- Documented duplicate: vehicle_wh_per_mile, vehicle_kwh_per_100_mi and vehicle_electricity_price
          are shared by :app and :feature:setup. The :app copy is AUTHORITATIVE. Keep both byte-identical;
          non-transitive R and the feature-to-app module boundary require local copies.

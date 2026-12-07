@@ -53,7 +53,8 @@ import kotlin.math.sign
  *
  * §9 honesty is unchanged: a null `netPerHour` renders [EMPTY_VALUE], never `$0.00/hr` (#936's
  * discipline applied to a read surface), an un-dashed day shows the same em dash for online rather
- * than a fabricated `0s`, and every state of the plan half still states its own reason.
+ * than a fabricated `0s`, and every state of the plan half still states its own reason. A day with nothing
+ * recorded and no shift running ([nothingRecorded]) says so in one line in place of the figures (#1448).
  */
 @Composable
 fun TodayCard(
@@ -72,26 +73,38 @@ fun TodayCard(
             color = c.text2,
         )
         Spacer(Modifier.height(6.dp))
-        Text(
-            text = Formats.money(economics.netProfit),
-            style = AppTheme.num.xlNum,
-            color = if (economics.netProfit >= 0.0) c.good else c.bad,
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = stringResource(R.string.dashboard_today_stat_kept),
-            style = MaterialTheme.typography.labelMedium,
-            color = c.neutral,
-        )
+        if (sessionStartedAt == null && economics.nothingRecorded()) {
+            Text(
+                text = stringResource(R.string.dashboard_today_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = c.text2,
+            )
+        } else {
+            Text(
+                text = Formats.money(economics.netProfit),
+                style = AppTheme.num.xlNum,
+                color = if (economics.netProfit >= 0.0) c.good else c.bad,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = stringResource(R.string.dashboard_today_stat_kept),
+                style = MaterialTheme.typography.labelMedium,
+                color = c.neutral,
+            )
 
-        Spacer(Modifier.height(ROW_GAP))
-        InlineFigures(economics = economics, sessionStartedAt = sessionStartedAt)
+            Spacer(Modifier.height(ROW_GAP))
+            InlineFigures(economics = economics, sessionStartedAt = sessionStartedAt)
+        }
 
         Hairline()
 
         TodayPlanSection(today = today, heatmap = heatmap)
     }
 }
+
+/** No delivery, no online time and no pay in the period: the card says so instead of printing zeros. */
+private fun PeriodEconomics.nothingRecorded(): Boolean =
+    totals.deliveries == 0 && totals.onlineDuration == 0L && grossEarnings == 0.0
 
 /**
  * `Profit/hr online · Deliveries · Miles · Online` — the day's supporting figures, evenly weighted

@@ -51,6 +51,7 @@ import cloud.trotter.log.gig.ui.main.analytics.recap.RecapWeekReader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flow
@@ -135,6 +136,9 @@ class DashboardViewModelTest {
     /** Per-window economics the stubbed repository serves; anything unlisted reads EMPTY. */
     private val economicsByWindow = mutableMapOf<AnalyticsWindow, PeriodEconomics>()
     private var todayEconomics: PeriodEconomics = PeriodEconomics.EMPTY
+
+    /** #1448: what each subscription to today's economics reads; a retry subscribes again. */
+    private var todaySource: () -> kotlinx.coroutines.flow.Flow<PeriodEconomics> = { flowOf(todayEconomics) }
     private var heatmap: EarningsHeatmap = EarningsHeatmap.EMPTY
     private val factsByWindow = mutableMapOf<AnalyticsWindow, List<DayFacts>>()
     private var checks: Map<String, List<ShiftCheck>> = emptyMap()
@@ -147,7 +151,7 @@ class DashboardViewModelTest {
 
     private fun stubRepositories() {
         whenever(analyticsRepository.periodEconomics(eq(AnalyticsPeriod.TODAY), anyOrNull()))
-            .thenAnswer { flowOf(todayEconomics) }
+            .thenAnswer { todaySource() }
         whenever(analyticsRepository.periodEconomics(any<AnalyticsWindow>(), anyOrNull(), any<ZoneId>()))
             .thenAnswer { invocation ->
                 flowOf(economicsByWindow[invocation.getArgument<AnalyticsWindow>(0)] ?: PeriodEconomics.EMPTY)
@@ -361,6 +365,38 @@ class DashboardViewModelTest {
         }
     }
 
+    /**
+     * #1448: the Today card's reads stand apart from the live state and from the week card. A read still pending is
+     * LOADING, a failed one is FAILED, and Retry subscribes again; the setup flag, the status and the week arrive
+     * throughout.
+     */
+    @Test
+    fun `a failed today read fails the Today card alone, and Retry reads again`() = runTest {
+        whenever(stateManager.state).thenReturn(MutableStateFlow(onlineState()))
+        whenever(appStateRepository.isFirstRun).thenReturn(flowOf(false))
+        todaySource = { MutableSharedFlow<PeriodEconomics>() }
+
+        runWithViewModel { viewModel ->
+            assertEquals(HomeRecordsRead.LOADING, viewModel.uiState.value.todayRead)
+            assertEquals(false, viewModel.uiState.value.isFirstRun)
+            assertTrue(viewModel.uiState.value.isDashing)
+
+            todaySource = { flow<PeriodEconomics> { throw IllegalStateException("read failed") } }
+            viewModel.retryToday()
+            testScheduler.runCurrent()
+            assertEquals(HomeRecordsRead.FAILED, viewModel.uiState.value.todayRead)
+            assertEquals(false, viewModel.uiState.value.isFirstRun)
+            assertTrue(viewModel.uiState.value.week.loaded)
+            assertFalse(viewModel.uiState.value.week.failed)
+
+            todaySource = { flowOf(economics(net = 55.0)) }
+            viewModel.retryToday()
+            testScheduler.runCurrent()
+            assertEquals(HomeRecordsRead.LOADED, viewModel.uiState.value.todayRead)
+            assertEquals(55.0, viewModel.uiState.value.todayEconomics.netProfit, 1e-9)
+        }
+    }
+
     @Test
     fun `the records status rides the week card`() = runTest {
         whenever(stateManager.state).thenReturn(MutableStateFlow(offlineState()))
@@ -370,6 +406,7 @@ class DashboardViewModelTest {
             recordsStatus.value = RecordsStatus.REBUILDING
             testScheduler.runCurrent()
             assertEquals(RecordsStatus.REBUILDING, viewModel.uiState.value.week.records)
+            assertEquals(RecordsStatus.REBUILDING, viewModel.uiState.value.todayRecords)
         }
     }
 

@@ -59,6 +59,8 @@
     <!-- This week (#1024 D4, #1521): the title over the host's figures, and the way into Recap. -->
     <string name="dashboard_week_title">THIS WEEK</string>
     <string name="dashboard_week_recap_action">Recap</string>
+    <!-- #1448: a day with nothing recorded, in place of its figures. -->
+    <string name="dashboard_today_empty">Nothing recorded today. Figures show here once you go online.</string>
 
     <!-- components/WeekCard.kt row 2 — the pointer at the Weekly Plan (#981, brief §2 row 3) -->
     <string name="dashboard_weekly_plan_pointer_title">Weekly plan</string>

@@ -13,6 +13,9 @@ import cloud.trotter.log.gig.core.data.state.AppStateRepository
 import cloud.trotter.log.gig.domain.analytics.AnalyticsPeriod
 import cloud.trotter.log.gig.domain.analytics.AnalyticsWindowSelection
 import cloud.trotter.log.gig.domain.analytics.AnalyticsWindows
+import cloud.trotter.log.gig.domain.analytics.EarningsHeatmap
+import cloud.trotter.log.gig.domain.analytics.PeriodEconomics
+import cloud.trotter.log.gig.domain.analytics.RecordsStatus
 import cloud.trotter.log.gig.domain.analytics.WeeklyPlanSchedule
 import cloud.trotter.log.gig.domain.analytics.WindowGranularity
 import cloud.trotter.log.gig.domain.analytics.recap.RecapMeasure
@@ -58,6 +61,10 @@ import javax.inject.Inject
  *    hour×day heatmap (the plan strip's only source), and the current week's Earned,
  *  - [RecapWeekReader] — the week card's comparison and shifts to check, read the way Recap reads them,
  *  - [RecognitionIncidents] — the open recognition incidents (#1560), one card each.
+ *
+ * **Each card loads and fails on its own (#1448).** The Today card's reads (today's economics, the heatmap) and the
+ * week card's reads each ride their own attempt counter ([retryToday], [retryWeek]), apart from the live state, so a
+ * failed read never holds back the status pill, the setup gate, the end-shift button or the recognition cards.
  *
  * **The day anchor.** Everything week- or weekday-shaped resolves against [currentLocalDateFlow],
  * which emits and then sleeps until the next local midnight — so the week window re-anchors and the
@@ -133,6 +140,40 @@ class DashboardViewModel @Inject constructor(
             .combine(recordsStatusRepository.status) { state, records -> state.copy(records = records) }
     }
 
+    /** Bumped by [retryToday]; every bump re-subscribes the Today card's reads. */
+    private val todayAttempts = MutableStateFlow(0)
+
+    /**
+     * The Today card's reads, or how they stand: loading, failed, then loaded with the records status beside them.
+     * Held as a StateFlow so the live state never waits for them, and a return to Home keeps the last figures until
+     * the reads answer again.
+     */
+    private val todayRecords: StateFlow<TodayRecords> = todayAttempts.flatMapLatest { attempt ->
+        combine(
+            // The rolling enum overload, deliberately: "so far today" wants the *current* day with the
+            // repository's own midnight re-anchoring, not a window pinned at collection time.
+            analyticsRepository.periodEconomics(AnalyticsPeriod.TODAY),
+            analyticsRepository.earningsHeatmap(),
+        ) { economics, heatmap -> TodayRecords(HomeRecordsRead.LOADED, economics, heatmap) }
+            .onStart { if (attempt > 0) emit(TodayRecords()) }
+            .catch { e -> emit(failedTodayRead(e)) }
+            // Joined after the reads' catch, so a failed read keeps the real status.
+            .combine(recordsStatusRepository.status) { records, status -> records.copy(status = status) }
+            .catch { e -> emit(failedTodayRead(e)) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TodayRecords())
+
+    /** UDF intent: the Today card's Retry. */
+    fun retryToday() {
+        todayAttempts.value++
+    }
+
+    private fun failedTodayRead(e: Throwable): TodayRecords {
+        if (e is CancellationException) throw e
+        // P7: the failure class only, never record contents.
+        Timber.tag(TAG).w(e, "today read failed")
+        return TodayRecords(HomeRecordsRead.FAILED)
+    }
+
     /** UDF intent: the week card's Retry. */
     fun retryWeek() {
         weekAttempts.value++
@@ -158,20 +199,19 @@ class DashboardViewModel @Inject constructor(
     private val homeState: kotlinx.coroutines.flow.Flow<DashboardUiState> = combine(
         stateManager.state,
         appStateRepository.isFirstRun,
-        // The rolling enum overload, deliberately: "so far today" wants the *current* day with the
-        // repository's own midnight re-anchoring, not a window pinned at collection time.
-        analyticsRepository.periodEconomics(AnalyticsPeriod.TODAY),
-        analyticsRepository.earningsHeatmap(),
+        todayRecords,
         combine(today, weeklyPlan) { day, plan -> day to plan },
-    ) { state, firstRun, todayEconomics, heatmap, (day, plan) ->
+    ) { state, firstRun, records, (day, plan) ->
         val region = focusedRegion(state)
         DashboardUiState(
             isFirstRun = firstRun,
             statusText = statusText(state.regions.flow.flow, region?.mode),
             isDashing = region != null && region.mode != Mode.Offline,
             today = day,
-            todayEconomics = todayEconomics,
-            heatmap = heatmap,
+            todayRead = records.read,
+            todayRecords = records.status,
+            todayEconomics = records.economics,
+            heatmap = records.heatmap,
             weeklyPlan = plan,
             // The live-dash anchor for Home's online figure (#1024 review item 12). Only while the
             // focused platform is actually dashing: a finished session's startedAt would tick a
@@ -251,6 +291,14 @@ class DashboardViewModel @Inject constructor(
             Flow.SessionEnded -> R.string.dashboard_status_session_complete
         }
     }
+
+    /** The Today card's reads as one value: how they stand, and what they read once loaded. */
+    private data class TodayRecords(
+        val read: HomeRecordsRead = HomeRecordsRead.LOADING,
+        val economics: PeriodEconomics = PeriodEconomics.EMPTY,
+        val heatmap: EarningsHeatmap = EarningsHeatmap.EMPTY,
+        val status: RecordsStatus = RecordsStatus.UP_TO_DATE,
+    )
 
     private companion object {
         const val TAG = "DashboardVm"
