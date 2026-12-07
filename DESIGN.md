@@ -249,6 +249,9 @@ adds the gap below, and never leaves it worse.
 - **Bubble text the driving multiplier misses:** the offer card's literal `20.sp` text and `14.sp` countdown label
   (`OfferCard.kt`) skip `glanceSp`.
 - **Fixed-height rows holding text:** `GasRow` (56 dp).
+- **Text that stops growing:** the offer pop-up's text grows with the font size up to 120 % in the small view and
+  110 % expanded, so it fits Android's custom-notification heights (about 88 and 252 dp); only Accept and Decline
+  grow to 200 % (`OfferPopUpText`).
 - **Missing semantics:** `AppSegmented` exposes no role or selected state.
 - **Goal amounts are chips** (`GoalSheet`) that commit the goal when tapped.
 - **Main-app screens reading brand text tokens directly,** such as `TodayCard`.

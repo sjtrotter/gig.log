@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import cloud.trotter.log.gig.core.designsystem.theme.GigLogTheme
 import cloud.trotter.log.gig.core.designsystem.time.LocalNowProvider
@@ -54,6 +55,14 @@ class HudTouchTargetsTest {
 
     private fun assertTags(tags: List<String>) = tags.forEach { compose.onNodeWithTag(it).assertTouchAreaAtLeast() }
 
+    /** A chip in a scrolling row is clipped until it is in view; the scroll animates, so frames run for it only. */
+    private fun assertScrolledIntoView(tags: List<String>) = tags.forEach { tag ->
+        compose.mainClock.autoAdvance = true
+        val node = compose.onNodeWithTag(tag).performScrollTo()
+        compose.mainClock.autoAdvance = false
+        node.assertTouchAreaAtLeast()
+    }
+
     @Test fun `expense sheet back, label chips, amount field, keys and Log`() {
         show {
             ExpenseSheet(ExpenseSheetModel(ExpensePick.Expense(ExpenseCategory.CAR_CARE), totalText = "18.40",
@@ -62,8 +71,8 @@ class HudTouchTargetsTest {
                 onKeyboardDone = {}, onDigit = {}, onPoint = {}, onBackspace = {}, onLog = {})
         }
         compose.onNodeWithContentDescription("Back").assertTouchAreaAtLeast()
-        assertTags(listOf("expense.label.0", "expense.label.1", "expense.label.new", "expense.label.edit",
-            "expense.total", "expense.log") + keys)
+        assertTags(listOf("expense.label.edit", "expense.total", "expense.log") + keys)
+        assertScrolledIntoView(listOf("expense.label.0", "expense.label.1", "expense.label.new"))
     }
 
     @Test fun `odometer sheet back, keys and Save`() {

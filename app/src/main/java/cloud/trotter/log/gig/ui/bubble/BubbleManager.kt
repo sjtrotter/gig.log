@@ -586,9 +586,13 @@ class BubbleManager @Inject constructor(
         val colors = appColors(dark = (context.resources.configuration.uiMode and
             Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES)
         val metrics = context.resources.displayMetrics
-        // Pixels per sp at the user's font scale (DisplayMetrics.scaledDensity is deprecated on API 34+).
-        val pxPerSp = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 1f, metrics)
+        // Pixels per sp at the user's font scale, capped so the pop-up fits Android's height limits (OfferPopUpText).
+        val pxPerSp = metrics.density * OfferPopUpText.scale(context.resources.configuration.fontScale, expanded)
         val rv = RemoteViews(context.packageName, layoutRes)
+        fun textSize(id: Int, sp: Int) = rv.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_PX, sp * pxPerSp)
+        textSize(R.id.notif_offer_countdown,
+            if (expanded) OfferPopUpText.COUNTDOWN_EXPANDED else OfferPopUpText.COUNTDOWN_COMPACT)
+        textSize(R.id.notif_offer_note, OfferPopUpText.NOTE)
         rv.setTextViewText(R.id.notif_offer_hero, offerNotificationHero(model.pay, expanded, colors, pxPerSp))
         rv.setTextColor(R.id.notif_offer_countdown, colors.good.toArgb())
         val expiresAt = model.expiresAt
@@ -611,6 +615,9 @@ class BubbleManager @Inject constructor(
             context.getString(BubbleR.string.hud_offer_loss), context.getString(BubbleR.string.hud_offer_car),
             context.getString(BubbleR.string.hud_offer_distance_unknown))
         if (expanded) {
+            textSize(R.id.notif_offer_store, OfferPopUpText.STORE)
+            textSize(R.id.notif_offer_left, OfferPopUpText.LEFT)
+            textSize(R.id.notif_offer_addon, OfferPopUpText.ADD_ON)
             rv.setTextViewText(R.id.notif_offer_store,
                 model.store ?: context.getString(BubbleR.string.flow_card_offer_fallback_store))
             rv.setTextColor(R.id.notif_offer_store, colors.text.toArgb())
@@ -644,9 +651,11 @@ class BubbleManager @Inject constructor(
         } else {
             val profit = when (val bar = model.bar) {
                 is PayBarModel.Split -> offerNotificationFigure(Formats.money(bar.profitCents / 100.0),
-                    " " + labels.profit, 14, 10, colors.good.toArgb(), scaledDensity = pxPerSp)
+                    " " + labels.profit, OfferPopUpText.FIGURE, OfferPopUpText.FIGURE_LABEL, colors.good.toArgb(),
+                    scaledDensity = pxPerSp)
                 is PayBarModel.Loss -> offerNotificationFigure(Formats.money(bar.lossCents / 100.0),
-                    " " + labels.loss, 14, 10, colors.bad.toArgb(), scaledDensity = pxPerSp)
+                    " " + labels.loss, OfferPopUpText.FIGURE, OfferPopUpText.FIGURE_LABEL, colors.bad.toArgb(),
+                    scaledDensity = pxPerSp)
                 else -> null
             }
             rv.setViewVisibility(R.id.notif_offer_profit, if (profit != null) View.VISIBLE else View.GONE)

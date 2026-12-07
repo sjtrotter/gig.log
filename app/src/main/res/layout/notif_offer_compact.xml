@@ -4,7 +4,7 @@
     android:layout_width="match_parent" android:layout_height="wrap_content"
     android:orientation="vertical" android:paddingTop="2dp" android:paddingBottom="2dp">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:minHeight="40dp" android:orientation="horizontal" android:gravity="center_vertical">
+        android:minHeight="36dp" android:orientation="horizontal" android:gravity="center_vertical">
         <TextView android:id="@+id/notif_offer_hero" android:layout_width="wrap_content"
             android:layout_height="wrap_content" android:layout_marginStart="10dp"
             android:maxLines="1" android:includeFontPadding="false" android:textStyle="bold" />
@@ -12,11 +12,11 @@
             android:layout_height="wrap_content" android:layout_marginStart="10dp"
             android:maxLines="1" android:includeFontPadding="false" />
         <TextView android:id="@+id/notif_offer_note" android:layout_width="wrap_content"
-            android:layout_height="wrap_content" android:layout_marginStart="8dp"
-            android:textSize="12sp" android:maxLines="1" android:ellipsize="end" />
+            android:layout_height="wrap_content" android:layout_marginStart="8dp" android:maxLines="1"
+            android:ellipsize="end" android:includeFontPadding="false" />
         <FrameLayout android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
         <Chronometer android:id="@+id/notif_offer_countdown" android:layout_width="wrap_content"
-            android:layout_height="wrap_content" android:textSize="18sp" android:textStyle="bold" />
+            android:layout_height="wrap_content" android:textStyle="bold" android:includeFontPadding="false" />
     </LinearLayout>
     <LinearLayout
         android:layout_width="match_parent"
