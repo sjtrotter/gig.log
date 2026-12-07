@@ -139,6 +139,69 @@ class UberTripBeltRedactTest {
         )
     }
 
+    /**
+     * The fielded drop-off card (c0110e) with its masked destination slots given plaintext back: the nav destination
+     * views, the card's id-less street and name lines, the name label, and a map pin carrying the address in its
+     * description. Once the add-on card's Accept draws over it, the offer rule wins, and it and every belt member
+     * must mask what `active_trip` masks.
+     */
+    @Test
+    fun `the drop-off card's destination stays masked whichever belt rule wins the frame (#1727)`() {
+        val trip = restoreDestination(fixture(ACTIVE_TRIP_DIR, "c0110e"))
+        val pin = UiNode(className = FRAME, viewIdResourceName = "$UBER_ID/map_marker_pin_head", contentDescription = PIN_ADDRESS)
+        val card = UiNode(
+            className = FRAME,
+            viewIdResourceName = "$UBER_ID/primary_touch_area",
+            children = listOf("Add a delivery", "+ \$9.50", "Sample Rd & Example Ln, Sample City", "Accept")
+                .map { UiNode(className = TEXT_VIEW, text = it) },
+        )
+        val combined = trip.copy(children = trip.children + pin + card).restoreParents()
+        val raw = RESTORED + PIN_ADDRESS
+        assertMasked("c0110e restored + add-on card", combined, OFFER, raw = raw, kept = listOf("Olive Garden", "Drop off 1 order"))
+        for (rule in beltMembers) {
+            val id = rule.getValue("id").jsonPrimitive.content
+            val masked = UiNodeSchema.serialize(ruleset.ruleById(id)!!.redact.apply(combined))
+            for (s in raw) assertFalse("$id: '$s' survived the redact", masked.contains(s))
+        }
+    }
+
+    /** The belt's street-line entry takes a capitalized street, not a trip time, a count or an item line. */
+    @Test
+    fun `the belt's id-less street line masks streets and keeps times, counts and items`() {
+        val streets = listOf("456 Example Ave", "123 N Main St", "7610 Sample")
+        val kept = listOf("40 min (17.5 mi) total", "33 min 12 sec", "12 points earned", "2 X Cheeseburger", "9 items")
+        val frame = UiNode(className = FRAME, children = (streets + kept).map { UiNode(className = TEXT_VIEW, text = it) })
+            .restoreParents()
+        val masked = UiNodeSchema.serialize(ruleset.ruleById(TRIP_DETAILS)!!.redact.apply(frame))
+        for (s in streets) assertFalse("'$s' survived", masked.contains(s))
+        for (k in kept) assertTrue("'$k' must stay", masked.contains(k))
+    }
+
+    /** [fixture]'s masked destination slots, given synthetic plaintext ([RESTORED]); the fixture must carry each. */
+    private fun restoreDestination(tree: UiNode): UiNode {
+        val byId = mapOf(
+            "ub__nav_address_view_poi_text" to STREET,
+            "ub__nav_address_view_address_text" to CITY_LINE,
+            "key_info_label" to NAME,
+        )
+        val idLess = mapOf(STREET_MASK to STREET, NAME_MASK to NAME)
+        var restored = 0
+        fun go(n: UiNode): UiNode {
+            val suffix = n.viewIdResourceName?.substringAfterLast('/')
+            val text = n.text
+            val plain = when {
+                text == null || !text.startsWith("[redacted") -> null
+                suffix != null -> byId[suffix]
+                else -> idLess[text]
+            }
+            if (plain != null) restored++
+            return (if (plain != null) n.copy(text = plain) else n).copy(children = n.children.map { go(it) })
+        }
+        return go(tree).restoreParents().also {
+            assertEquals("teeth: every destination slot of the fixture was restored", 5, restored)
+        }
+    }
+
     @Test
     fun `Trip Details frames keep no drop-off street and no coordinates in any envelope field (#1726)`() {
         assertMasked(
@@ -246,6 +309,17 @@ class UberTripBeltRedactTest {
         const val ACTIVE_TRIP_DIR = "snapshots/active_trip"
         const val TRIP_DETAILS_DIR = "snapshots/trip_details"
         const val TRIP_DETAILS_FIXTURE_DIR = "fixtures/uber_trip_details"
+
+        const val STREET = "456 Example Ave"
+        const val CITY_LINE = "Sample City, TX"
+        const val NAME = "Casey T."
+        const val PIN_ADDRESS = "456 Example Ave, Sample City, TX"
+
+        /** c0110e's masks on the card's id-less street line (the same token as the nav view's) and name line. */
+        const val STREET_MASK = "[redacted:b9be]"
+        const val NAME_MASK = "[redacted:db21]"
+
+        val RESTORED = listOf(STREET, CITY_LINE, NAME)
 
         const val MAP_URL = "map?width=360&height=200&marker=lat%3A30.00000%24lng%3A-97.00000%24icon%3Acar-dropoff-pin.png"
 

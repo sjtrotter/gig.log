@@ -278,13 +278,13 @@ fixtures, and `FlowlessRecognitionNeutralityTest` pins that the rule is flow-les
 `active_trip` frames of 2026-11-29 shipped customer text raw: the navigation line (`ub__nav_maneuver_text`, a house
 number and street on the drop-off leg), the on-job card's id-less `Customer note: <note>` line, and the drop-off line
 of an add-on offer card drawn inside the trip view before its Accept button rendered (so `offer` did not win). The
-belt is six redact entries that EVERY non-sensitive Uber screen rule declares byte-for-byte, comments aside: the
+belt is twelve redact entries that EVERY non-sensitive Uber screen rule declares byte-for-byte, comments aside: the
 Trip Details static-map URL (`lat%3A…`, plain mask, text or description), `Customer note: ` (label kept, note plain),
 `ub__nav_maneuver_text`, `ub__current_street_name_tv` (the street the dasher is on; masked as `splash` already masked
 it, because on a drop-off it is the customer's street), and the Trip Radar board's cross-street entry and the offer
-card's `, <City>` tail entry, verbatim. The plain entries sit first in each block and the rest last, so a rule's own
+card's `, <City>` tail entry, verbatim, plus `active_trip`'s own destination entries (the nav destination views, `key_info_label`, the `map_marker_pin_head` description, the id-less first-name + last-initial, and a new id-less street line, digit-led with a capitalized first word, case-sensitive inside `(?-i:)` so trip times, point counts and `2 X Cheeseburger` item lines stay), so a rule that wins a frame over the on-job card masks what `active_trip` masks. The plain entries sit first in each block and the rest last, so a rule's own
 entries keep their precedence. Accepted over-mask: on a pickup leg the navigation line and current street name the
-route to the store, and the tail entry also masks the card's bare `City, ST` line, which `active_trip` used to keep.
+route to the store (on `pickup_verification_items` also the nav destination, which #825 had left raw), and the tail entry also masks the card's bare `City, ST` line, which `active_trip` used to keep.
 `UberTripBeltRedactTest` reads `uber.screen.trip_details`' redact as the belt, fails on any member missing an entry,
 runs every member's compiled redact over the trip view's nodes, and checks the envelope the real `CaptureWriter`
 writes for the 11-29 frames and for the add-on card once Accept draws (`offer` wins and masks the trip view).
