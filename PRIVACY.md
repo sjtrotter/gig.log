@@ -132,8 +132,14 @@ The offer heads-up redesign (#1333 S2g) reads, stores and sends nothing new; the
 A separate `NotificationListenerService` reads the delivery apps' notifications (offer pushes, arrival and
 pause notices, earnings notices) and recognizes them against the same ruleset (`core/pipeline/.../notification`).
 A notification from a package that is not an enabled platform is dropped before anything is read
-(`NotificationListener.onNotificationPosted` checks the enabled-package set; `NotificationFilter.isRelevant` gates
-what is forwarded). Only the platforms the service is bound to (§2.1) can be enabled.
+(`NotificationIntake` checks the enabled-package set; `NotificationFilter.isRelevant` gates what is forwarded). Only
+the platforms the service is bound to (§2.1) can be enabled.
+
+The listener also reads the enabled platforms' notifications already showing when it connects or when a platform is
+turned on (`getActiveNotifications()`). They pass the same sensitive and noise gates, capture and census as a new
+notification, and are never relayed to the state machine. When an enabled platform's notification is removed, the
+debug log (`app.log`, DEBUG, not in the exported slice) records its package, a short hash of its notification key,
+whether it was clearable or ongoing, its channel id and Android's numeric removal reason; never its title or text.
 
 ### 2.4 Location
 
