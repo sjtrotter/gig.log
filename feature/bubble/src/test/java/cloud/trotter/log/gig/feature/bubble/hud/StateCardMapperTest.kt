@@ -38,14 +38,18 @@ class StateCardMapperTest {
     @Test fun `awaiting card keeps waiting while the flow moves first`() {
         val active = FlowCardSnapshot.Awaiting("awaiting", 1_000)
         Flow.entries.forEach { assertEquals(waiting(), map(it, active)) }
-        assertNull(map(Flow.Idle, active, Mode.Paused))
+        assertEquals(StateCardModel.Paused(Platform.DoorDash.appName), map(Flow.Idle, active, Mode.Paused))
     }
     @Test fun `task unassigned gives waiting`() {
         assertTrue(map(Flow.TaskUnassigned) is StateCardModel.Waiting)
     }
-    @Test fun `paused gives no card`() {
-        assertNull(map(mode = Mode.Paused))
-        assertNull(map(Flow.TaskDropoffArrived, drop.copy(arrivedAt = 200_000), Mode.Paused))
+    @Test fun `paused replaces task facts with the paused card`() {
+        val paused = StateCardModel.Paused(Platform.DoorDash.appName)
+        assertEquals(paused, map(mode = Mode.Paused))
+        assertEquals(paused, map(Flow.TaskDropoffArrived, drop.copy(arrivedAt = 200_000), Mode.Paused))
+        assertEquals(paused, map(Flow.TaskPickupNavigation, pickup, Mode.Paused))
+        assertEquals(paused, StateCardMapper.map(Flow.Idle, Mode.Paused, null, CardStack.Empty, region, lastDash(),
+            flowOwned = false))
     }
     @Test fun `offer presented gives no card`() {
         assertNull(map(Flow.OfferPresented))

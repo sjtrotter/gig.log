@@ -28,6 +28,7 @@ fun StateCard(model: StateCardModel?, earned: Double?, pendingCashTip: Long? = n
             is StateCardModel.TaskCard -> TaskCard(model)
             is StateCardModel.Shopping -> ShoppingCard(model)
             is StateCardModel.Receipt -> ReceiptCard(model)
+            is StateCardModel.Paused -> PausedCard(model)
         }
         if (pendingCashTip != null && (model is StateCardModel.DropoffArrived || model is StateCardModel.Receipt)) {
             Text(stringResource(R.string.hud_cash_tip_pending, Formats.money(pendingCashTip / 100.0)),
@@ -35,6 +36,13 @@ fun StateCard(model: StateCardModel?, earned: Double?, pendingCashTip: Long? = n
                 style = MaterialTheme.typography.labelSmall)
         }
     }
+}
+
+/** One line: where to resume the paused shift. */
+@Composable
+private fun PausedCard(model: StateCardModel.Paused) {
+    Text(stringResource(R.string.hud_state_paused_resume, model.appName), Modifier.testTag("state.paused"),
+        color = AppTheme.colors.text, style = AppTheme.num.stateWord)
 }
 
 @Composable
