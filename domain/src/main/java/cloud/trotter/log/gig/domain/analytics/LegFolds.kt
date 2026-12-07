@@ -187,7 +187,7 @@ internal fun SessionFoldContext.addDropoffLeg(
  * inbound anchor = previous drop or dash start (`prevDropOdometer ?: startOdometer`). Leg arrivals
  * and confirmations do not change this seed. If another job has not completed yet, its miles can
  * overlap this budget; the session cap bounds total allocations. Without an inbound anchor, the
- * reading itself starts measurement and `anchored` is false.
+ * reading itself starts measurement and `anchored` is false; until it measures travel, its drops fold UNKNOWN.
  * Each reading adds only a positive delta, then re-anchors even after a reset. At capacity
  * (128 live budgets in ONE dash — far beyond any fielded dash) the oldest job with a completed
  * drop makes room; if that job still had an unfinished sibling, the sibling later folds UNKNOWN

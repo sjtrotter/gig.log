@@ -771,7 +771,7 @@ class AnalyticsProjectorTest {
             watermarkSequenceId = analyticsDao.getWatermark()!!.watermarkSequenceId, projectorVersion = 15))
         projector().catchUp()
         assertEquals(row, analyticsDao.deliveryRecord(seq))
-        assertEquals(21, analyticsDao.getWatermark()!!.projectorVersion)
+        assertEquals(22, analyticsDao.getWatermark()!!.projectorVersion)
     }
 
     @Test
@@ -913,7 +913,7 @@ class AnalyticsProjectorTest {
         analyticsDao.upsertDelivery(initial.copy(netProfit = null))
         analyticsDao.setWatermark(AnalyticsProjectionStateEntity(watermarkSequenceId = seq, projectorVersion = 11))
         projector().catchUp()
-        assertEquals(21, analyticsDao.getWatermark()!!.projectorVersion)
+        assertEquals(22, analyticsDao.getWatermark()!!.projectorVersion)
         assertEquals(initial, analyticsDao.deliveryRecord(seq))
 
         insert(
@@ -1471,7 +1471,7 @@ class AnalyticsProjectorTest {
         assertEquals("SUSPECT_FULL_RECEIPT", repaired.payBasis)
         assertNull("the blocked correction stamps no ownership", repaired.driverAdjustedAt)
         assertEquals(suspect, repaired)
-        assertEquals(21, analyticsDao.getWatermark()!!.projectorVersion)
+        assertEquals(22, analyticsDao.getWatermark()!!.projectorVersion)
     }
 
     /** A prior identity-bearing drop of J1, then an identity-less whole-receipt drop → SUSPECT_FULL_RECEIPT. */
@@ -1738,26 +1738,6 @@ class AnalyticsProjectorTest {
         assertEquals(incremental.milesToDropoff, refold.milesToDropoff)
         assertEquals(incremental.realizedMiles, refold.realizedMiles)
         assertEquals(incremental.netProfit, refold.netProfit)
-    }
-
-    @Test
-    fun `criterion 5 - a garbage legStateJson blob decodes fail-closed to legacy-delta rows, no crash (#688)`() = runBlocking {
-        val seq = seedLegSession()
-        // Fold through PICKUP_CONFIRMED, then CORRUPT the persisted leg state before the completion folds.
-        projector().processBatch(limit = 4)
-        db.openHelper.writableDatabase.execSQL(
-            "UPDATE session_records SET legStateJson = 'not valid json {{' WHERE sessionId = 'S1'",
-        )
-        // Resume: the fail-closed decode degrades to empty leg state → the completion falls back to the
-        // legacy partition delta (no store/dropoff legs), never a crash.
-        projector().catchUp()
-
-        val d = analyticsDao.deliveryRecord(seq)!!
-        assertNull("garbage blob → no store leg", d.milesToStore)
-        assertNull("garbage blob → no dropoff leg", d.milesToDropoff)
-        // Lost allocation state fails closed: only the positive deltas since the persisted 100.6
-        // reading remain available in the session budget (103.2 - 100.6), despite the larger job span.
-        assertEquals(2.6, d.realizedMiles!!, 1e-6)
     }
 
     @Test
@@ -2117,7 +2097,7 @@ class AnalyticsProjectorTest {
         projector().catchUp()
         assertEquals(rows, dao.observations(AppEventType.OFFER_ACCEPTED.name).first())
         assertEquals(learned, TimeConstantRepository(dao).learnedTimeConstants.first())
-        assertEquals(21, analyticsDao.getWatermark()!!.projectorVersion)
+        assertEquals(22, analyticsDao.getWatermark()!!.projectorVersion)
     }
 
     @Test

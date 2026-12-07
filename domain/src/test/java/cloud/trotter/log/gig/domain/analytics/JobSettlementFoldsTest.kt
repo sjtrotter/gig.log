@@ -12,7 +12,6 @@ import cloud.trotter.log.gig.domain.model.event.payload.JobSettlementLine
 import cloud.trotter.log.gig.domain.state.Platform
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** #1601: the `JOB_RECEIPT_SETTLED` fold judges a shift that EXISTS at its log position; every malformed shape skips. */
@@ -43,8 +42,6 @@ class JobSettlementFoldsTest {
 
     private fun fold(payload: AppEventPayload?, context: SessionFoldContext? = live, envelope: String? = "S1") =
         RecordFolds.foldEvent(ev(payload, envelope), context, null)
-
-    @Test fun `the event is bookkeeping`() = assertTrue(AppEventType.JOB_RECEIPT_SETTLED in RecordFolds.BOOKKEEPING_EVENTS)
 
     @Test fun `a valid settlement folds on a LIVE shift, with no context`() { // non-vacuous
         val outcome = fold(settled())

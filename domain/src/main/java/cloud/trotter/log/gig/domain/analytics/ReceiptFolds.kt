@@ -33,7 +33,7 @@ data class ReceiptFold(
 internal object ReceiptFolds {
 
     /**
-     * Evidence only: it moves no money and is bookkeeping (`RecordFolds.BOOKKEEPING_EVENTS`), so the session
+     * Evidence only: it moves no money and is bookkeeping (`RecordFolds.foldBookkeeping`), so the session
      * context passes through UNTOUCHED — no liveness advance, no odometer measurement. With or without these
      * events, every other row folds byte-identically.
      */

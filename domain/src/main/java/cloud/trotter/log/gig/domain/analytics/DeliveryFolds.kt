@@ -20,6 +20,13 @@ import cloud.trotter.log.gig.domain.state.StoreKeys
  */
 internal object DeliveryFolds {
 
+    /**
+     * Shortfall below the leg sum, in miles, that still labels a row [MilesBasis.LEG_SUM]: the two
+     * budgets sum the same travel in different steps, so an uncapped row can land an ulp short.
+     * It only picks the label; the allocated miles stay exactly capped.
+     */
+    private const val MILES_BASIS_TOLERANCE = 1e-6
+
     fun foldDeliveryCompleted(
         event: SequencedAppEvent,
         context: SessionFoldContext?,
@@ -151,15 +158,15 @@ internal object DeliveryFolds {
         val budget = legState.jobMileageBudgets[p.jobId]
         val remaining = budget?.let { (it.measured - it.allocated).coerceAtLeast(0.0) }
         val legSum = milesToDropoff?.let { (milesToStore ?: 0.0) + it }
-        val jobAllocation = remaining?.takeUnless {
-            !budget.anchored && budget.measured == 0.0 && legSum == null
-        }?.let { if (legSum != null) minOf(legSum, it) else it }
+        // A budget with no inbound anchor that has measured nothing knows no mileage: fold null, never a false 0.0.
+        val jobAllocation = remaining?.takeUnless { !budget.anchored && budget.measured == 0.0 }
+            ?.let { if (legSum != null) minOf(legSum, it) else it }
         val sessionRemaining = (legState.sessionMeasured - legState.sessionAllocated).coerceAtLeast(0.0)
         val realizedMiles = jobAllocation?.let { minOf(it, sessionRemaining) }
         val milesBasis = when {
             realizedMiles == null -> MilesBasis.UNKNOWN
             legSum == null -> MilesBasis.LEGACY_SPAN
-            realizedMiles < legSum -> MilesBasis.BUDGET_CAPPED
+            realizedMiles < legSum - MILES_BASIS_TOLERANCE -> MilesBasis.BUDGET_CAPPED
             else -> MilesBasis.LEG_SUM
         }
 

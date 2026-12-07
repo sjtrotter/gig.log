@@ -761,16 +761,30 @@ interface AnalyticsDao {
     @Query("SELECT * FROM session_records WHERE sessionId = :id")
     suspend fun sessionRecord(id: String): SessionRecordEntity?
 
-    /** The prevDropAnchor for a mid-session restart: (odometerAtCompletion, completedAt).
-     *
-     *  Filtered `sessionAssigned = 0` (#660 piece 2 posture: a driver-assigned orphan is INVISIBLE to
-     *  machine-fold hydration). A categorized orphan must never become the prevDrop odometer/time anchor
-     *  a later machine `DELIVERY_COMPLETED` reads — its economics were frozen against a different session's
-     *  offer, so anchoring off it would desync incremental fold from a from-zero refold at a batch boundary
-     *  (the refold's in-memory context, whose assign leaves it untouched, never sees the orphan). Inert on
-     *  today's ended-session assigns (an ended session folds no future completion), correct by construction. */
+    /** The session's latest row by sequence, a driver-assigned orphan excluded. */
     @Query("SELECT * FROM delivery_records WHERE sessionId = :id AND sessionAssigned = 0 ORDER BY eventSequenceId DESC LIMIT 1")
     suspend fun lastDeliveryInSession(id: String): DeliveryRecordEntity?
+
+    /**
+     * Restart anchors for the machine fold: the last non-null completion odometer by sequence (the live fold keeps
+     * the last reading through a null-odometer drop) and the maximum completion time (the minutes high-water when
+     * `legStateJson` is lost). Both read machine rows only: a MANUAL row carries no reading and never advances
+     * either anchor, and a driver-assigned orphan (`sessionAssigned = 1`) was folded outside this session. A
+     * driver-corrected machine row still counts through its `originalPayBasis`.
+     */
+    @Query(
+        "SELECT odometerAtCompletion FROM delivery_records WHERE sessionId = :id AND sessionAssigned = 0 " +
+            "AND COALESCE(originalPayBasis, payBasis) <> '" + PayBasis.MANUAL + "' AND odometerAtCompletion IS NOT NULL " +
+            "ORDER BY eventSequenceId DESC LIMIT 1"
+    )
+    suspend fun lastMachineCompletionOdometerInSession(id: String): Double?
+
+    /** The maximum machine completion time in a session; see [lastMachineCompletionOdometerInSession]. */
+    @Query(
+        "SELECT MAX(completedAt) FROM delivery_records WHERE sessionId = :id AND sessionAssigned = 0 " +
+            "AND COALESCE(originalPayBasis, payBasis) <> '" + PayBasis.MANUAL + "'"
+    )
+    suspend fun machineCompletionHighWaterInSession(id: String): Long?
 
     /**
      * One delivery row by its source-event PK — the target of a driver PAY_ADJUSTMENT re-price (#650).

@@ -33,9 +33,10 @@ internal class SessionAssignApply(
      *     `DELIVERY_COMPLETED`'s fold differ between incremental (no orphan row in the in-memory context)
      *     and from-zero refold at a batch boundary (orphan row visible in the hydrated context). An ended
      *     session folds no future machine completion, so that divergence class is inert. The stronger,
-     *     rules-independent backstop is at the DAO: the three hydration reads
+     *     rules-independent backstop is at the DAO: the hydration reads
      *     ([AnalyticsDao.deliveredJobIdsInSession]/[AnalyticsDao.receiptedJobIdsInSession]/
-     *     [AnalyticsDao.lastDeliveryInSession], plus the #159 [AnalyticsDao.jobIdsForSession] resolution
+     *     [AnalyticsDao.lastMachineCompletionOdometerInSession]/[AnalyticsDao.machineCompletionHighWaterInSession],
+     *     plus the #159 [AnalyticsDao.jobIdsForSession] resolution
      *     enumerator) all filter `sessionAssigned = 0`, so a driver-assigned orphan is INVISIBLE to
      *     machine-fold hydration and #159 resolution regardless of the session's ended state — a later-batch
      *     correction on the same session (e.g. a note edit that re-hydrates + pass-through-upserts the

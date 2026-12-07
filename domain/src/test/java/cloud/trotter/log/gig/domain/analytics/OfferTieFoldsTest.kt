@@ -11,7 +11,6 @@ import cloud.trotter.log.gig.domain.model.event.payload.OfferTieLine
 import cloud.trotter.log.gig.domain.state.Platform
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** #1606: the tie answer and undo folds judge an ended shift at their log position and carry no context. */
@@ -31,11 +30,6 @@ class OfferTieFoldsTest {
 
     private fun fold(type: AppEventType, payload: AppEventPayload?, context: SessionFoldContext? = ended, envelope: String? = "S1") =
         RecordFolds.foldEvent(ev(type, payload, envelope), context, null)
-
-    @Test fun `both events are bookkeeping`() {
-        assertTrue(AppEventType.OFFER_TIE_ANSWERED in RecordFolds.BOOKKEEPING_EVENTS)
-        assertTrue(AppEventType.OFFER_TIE_ANSWER_UNDONE in RecordFolds.BOOKKEEPING_EVENTS)
-    }
 
     @Test fun `a good answer folds the decision with no context`() { // non-vacuous
         val outcome = fold(AppEventType.OFFER_TIE_ANSWERED, answer())
