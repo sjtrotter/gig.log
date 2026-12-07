@@ -13,7 +13,7 @@ import cloud.trotter.log.gig.domain.state.TaskPhase
  * `DELIVERY_ARRIVED` / `DELIVERY_CONFIRMED`) and the `TASK_UNASSIGNED` leg purge live here; the
  * `DELIVERY_COMPLETED` **consumption** side (which store leg a drop claims, the legacy-basis retire)
  * stays in [DeliveryFolds.foldDeliveryCompleted] (#761 split) with the rest of the record mint. Shared session
- * helpers ([resolveContext] / [advance]) are the ONE top-level definition in `RecordFolds.kt`.
+ * helpers ([resolveContext] / [advance]) are the ONE top-level definition in `SessionContextFolds.kt`.
  */
 internal object LegFolds {
 
@@ -209,9 +209,13 @@ internal fun SessionFoldContext.measureJob(jobId: String, odo: Double?): Session
         (jobId to budget.copy(lastOdometer = odo, measured = measured))))
 }
 
-/** Measure before dispatch so every completion can spend only the session's remaining mileage. */
+/**
+ * Measure before dispatch so every completion can spend only the session's remaining mileage. An ended session measures
+ * nothing more (#1708): its endpoint is fixed ([endpointAfter]), and the miles a completion folded after its stop can
+ * spend are the ones measured up to it.
+ */
 internal fun SessionFoldContext.measureSession(odo: Double?): SessionFoldContext {
-    if (odo == null || !odo.isFinite()) return this
+    if (endedAt != null || odo == null || !odo.isFinite()) return this
     val anchor = lastOdometer ?: startOdometer ?: odo
     return copy(lastOdometer = odo, legState = legState.copy(
         sessionMeasured = legState.sessionMeasured + (odo - anchor).coerceAtLeast(0.0),
