@@ -19,7 +19,7 @@ import kotlinx.coroutines.flow.map
 
 /**
  * #1515: Recap's reads that keep a day's state. [days] is the per-day series with "pay seen" kept (never coalesced
- * to $0, unlike [AnalyticsRepository.dailyEarnings], which stays Home's); [shifts] is the shifts that started in a
+ * to $0, unlike [AnalyticsRepository.dailyEarnings]); [shifts] is the shifts that started in a
  * window, and [allShifts] every shift. Read-model only, Room-invalidation Flows, session-anchored: a shift lands
  * wholly on its start day.
  */

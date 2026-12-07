@@ -13,8 +13,12 @@ class MainNavActions(private val nav: NavController) {
     /** The bottom bar. */
     fun selectTab(tab: TopLevel) = nav.selectTab(tab)
 
-    /** Home's `Recap →` and review row: Analytics, fresh. */
+    /** Home's week card: Recap, fresh. */
     fun openRecap() = nav.openTabFresh(TopLevel.ANALYTICS)
+
+    /** Home's shift to check: the shift's page on Recap's stack, Recap opened fresh under it. */
+    fun openRecapShift(sessionId: String, row: String?) =
+        nav.openTabFresh(TopLevel.ANALYTICS, Screen.SessionDetail.route(sessionId, row))
 
     /** Home's plan row: the plan in Playbook, fresh. */
     fun openPlan() = nav.deliver(RouteTargets.WeeklyPlan)

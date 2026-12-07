@@ -13,7 +13,6 @@ import cloud.trotter.log.gig.domain.analytics.AnalyticsWindows
 import cloud.trotter.log.gig.domain.analytics.BestHours
 import cloud.trotter.log.gig.domain.analytics.BestHoursByWeekday
 import cloud.trotter.log.gig.domain.analytics.BestHoursList
-import cloud.trotter.log.gig.domain.analytics.DailyEarnings
 import cloud.trotter.log.gig.domain.analytics.EarningsHeatmap
 import cloud.trotter.log.gig.domain.analytics.EarningsHeatmapCalculator
 import cloud.trotter.log.gig.domain.analytics.EarningsHeatmapCell
@@ -42,6 +41,7 @@ import cloud.trotter.log.gig.ui.main.analytics.day.DayUiState
 import cloud.trotter.log.gig.ui.main.analytics.month.MonthUiState
 import cloud.trotter.log.gig.ui.main.analytics.shifts.ShiftsUiState
 import cloud.trotter.log.gig.ui.main.dashboard.DashboardUiState
+import cloud.trotter.log.gig.ui.main.dashboard.HomeWeek
 import cloud.trotter.log.gig.ui.main.playbook.PlaybookUiState
 import cloud.trotter.log.gig.R
 import java.time.Clock
@@ -112,14 +112,6 @@ internal object ScreenshotData {
         nonFuelCost = 6.30,
         grossSources = GrossSources(61.25, 1, 0.0, 0, 0.0, 0, 0.0, 0, 0.0, 0, 0, 3.00),
     )
-
-    /** Monday to Sunday of this week; Thursday on has not happened yet. */
-    val weekDailyEarnings: List<DailyEarnings> =
-        (listOf(Triple(171.40, 131.20, 16), Triple(194.85, 147.60, 19), Triple(64.25, 49.70, 6)) +
-            List(4) { Triple(0.0, 0.0, 0) })
-            .mapIndexed { day, (gross, net, deliveries) ->
-                DailyEarnings(weekStart.plusDays(day.toLong()), gross, net, deliveries)
-            }
 
     // ── The lifetime record: heatmap, stores ────────────────────────────
 
@@ -275,7 +267,7 @@ internal object ScreenshotData {
 
     // ── Screen states ───────────────────────────────────────────────────
 
-    /** Home ready and offline, as the ViewModel projects it ("Ready for a shift"). */
+    /** Home ready and offline, as the ViewModel projects it ("Ready for a shift"); Monday's shift has a check. */
     fun dashboard(isFirstRun: Boolean = false) = DashboardUiState(
         isFirstRun = isFirstRun,
         statusText = R.string.dashboard_status_ready,
@@ -283,9 +275,17 @@ internal object ScreenshotData {
         today = today,
         todayEconomics = todayEconomics,
         heatmap = heatmap,
-        weekEconomics = week,
-        previousWeekEconomics = previousWeek,
-        weekDailyEarnings = weekDailyEarnings,
+        week = HomeWeek(
+            loaded = true,
+            earned = week.grossEarnings,
+            comparison = RecapComparisons.of(
+                RecapDays.of(weekStart, today, weekFacts),
+                RecapDays.of(weekStart.minusWeeks(1), today, lastWeekFacts),
+                RecapMeasure.EARNED,
+                shiftRunning = false,
+            ),
+            shiftsToCheck = listOf(mondayCheck),
+        ),
         weeklyPlan = plan,
         sessionStartedAt = null,
     )
@@ -320,10 +320,12 @@ internal object ScreenshotData {
     /** Recap mid-week: today's shift is running, so the comparison waits; Monday's shift has a check. */
     fun recap(): AnalyticsUiState = recapOn(AnalyticsWindowSelection.DEFAULT.resolve(today), weekFacts, lastWeekFacts, running = true)
         .copy(
-            shiftsToCheck = listOf(
-                ShiftToCheck(weekStart, weekFacts.first().shifts.single(), listOf(ShiftCheck.NoDelivery(offerEventSequenceId = 77))),
-            ),
+            shiftsToCheck = listOf(mondayCheck),
         )
+
+    /** Monday's shift: an accepted offer with no delivery recorded. */
+    private val mondayCheck: ShiftToCheck
+        get() = ShiftToCheck(weekStart, weekFacts.first().shifts.single(), listOf(ShiftCheck.NoDelivery(offerEventSequenceId = 77)))
 
     /** Last week seen from today: every day has happened, so the comparison covers all seven. */
     fun recapPastWeek(): AnalyticsUiState =

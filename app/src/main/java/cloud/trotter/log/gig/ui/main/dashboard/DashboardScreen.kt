@@ -35,8 +35,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import cloud.trotter.log.gig.R
-import cloud.trotter.log.gig.domain.analytics.OrphanOfferGroup
-import cloud.trotter.log.gig.domain.analytics.PeriodEconomics
 import cloud.trotter.log.gig.core.designsystem.component.AppCard
 import cloud.trotter.log.gig.feature.dashboard.components.DashboardRow
 import cloud.trotter.log.gig.feature.dashboard.components.DashboardRowTitle
@@ -44,12 +42,8 @@ import cloud.trotter.log.gig.feature.dashboard.components.DashingStatusRow
 import cloud.trotter.log.gig.feature.dashboard.components.StatusCard
 import cloud.trotter.log.gig.feature.dashboard.components.TodayCard
 import cloud.trotter.log.gig.feature.dashboard.components.TodayHeader
-import cloud.trotter.log.gig.feature.dashboard.components.WeekCard
 import cloud.trotter.log.gig.ui.components.HowNumbersWorkFooter
 import cloud.trotter.log.gig.ui.components.LoadingBody
-import cloud.trotter.log.gig.ui.main.analytics.ReviewItem
-import cloud.trotter.log.gig.ui.main.analytics.ReviewList
-import cloud.trotter.log.gig.ui.main.analytics.reviewTexts
 import cloud.trotter.log.gig.ui.main.setup.consent.FrontDoorHost
 import cloud.trotter.log.gig.ui.main.setup.permissions.PermissionType
 import cloud.trotter.log.gig.ui.main.setup.permissions.PermissionsBottomSheet
@@ -63,8 +57,8 @@ import cloud.trotter.log.gig.feature.dashboard.R as DashboardR
  * Top to bottom: the "Home" title bar with the Settings gear (#1447) · a recognition card per open
  * incident, at the top, in every state but loading (#1560) · header (date · live clock · status pill) ·
  * **Today** (kept, the four supporting figures, a hairline, then today's plan strip) ·
- * **This week** (net + delta + sparkline + `Recap →`, the weekly-plan pointer, the review items —
- * three hairline rows of one card) · the Ratings row · the shared **"How these numbers work"**
+ * **This week** ([HomeWeekCard]: Earned and Recap's comparison, the weekly-plan pointer, a shift to
+ * check — hairline rows of one card) · the Ratings row · the shared **"How these numbers work"**
  * footer, the screen's single disclosure affordance (#1024 rule 2). Analytics and Playbook are the
  * bottom bar's other two tabs (#1447), so Home no longer carries entry tiles for them.
  *
@@ -72,17 +66,15 @@ import cloud.trotter.log.gig.feature.dashboard.R as DashboardR
  * ViewModel. #1024 D added no read: the merge is subtraction and re-composition of surfaces that already shipped.
  *
  * The host stays in `:app` (nav start destination, the `Screen` route table, the `:app`-owned
- * permission/consent sheets); the presentational blocks live in `:feature:dashboard`. The one
- * deliberate exception is the review rows, which are driven by the analytics hub's own
- * [reviewItems] — the flag rules and their copy have one owner in `:app`, and duplicating them into a
- * feature module to satisfy placement would be exactly the divergence Principle 5 exists to prevent.
- * They are handed to [WeekCard] as a slot, which is what lets the row sit inside the week card
- * without the feature module ever seeing an `:app` type.
+ * permission/consent sheets); the presentational blocks live in `:feature:dashboard`. The week card's
+ * figures and its shift to check are Recap's copy, owned in `:app`, so [HomeWeekCard] hands them to the
+ * feature module's card as slots.
  */
 @Composable
 fun DashboardScreen(
     viewModel: DashboardViewModel = hiltViewModel(),
     onOpenAnalytics: () -> Unit,
+    onOpenShift: (sessionId: String, row: String?) -> Unit,
     onOpenPlan: () -> Unit,
     onOpenRatings: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -92,16 +84,23 @@ fun DashboardScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
 
-    // `Recap →` and every review-item action land on the same place: the Analytics hub, anchored on
-    // the week Home was just describing, opened fresh (#1447). The selection write is ordered BEFORE
-    // the navigation so the hub opens already on that window rather than flickering through its last one.
-    // Remembered so it is a STABLE lambda: the review section keys its slot on it, and a fresh
-    // instance every recomposition would defeat that memo.
+    // The week card opens Recap on this week, fresh (#1447); a shift to check opens its page on Recap's stack, over
+    // the same week. The week is written BEFORE the navigation so Recap opens already on it rather than flickering
+    // through its last one. Remembered so they are STABLE lambdas: the check row's slot keys on them.
     val openWeekRecap: () -> Unit = remember(scope, viewModel, onOpenAnalytics) {
         {
             scope.launch {
                 viewModel.selectWeekRecapWindow()
                 onOpenAnalytics()
+            }
+            Unit
+        }
+    }
+    val openWeekShift: (String, String?) -> Unit = remember(scope, viewModel, onOpenShift) {
+        { sessionId: String, row: String? ->
+            scope.launch {
+                viewModel.selectWeekRecapWindow()
+                onOpenShift(sessionId, row)
             }
             Unit
         }
@@ -177,6 +176,8 @@ fun DashboardScreen(
         onOpenRatings = onOpenRatings,
         onOpenSettings = onOpenSettings,
         onEndShift = { endShiftForm = EndShiftForm.opening(endShiftCandidates) },
+        onOpenShift = openWeekShift,
+        onRetryWeek = viewModel::retryWeek,
     )
 }
 
@@ -203,6 +204,8 @@ internal fun DashboardBody(
     onOpenRatings: () -> Unit,
     onOpenSettings: () -> Unit,
     onEndShift: () -> Unit = {},
+    onOpenShift: (sessionId: String, row: String?) -> Unit = { _, _ -> },
+    onRetryWeek: () -> Unit = {},
 ) {
     // #1533: offered whenever any shift is live, the permission gate included (design D5).
     val endShift = onEndShift.takeIf { uiState.endShiftCandidates.isNotEmpty() }
@@ -299,21 +302,16 @@ internal fun DashboardBody(
                     )
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    // BLOCK 2 — the week: recap, plan pointer, review items (D4). The plan row
-                    // renders only with a saved plan and the review row only with a raised flag —
-                    // both are decided by the data, not by a placeholder.
-                    WeekCard(
-                        economics = uiState.weekEconomics,
-                        previousEconomics = uiState.previousWeekEconomics,
-                        dailyEarnings = uiState.weekDailyEarnings,
+                    // BLOCK 2 — the week: Earned and its comparison, the plan pointer, a shift to check.
+                    // The plan row renders only with a saved plan and the check row only when a shift
+                    // needs one — both are decided by the data, not by a placeholder.
+                    HomeWeekCard(
+                        week = uiState.week,
                         plan = uiState.weeklyPlan,
                         onOpenRecap = onOpenRecap,
                         onOpenPlan = onOpenPlan,
-                        reviewContent = rememberReviewSlot(
-                            economics = uiState.weekEconomics,
-                            orphanOfferGroups = uiState.orphanOfferGroups,
-                            onOpen = onOpenRecap,
-                        ),
+                        onOpenShift = onOpenShift,
+                        onRetry = onRetryWeek,
                     )
                     Spacer(modifier = Modifier.height(16.dp))
 
@@ -336,45 +334,6 @@ internal fun DashboardBody(
                 }
             }
         }
-    }
-}
-
-/**
- * The week's data-quality chores as the week card's third row (#1024 D4) — or `null` when the week is
- * clean, which is what keeps the hairline from hanging over an empty section.
- *
- * **Copy in, one affordance out.** The flags, their thresholds and their wording stay owned by the
- * analytics hub ([reviewTexts] resolves the copy, [ReviewList] renders it — Home re-implements
- * neither). What Home changes is only the affordance: the hub's rows open the assign/attest dialogs
- * in place, which live on the Money tab together with the orphan lists they mutate. Home has no
- * standing to host those flows, so it reads the action-FREE resolver and wraps the list in ONE honest
- * affordance — open the place that owns the fix. Structurally it cannot receive a per-row action it
- * would have to strip.
- *
- * The slot lambda is remembered on the resolved rows so a recomposition that changed nothing about
- * the week does not hand [WeekCard] a new composable to run.
- */
-@Composable
-private fun rememberReviewSlot(
-    economics: PeriodEconomics,
-    orphanOfferGroups: List<OrphanOfferGroup>,
-    onOpen: () -> Unit,
-): (@Composable () -> Unit)? {
-    val items = reviewTexts(economics = economics, orphanOfferGroups = orphanOfferGroups)
-    return remember(items, onOpen) {
-        if (items.isEmpty()) null else ({ ReviewRow(items = items, onOpen = onOpen) })
-    }
-}
-
-/** `NEEDS A LOOK (2)` over the hub's own rendered rows, with one `Review →` for the section. */
-@Composable
-private fun ReviewRow(items: List<ReviewItem>, onOpen: () -> Unit) {
-    DashboardRow(
-        actionLabel = stringResource(R.string.dashboard_review_action),
-        onClick = onOpen,
-        actionAlignment = Alignment.Top,
-    ) {
-        ReviewList(items = items)
     }
 }
 

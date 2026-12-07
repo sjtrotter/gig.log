@@ -19,7 +19,6 @@ import cloud.trotter.log.gig.R
 import cloud.trotter.log.gig.core.designsystem.component.AppCard
 import cloud.trotter.log.gig.ui.components.HairlineDivider
 import cloud.trotter.log.gig.core.designsystem.theme.AppTheme
-import cloud.trotter.log.gig.domain.analytics.OrphanOfferGroup
 import cloud.trotter.log.gig.domain.analytics.PeriodEconomics
 import cloud.trotter.log.gig.domain.format.Formats
 
@@ -42,14 +41,13 @@ internal data class ReviewAction(val label: String, val onClick: () -> Unit)
 
 /**
  * Which review flags a window raises, and in what order (#973) — pure, Compose-free, so the *gating*
- * can be proved without rendering (the [NetDelta] precedent). The copy that
- * describes each flag is a separate concern and lives in [reviewItems].
+ * can be proved without rendering. The copy that describes each flag is a separate concern and lives
+ * in [reviewItems].
  *
- * Every threshold here is carried over unchanged from the four standalone callouts this card
- * consolidated: the same money epsilon, the same COUNT gate on the "(No session)" bucket (a pay-less
- * orphan is still a categorizable item), and the same still-OWED gate on the orphan offers (#810 B2
- * F3 — a fully-resolved group stays reachable in the dialog for undo but no longer raises the flag).
- * Consolidation is a layout change; no flag was added, dropped, or re-thresholded.
+ * Every threshold here is carried over unchanged from the standalone callouts this card consolidated:
+ * the same money epsilon and the same COUNT gate on the "(No session)" bucket (a pay-less orphan is
+ * still a categorizable item). Accepted offers with no delivery are a shift check (#1517), judged by
+ * `ShiftChecks` alone, so no flag here counts them.
  */
 internal object ReviewFlags {
 
@@ -63,46 +61,26 @@ internal object ReviewFlags {
 
         /** The "(No session)" bucket (#660) — deliveries not tied to any dash. Actionable. */
         NO_SESSION,
-
-        /** Accepted offers with no matching delivery (#810 B2). Home's copy only; the shift page decides them (#1517). */
-        ORPHAN_OFFERS,
     }
 
-    fun of(economics: PeriodEconomics, orphanOfferGroups: List<OrphanOfferGroup>): List<Flag> = buildList {
+    fun of(economics: PeriodEconomics): List<Flag> = buildList {
         if (economics.unattributedPay > UNATTRIBUTED_EPSILON) add(Flag.UNATTRIBUTED)
         if (economics.overAttributedPay > UNATTRIBUTED_EPSILON) add(Flag.OVER_ATTRIBUTED)
         if (economics.noSessionDeliveries > 0) add(Flag.NO_SESSION)
-        if (orphanOfferGroups.sumOf { it.owedRemaining } > 0) add(Flag.ORPHAN_OFFERS)
     }
 }
 
 /**
- * The window's review rows **as copy only** — text and severity, never an affordance (#1024 D4).
- *
- * This is the resolver Home uses. Home cannot honour the hub's in-place assign/attest dialogs (they
- * live on the Money tab with the orphan lists they mutate), so it must not be *able* to receive an
- * action it would have to strip or, worse, render as a promise it can't keep. Splitting the resolver
- * makes that structural rather than a discipline the next caller has to remember: the copy has one
- * owner, and [ReviewAction] is the hub card's own layer on top of it.
- */
-@Composable
-internal fun reviewTexts(
-    economics: PeriodEconomics,
-    orphanOfferGroups: List<OrphanOfferGroup>,
-): List<ReviewItem> = reviewRows(economics, orphanOfferGroups).map { it.second }
-
-/**
  * The window's review rows: [ReviewFlags.of] decides WHICH, [reviewRows] resolves each one's copy,
- * and this attaches the hub's own in-place actions. Accepted offers with no delivery are decided on the
- * shift page (#1517), so the hub raises no orphan-offer row.
+ * and this attaches the hub's own in-place actions.
  */
 @Composable
 internal fun reviewItems(
     economics: PeriodEconomics,
     onOpenNoSession: () -> Unit,
-): List<ReviewItem> = reviewRows(economics, emptyList()).map { (flag, item) ->
+): List<ReviewItem> = reviewRows(economics).map { (flag, item) ->
     when (flag) {
-        ReviewFlags.Flag.UNATTRIBUTED, ReviewFlags.Flag.OVER_ATTRIBUTED, ReviewFlags.Flag.ORPHAN_OFFERS -> item
+        ReviewFlags.Flag.UNATTRIBUTED, ReviewFlags.Flag.OVER_ATTRIBUTED -> item
         ReviewFlags.Flag.NO_SESSION -> item.copy(
             action = ReviewAction(
                 label = stringResource(R.string.money_tab_no_session_callout_click_label),
@@ -114,48 +92,40 @@ internal fun reviewItems(
 
 /** Each raised flag paired with its copy — the one place a flag's wording is resolved. */
 @Composable
-private fun reviewRows(
-    economics: PeriodEconomics,
-    orphanOfferGroups: List<OrphanOfferGroup>,
-): List<Pair<ReviewFlags.Flag, ReviewItem>> = ReviewFlags.of(economics, orphanOfferGroups).map { flag ->
-    flag to when (flag) {
-        ReviewFlags.Flag.UNATTRIBUTED -> ReviewItem(
-            text = stringResource(
-                R.string.money_tab_unattributed_callout_format,
-                Formats.money(economics.unattributedPay),
-            ),
-        )
-        // An over-count is a stronger signal than an unattributed bonus/adjustment — the tone the
-        // standalone callout carried via badBg.
-        ReviewFlags.Flag.OVER_ATTRIBUTED -> ReviewItem(
-            text = stringResource(
-                R.string.money_tab_over_attributed_callout_format,
-                Formats.money(economics.overAttributedPay),
-            ),
-            severe = true,
-        )
-        // Already inside BOTH gross and net (#660 piece 1), so this row is the visible data-quality
-        // signal, not a missing figure. Tapping opens the categorize flow, which heals the overlap.
-        ReviewFlags.Flag.NO_SESSION -> ReviewItem(
-            text = stringResource(
-                R.string.money_tab_no_session_callout_format,
-                Formats.money(economics.noSessionPay),
-                Formats.commaInt(economics.noSessionDeliveries),
-                if (economics.noSessionDeliveries == 1) {
-                    stringResource(R.string.time_tab_delivery_singular)
-                } else {
-                    stringResource(R.string.time_tab_delivery_plural)
-                },
-            ),
-        )
-        ReviewFlags.Flag.ORPHAN_OFFERS -> ReviewItem(
-            text = stringResource(
-                R.string.money_tab_orphan_offers_callout_format,
-                Formats.commaInt(orphanOfferGroups.sumOf { it.owedRemaining }),
-            ),
-        )
+private fun reviewRows(economics: PeriodEconomics): List<Pair<ReviewFlags.Flag, ReviewItem>> =
+    ReviewFlags.of(economics).map { flag ->
+        flag to when (flag) {
+            ReviewFlags.Flag.UNATTRIBUTED -> ReviewItem(
+                text = stringResource(
+                    R.string.money_tab_unattributed_callout_format,
+                    Formats.money(economics.unattributedPay),
+                ),
+            )
+            // An over-count is a stronger signal than an unattributed bonus/adjustment — the tone the
+            // standalone callout carried via badBg.
+            ReviewFlags.Flag.OVER_ATTRIBUTED -> ReviewItem(
+                text = stringResource(
+                    R.string.money_tab_over_attributed_callout_format,
+                    Formats.money(economics.overAttributedPay),
+                ),
+                severe = true,
+            )
+            // Already inside BOTH gross and net (#660 piece 1), so this row is the visible data-quality
+            // signal, not a missing figure. Tapping opens the categorize flow, which heals the overlap.
+            ReviewFlags.Flag.NO_SESSION -> ReviewItem(
+                text = stringResource(
+                    R.string.money_tab_no_session_callout_format,
+                    Formats.money(economics.noSessionPay),
+                    Formats.commaInt(economics.noSessionDeliveries),
+                    if (economics.noSessionDeliveries == 1) {
+                        stringResource(R.string.time_tab_delivery_singular)
+                    } else {
+                        stringResource(R.string.time_tab_delivery_plural)
+                    },
+                ),
+            )
+        }
     }
-}
 
 /**
  * "Needs a look (2)" (#973 / brief §4.2) — the consolidated review card, a **hairline row list** since
@@ -163,8 +133,8 @@ private fun reviewRows(
  * as one list of chores, which is what they are, and dividers are what make a list look like one.
  * Renders nothing at all when the window is clean.
  *
- * Presentation only: the flags, their thresholds, their copy and their actions are untouched — Home
- * reuses [reviewItems]/[ReviewFlags] verbatim (#977), so this file stays the one owner of all three.
+ * Presentation only: this file is the one owner of the flags, their thresholds, their copy and
+ * their actions.
  */
 @Composable
 internal fun NeedsALookCard(items: List<ReviewItem>, modifier: Modifier = Modifier) {
@@ -174,15 +144,7 @@ internal fun NeedsALookCard(items: List<ReviewItem>, modifier: Modifier = Modifi
     }
 }
 
-/**
- * The card's contents WITHOUT its container (#1024 D4) — the count title over the flag rows.
- *
- * Extracted because Home renders the same list as a hairline row inside its merged week card rather
- * than as a card of its own. The count-title format, the warn header tone and the severe→bad row tone
- * therefore have ONE owner across both surfaces; two copies of "what a review row looks like" is
- * precisely the drift Principle 5 exists to prevent, and this one would have had to be kept in step
- * across a module boundary.
- */
+/** The card's contents without its container: the count title over the flag rows. */
 @Composable
 internal fun ReviewList(items: List<ReviewItem>, modifier: Modifier = Modifier) {
     if (items.isEmpty()) return

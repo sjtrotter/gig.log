@@ -77,6 +77,7 @@ private fun MainScreen(route: String, actions: MainNavActions) {
         // --- The three tabs ---
         Screen.Dashboard.route -> DashboardScreen(
             onOpenAnalytics = actions::openRecap,
+            onOpenShift = actions::openRecapShift,
             onOpenPlan = actions::openPlan,
             onOpenRatings = actions::openRatings,
             onOpenSettings = actions::openSettings,

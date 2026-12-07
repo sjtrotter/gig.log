@@ -74,4 +74,7 @@
     <string name="spending_none">Nada registrado</string>
     <string name="spending_log">Registrar gasto</string>
     <string name="spending_could_not_load_what">los gastos</string>
+    <string name="home_week_no_shifts">Sin turnos esta semana</string>
+    <string name="home_week_could_not_load_what">esta semana</string>
+    <string name="home_week_check_action">Revisar</string>
 </resources>

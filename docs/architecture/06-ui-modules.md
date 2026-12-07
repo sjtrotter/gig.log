@@ -56,8 +56,8 @@ editor family, and the Dashboard-hosted `setup/consent/` #843 + `setup/permissio
 
 `:feature:dashboard` (#97, reshaped by #977/#981/#1024 — Home's presentational composables
 over the shared `DashboardRow` vocabulary, pure data-in/lambdas-out over `:domain` +
-`:core:designsystem`; Home's review rows are the hub's own `reviewTexts`/`ReviewList` reused from
-`:app` as a composable slot, so flag thresholds/copy keep ONE owner, and `DashboardScreen`/
+`:core:designsystem`; the week card's figures and its shift-to-check row are Recap's copy, composed in
+`:app` by `HomeWeekCard` and handed to `WeekCard` as slots, so that copy keeps ONE owner, and `DashboardScreen`/
 `DashboardViewModel`/`DashboardUiState` stay in `:app`; Home's recognition card (#1560,
 `RecognitionIncidentCard`) lives in `:app` beside `RecognitionHealthNotifier` because
 `RecognitionNoticeCopy` is the one owner of the copy both render);

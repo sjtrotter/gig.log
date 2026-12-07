@@ -7,10 +7,10 @@ import cloud.trotter.log.gig.domain.analytics.DeliveryRecord
 import cloud.trotter.log.gig.domain.analytics.PeriodEconomics
 import cloud.trotter.log.gig.domain.analytics.RecordsStatus
 import cloud.trotter.log.gig.domain.analytics.checks.ShiftCheck
-import cloud.trotter.log.gig.domain.analytics.recap.DayMark
 import cloud.trotter.log.gig.domain.analytics.recap.DayShift
 import cloud.trotter.log.gig.domain.analytics.recap.RecapComparison
 import cloud.trotter.log.gig.domain.analytics.recap.RecapDay
+import cloud.trotter.log.gig.domain.analytics.recap.RecapDays
 import cloud.trotter.log.gig.domain.analytics.recap.RecapMeasure
 import java.time.LocalDate
 
@@ -66,7 +66,7 @@ data class AnalyticsUiState(
 
     /** No shift and no delivery this week, with shifts recorded before. */
     val weekOff: Boolean
-        get() = anyShift && days.all { it.mark == DayMark.NO_SHIFT || it.mark == DayMark.AHEAD }
+        get() = anyShift && RecapDays.noShift(days)
 
     /** The week's total for the switch. */
     val total: Double get() = economics.valueOf(measure)

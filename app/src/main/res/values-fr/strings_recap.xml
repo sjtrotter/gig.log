@@ -74,4 +74,7 @@
     <string name="spending_none">Rien d\'enregistré</string>
     <string name="spending_log">Enregistrer une dépense</string>
     <string name="spending_could_not_load_what">les dépenses</string>
+    <string name="home_week_no_shifts">Aucun service cette semaine</string>
+    <string name="home_week_could_not_load_what">cette semaine</string>
+    <string name="home_week_check_action">Vérifier</string>
 </resources>
