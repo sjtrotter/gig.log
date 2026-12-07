@@ -419,34 +419,41 @@ class DashboardViewModelTest {
             assertEquals(R.string.dashboard_status_looking_for_offers, ui.statusText)
             assertEquals(HomeRecordsRead.LOADING, ui.todayRead)
             assertFalse(ui.week.loaded)
+            // End shift is offered while the activity read is pending; the read only adds the last activity.
+            val candidate = ui.endShiftCandidates.single()
+            assertEquals("s1", candidate.sessionId)
+            assertNull(candidate.lastActivityAt)
         }
     }
 
     /**
-     * #1448: a failing status or activity read is contained in its owner (status falls back to UP_TO_DATE, the
-     * end-shift candidates to empty), Home keeps emitting, and a card's Retry still reads again.
+     * #1448: a records status that cannot be read fails both cards (never a guess at UP_TO_DATE); a failed activity
+     * read leaves End shift offered without the last activity. Home keeps emitting, and each Retry reads again.
      */
     @Test
-    fun `failing status and activity reads do not end Home, and Retry still works`() = runTest {
+    fun `failing status and activity reads fail their owners, not Home, and Retry still works`() = runTest {
         val state = MutableStateFlow(onlineState())
         whenever(stateManager.state).thenReturn(state)
         whenever(appStateRepository.isFirstRun).thenReturn(flowOf(false))
         statusSource = { flow<RecordsStatus> { throw IllegalStateException("status failed") } }
         activityRead = { flow<Long?> { throw IllegalStateException("activity failed") } }
-        todaySource = { flow<PeriodEconomics> { throw IllegalStateException("read failed") } }
 
         runWithViewModel { viewModel ->
             val ui = viewModel.uiState.value
             assertEquals(false, ui.isFirstRun)
-            assertTrue(ui.endShiftCandidates.isEmpty())
             assertEquals(HomeRecordsRead.FAILED, ui.todayRead)
-            assertTrue(ui.week.loaded)
-            assertEquals(RecordsStatus.UP_TO_DATE, ui.week.records)
+            assertTrue(ui.week.failed)
+            val candidate = ui.endShiftCandidates.single()
+            assertEquals("s1", candidate.sessionId)
+            assertNull(candidate.lastActivityAt)
 
-            todaySource = { flowOf(economics(net = 55.0)) }
+            statusSource = { recordsStatus }
             viewModel.retryToday()
+            viewModel.retryWeek()
             testScheduler.runCurrent()
             assertEquals(HomeRecordsRead.LOADED, viewModel.uiState.value.todayRead)
+            assertTrue(viewModel.uiState.value.week.loaded)
+            assertFalse(viewModel.uiState.value.week.failed)
 
             state.value = offlineState()
             testScheduler.runCurrent()

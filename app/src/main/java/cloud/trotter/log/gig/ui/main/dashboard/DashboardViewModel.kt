@@ -107,16 +107,6 @@ class DashboardViewModel @Inject constructor(
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    /**
-     * The records status both record cards join. A failed status read falls back to UP_TO_DATE with one WARN, so it
-     * never fails a card or Home.
-     */
-    private val recordsStatus: kotlinx.coroutines.flow.Flow<RecordsStatus> = recordsStatusRepository.status
-        .catch { e ->
-            warnReadFailed("records status", e)
-            emit(RecordsStatus.UP_TO_DATE)
-        }
-
     private val running = stateManager.state.map { shiftRunning(it) }.distinctUntilChanged()
 
     /** Bumped by [retryWeek]; every bump re-subscribes the week card's reads. */
@@ -126,7 +116,8 @@ class DashboardViewModel @Inject constructor(
      * The week card: this week's Earned, and the comparison and shifts to check from [RecapWeekReader], the reader
      * Recap uses. The comparison waits while a shift runs ([shiftRunning], Recap's owner of that rule), and re-emits
      * when the shift starts or ends. The card loads and fails on its own, so a failed week read leaves the rest of
-     * Home standing.
+     * Home standing. The records status is one of its reads: a status that cannot be read fails the card rather than
+     * show figures that may be half rebuilt.
      */
     private val week: StateFlow<HomeWeek> = weekAttempts.flatMapLatest { _ ->
         today.flatMapLatest { day ->
@@ -145,13 +136,12 @@ class DashboardViewModel @Inject constructor(
                 )
             }
         }
+            .combine(recordsStatusRepository.status) { state, records -> state.copy(records = records) }
             .onStart { emit(HomeWeek()) }
             .catch { e ->
                 warnReadFailed("week", e)
                 emit(HomeWeek(failed = true))
             }
-            // Joined after the reads' catch, so a failed read keeps the real status.
-            .combine(recordsStatus) { state, records -> state.copy(records = records) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeWeek())
 
     /** Bumped by [retryToday]; every bump re-subscribes the Today card's reads. */
@@ -159,7 +149,8 @@ class DashboardViewModel @Inject constructor(
 
     /**
      * The Today card's reads, or how they stand: loading, failed, then loaded with the records status beside them.
-     * Held as a StateFlow so the live state never waits for them, and a return to Home keeps the last figures until
+     * The status is one of the card's reads: one that cannot be read fails the card, so figures that may be half
+     * rebuilt never show. Held as a StateFlow so the live state never waits for them, and a return to Home keeps the last figures until
      * the reads answer again.
      */
     private val todayRecords: StateFlow<TodayRecords> = todayAttempts.flatMapLatest { attempt ->
@@ -168,14 +159,13 @@ class DashboardViewModel @Inject constructor(
             // repository's own midnight re-anchoring, not a window pinned at collection time.
             analyticsRepository.periodEconomics(AnalyticsPeriod.TODAY),
             analyticsRepository.earningsHeatmap(),
-        ) { economics, heatmap -> TodayRecords(HomeRecordsRead.LOADED, economics, heatmap) }
+            recordsStatusRepository.status,
+        ) { economics, heatmap, status -> TodayRecords(HomeRecordsRead.LOADED, economics, heatmap, status) }
             .onStart { if (attempt > 0) emit(TodayRecords()) }
             .catch { e ->
                 warnReadFailed("today", e)
                 emit(TodayRecords(HomeRecordsRead.FAILED))
             }
-            // Joined after the reads' catch, so a failed read keeps the real status.
-            .combine(recordsStatus) { records, status -> records.copy(status = status) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TodayRecords())
 
     /** UDF intent: the Today card's Retry. */
@@ -196,8 +186,9 @@ class DashboardViewModel @Inject constructor(
 
     /**
      * #1533: every live shift (any platform, any mode, any day), each with its last recorded activity from
-     * the read model. Re-subscribes only when the set of shifts changes, not on every state emission. Empty until
-     * the activity reads answer, and empty with one WARN when one fails, until the set of shifts changes (#1448).
+     * the read model. Re-subscribes only when the set of shifts changes, not on every state emission. The shifts the
+     * state knows are candidates at once; the activity reads only add `lastActivityAt`, and a failed one leaves the
+     * candidates without it, with one WARN (#1448).
      */
     private val endShiftCandidates: StateFlow<List<EndShiftCandidate>> = stateManager.state
         .map { state -> state.regions.platforms.values.mapNotNull(EndShiftCandidate::of) }
@@ -208,10 +199,12 @@ class DashboardViewModel @Inject constructor(
             } else {
                 combine(shifts.map { shift ->
                     analyticsRepository.shiftLastActivityAt(shift.sessionId).map { shift.copy(lastActivityAt = it) }
-                }) { it.toList() }.catch { e ->
-                    warnReadFailed("shift activity", e)
-                    emit(emptyList())
-                }
+                }) { it.toList() }
+                    .onStart { emit(shifts) }
+                    .catch { e ->
+                        warnReadFailed("shift activity", e)
+                        emit(shifts)
+                    }
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())

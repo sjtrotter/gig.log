@@ -19,6 +19,7 @@ import cloud.trotter.log.gig.domain.format.Formats
 import cloud.trotter.log.gig.ui.main.dashboard.DashboardBody
 import cloud.trotter.log.gig.ui.main.dashboard.DashboardUiState
 import cloud.trotter.log.gig.ui.main.dashboard.HomeRecordsRead
+import cloud.trotter.log.gig.ui.main.dashboard.HomeWeek
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -96,6 +97,20 @@ class DashboardStatesTest {
 
         compose.onNodeWithText(string(DesignR.string.app_retry)).performClick()
         assertEquals(1, retries)
+    }
+
+    /** #1448: a records status that cannot be read fails both cards; neither shows a figure. */
+    @Test fun `an unreadable records status fails both cards with Retry and shows no money`() {
+        val home = ScreenshotData.dashboard()
+        show(home.copy(todayRead = HomeRecordsRead.FAILED, week = HomeWeek(failed = true), weeklyPlan = null))
+        compose.onNodeWithText(
+            string(DesignR.string.app_could_not_load, string(R.string.home_today_could_not_load_what)),
+        ).assertExists()
+        compose.onNodeWithText(
+            string(DesignR.string.app_could_not_load, string(R.string.home_week_could_not_load_what)),
+        ).assertExists()
+        compose.onAllNodesWithText(string(DesignR.string.app_retry)).assertCountEquals(2)
+        compose.onAllNodesWithText("$", substring = true).assertCountEquals(0)
     }
 
     @Test fun `a day with nothing recorded says so instead of zeros`() {

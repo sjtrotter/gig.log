@@ -1707,9 +1707,11 @@ The Today card's reads (today's economics, the heatmap) ride `DashboardViewModel
 `DashboardUiState.todayRead` (`HomeRecordsRead`) and `todayRecords` decide its placeholder, Couldn't load, Rebuilding or
 the card; the Updating line under the title bar follows `todayRecords`. A day with nothing recorded (no delivery, no
 online time, no pay) says so in place of its figure; Today keeps its figures while a shift is live. Every read Home joins is held
-behind a default and contained in its owner, so `uiState` never waits on a record read or ends: a failed records
-status falls back to UP_TO_DATE, failed shift-activity reads leave no end-shift candidates until the set of shifts
-changes, a failed plan read is no plan, each with one WARN naming the read and the exception class only.
+behind a default and contained in its owner, so `uiState` never waits on a record read or ends. The records status is
+one of each card's reads: a status that cannot be read fails both cards (Couldn't load and Retry), never a guess at
+UP_TO_DATE. The end-shift candidates are the shifts the state knows, at once; a failed shift-activity read leaves them
+without `lastActivityAt`. A failed plan read is no plan. Each failure logs one WARN naming the read and the exception
+class only.
 
 ## Database safety posture (`:core:database`)
 
