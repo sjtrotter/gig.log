@@ -145,10 +145,14 @@ whether it was clearable or ongoing, its channel id and Android's numeric remova
 
 `ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION` are used in one place:
 
-- **The on-device odometer** (`core/location`, `OdometerEffectHandler`): GPS fixes are sampled **only while a dash
-  is active** and stop when the dash ends. Each fix is judged by `OdometerFixPolicy` (accuracy, speed and jump
-  limits) before it can move the mileage. A location is never written to a log line — a rejected fix is logged as
-  numbers and a reason, never as a coordinate (`domain/.../OdometerFixPolicy`).
+- **The on-device odometer** (`core/location`, `OdometerRecorder`, `OdometerGps`): GPS fixes are sampled **only while a
+  dash is active** and stop when the dash ends; the location permission is checked again before each start. Each fix
+  is judged by `OdometerFixPolicy` (accuracy, speed and jump limits) before it can move the mileage. A location is
+  never written to a log line — a rejected fix is logged as numbers and a reason, never as a coordinate
+  (`domain/.../OdometerFixPolicy`). While a dash is active the odometer writes one INFO line a minute per dash, and
+  one at each dash's start and end, to the app log and the shareable log (#917): the GPS odometer total and the
+  dash's starting total in meters, the app-made dash id, and whether GPS is collecting and whether it should be. No
+  coordinate, place or third-party text. The shareable log leaves the phone only in a bug report you export (§6).
 
 The gas-price refresh reads no location. The fuel price area (Settings > Costs, `FuelPriceRepository`) is either one
 the dasher picks (the `fuel_price_area` preference) or **Automatic**, the default (`fuel_price_area_auto`). With Auto
@@ -751,6 +755,12 @@ under `core/pipeline/`, the consent model under `docs/design/rule-capability-con
 
 ## Revision history
 
+- **r42 (2026-12-07)** — §2.4: the odometer's control moved out of the effect queue (#917), and it now writes its
+  readings to the app log and the shareable log: once a minute per active dash and at each dash's start and end, the
+  GPS odometer total and the dash's starting total in meters, the app-made dash id and two on/off flags. No
+  coordinate or place. The location permission is checked again before each GPS start. A new "Recording alerts"
+  notification channel (high importance) says when gig.log stops saving a shift, and its tap restarts the app; the
+  restart clears nothing. Receipts created under r41 retain that revision.
 - **r41 (2026-12-07)** — §3: on a recognized DoorDash chat screen, and on the recognized pickup and drop-off sheets
   that mask the chat box by its view id, a text box in a debug capture is masked together with everything drawn
   inside it, so a draft shown in a child element no longer stays raw; on the chat screens Android's editable flag

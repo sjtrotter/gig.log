@@ -339,6 +339,15 @@ since #1076 only so a live arm queued behind other effects does not stretch the 
 with `SESSION_END`, once listed beside these gaps, is CLOSED by #1078's absorb rule below; the re-based
 grace carries `absorbedRetireSince` across recovery, pinned by `StateManagerV2RecoveryHygieneTest`.)
 
+**The odometer follows installed states, not effects (#917).** `StateManagerV2` hands
+`OdometerArbiter.demand(state)` (the live session ids and whether GPS should run: any live session moving → on,
+every live session parked at an arrived task → paused, none → off; paused and grace-window sessions are live) to
+`OdometerControl.onStateInstalled` right after each live `_state.value` write, before the step's effects are
+enqueued, and once for the final restored state in `finishRestore` (`restored = true`), never for a replayed tail
+step. The level replaces the #438 B5 edge diff (`diffCrossPlatform`) and the first-live-observation recovery
+reconcile (`recoveryReconcilePending`), both removed with the four odometer effects. The call never suspends; the
+`:app` implementation queues each distinct demand on its own worker (§4).
+
 **A shift ended by hand (#1533).** When recognition misses a shift's end, the dasher ends it from Home's
 end-shift sheet. The sheet dispatches `Observation.UiInput(action = end_shift)` carrying `targetPlatform`,
 the `sessionId` it shows and the chosen `endAt`; the journal round-trips both new fields, so replay reproduces

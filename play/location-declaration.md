@@ -25,7 +25,7 @@ runs and stops when the shift ends. The store listing promotes this under "SHIFT
 - `ACCESS_FINE_LOCATION` and `ACCESS_COARSE_LOCATION` are declared in `app/src/main/AndroidManifest.xml`; the app
   declares no background location permission.
 - The odometer requests high-accuracy fixes every 5 seconds (at least 2 seconds and 5 metres apart,
-  `FusedLocationDataSource`), only while a shift is active (`OdometerEffectHandler`). `OdometerFixPolicy` judges each
+  `FusedLocationDataSource`), only while a shift is active (`OdometerRecorder`). `OdometerFixPolicy` judges each
   fix before it can move the mileage, and a rejected fix is logged as numbers and a reason, never as a coordinate.
 - The gas-price refresh reads no location: the driver picks a fuel price area in Settings > Costs.
 - On Automatic, the default fuel price area (#1687), the same shift fixes also pick the gas price area on the phone,
