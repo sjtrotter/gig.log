@@ -165,8 +165,14 @@ route changes animate through `ScreenTransitions` (fade through between tabs, sh
 reduced motion, #1524).
 Tab switches, parking (`popBackStack(root, inclusive, saveState)`) and fresh clears start only at a tab root and
 fail closed (WARN) elsewhere, so a parked tab is one lone root and no editor or draft is ever popped; a deep link off
-a root only pushes; Dashboard is never a saved-state key; never call `clearBackStack(String)` (in 2.9.7 it drops
-Dashboard's empty mapping and a later save then stacks another tab over Home). Recap's Earned / Est. Profit switch lives in its
+a root only pushes. A screen's exits carry its own back-stack entry id (`MainNavActions.back(origin)`,
+`backToRecap(origin)`) and run only while that entry is the current one and RESUMED, else they are dropped (WARN): a
+save that finishes after a deep link pushed over its screen, or during a predictive-back gesture, never closes another
+screen, and its write stays written; never match an exit by route, since one route can sit on the stack twice. An
+external link waits in `MainShellViewModel`'s pending slot until the current entry is RESUMED (`PendingRouteEffect`),
+because a transition or a gesture holds the entry at STARTED and a gesture's commit pops everything above the entry it
+captured; `routeTarget` then places it against the settled stack (#1494). Dashboard is never a saved-state key; never
+call `clearBackStack(String)` (in 2.9.7 it drops Dashboard's empty mapping and a later save then stacks another tab over Home). Recap's Earned / Est. Profit switch lives in its
 `SavedStateHandle`; its week is the persisted `AnalyticsWindowSelection`. The day page (`Screen.Day`,
 `analytics/day/{date}`), the Shifts list (`Screen.Shifts`, `analytics/shifts?week={week}`, an optional ISO Monday,
 absent = this week; `MainNavActions.openShifts(weekStart)`, from Recap's Shifts row at Recap's week), Spending
@@ -175,7 +181,7 @@ Recap's Spending row) and the shift
 page (`analytics/session/{sessionId}?row={row}`) are argument routes in `graphRoutes` only, pushed over Recap, never
 deep-link targets. So is the Month screen (`Screen.Month`, `analytics/month/{month}?measure={measure}`, `yyyy-MM` and
 a `RecapMeasure` name, default Earned; `MainNavActions.openMonth(month, measure)` from Recap's date picker); a Month
-row writes Recap's week, then `backToRecap()` pops to Recap. On Plan's stack, By weekday (`Screen.BestHoursByWeekday`,
+row writes Recap's week, then `backToRecap(origin)` pops to Recap. On Plan's stack, By weekday (`Screen.BestHoursByWeekday`,
 `plan/weekday`, the picked weekday in its `SavedStateHandle`) and Stores (`Screen.Stores`, `plan/stores`) are static
 routes in `graphRoutes` only, pushed by `MainNavActions.openBestHoursByWeekday()` / `openStores()` (#1513). The date picker (`RecapDatePickerButton`) has three
 contexts: Recap (Cancel, Week, Month; opens on the week's Monday, or today in this week), the Shifts list (Cancel,
