@@ -533,7 +533,10 @@ class ScreenshotsTest(private val theme: String) {
     // ── The offer heads-up notification ──────────────────────────────────
 
     @Suppress("DEPRECATION") // The Notification RemoteViews fields are the only window onto what SystemUI inflates.
-    @Test fun notificationOfferCompact() = notification("notification/offer-compact", offerNotification().contentView)
+    @Test fun notificationOfferCompact() = notification("notification/offer-compact", offerNotification().headsUpContentView)
+
+    @Suppress("DEPRECATION")
+    @Test fun notificationOfferCollapsed() = notification("notification/offer-collapsed", offerNotification().contentView)
 
     @Suppress("DEPRECATION")
     @Test fun notificationOfferExpanded() = notification("notification/offer-expanded", offerNotification().bigContentView)
