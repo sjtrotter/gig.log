@@ -8,7 +8,9 @@ import cloud.trotter.log.gig.GigLogApplication
 import cloud.trotter.log.gig.core.data.log.LogScrubber
 import cloud.trotter.log.gig.core.pipeline.SensitiveTextMarkers
 import cloud.trotter.log.gig.core.state.EffectExecutor
+import cloud.trotter.log.gig.core.state.LiveAppState
 import cloud.trotter.log.gig.core.state.MetadataProvider
+import cloud.trotter.log.gig.core.state.StateManagerV2
 import cloud.trotter.log.gig.domain.census.contributor.ShiftActivity
 import cloud.trotter.log.gig.domain.pipeline.LocaleBoundaryReporter
 import cloud.trotter.log.gig.domain.pipeline.RecognitionHealthReporter
@@ -68,6 +70,15 @@ object AppModule {
     @Singleton
     fun provideMetadataProvider(): MetadataProvider =
         MetadataProvider { GigLogApplication.createMetadata() }
+
+    /**
+     * #1239: the engine's read of the current state at dispatch. `dagger.Lazy` breaks the
+     * StateManagerV2 → EffectExecutor → SideEffectEngine construction cycle, as in `BubbleManager`.
+     */
+    @Provides
+    @Singleton
+    fun provideLiveAppState(stateManager: dagger.Lazy<StateManagerV2>): LiveAppState =
+        LiveAppState { stateManager.get().state.value }
 
     @Provides
     @Singleton

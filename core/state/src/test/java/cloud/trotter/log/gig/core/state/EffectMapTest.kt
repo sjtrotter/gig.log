@@ -2,6 +2,7 @@ package cloud.trotter.log.gig.core.state
 
 import cloud.trotter.log.gig.domain.model.chat.ChatLineKind
 import cloud.trotter.log.gig.domain.action.ActionTrigger
+import cloud.trotter.log.gig.domain.action.OfferTapBinding
 import cloud.trotter.log.gig.domain.action.RuleAction
 import cloud.trotter.log.gig.domain.capture.ReplayMetadata
 import cloud.trotter.log.gig.domain.evaluation.OfferAction
@@ -1917,6 +1918,9 @@ class EffectMapTest {
         assertEquals("#1076: carries its deadline", obs.timestamp + EffectMap.EXPAND_SETTLE_MS, scheduled[0].deadlineMs)
         val deferred = scheduled[0].payload as ObservationPayload.DeferredAction
         assertEquals(RuleAction.CONFIRM_DECLINE.wire, deferred.action)
+        // #1239: the tap is armed for the offer presented under the sheet.
+        assertEquals(testPendingOffer.instanceKey, deferred.offer?.instanceKey)
+        assertEquals(testPendingOffer.offerHash, deferred.offer?.offerHash)
         // No direct tap — the engine's quick-declines setting gate decides at fire time.
         assertTrue(effects.filterIsInstance<AppEffect.PerformRuleAction>().isEmpty())
     }
@@ -1950,6 +1954,7 @@ class EffectMapTest {
                 platform = Platform.DoorDash.wire,
                 ruleId = "doordash.screen.offer_popup_confirm_decline",
                 target = testNodeRef("com.doordash.driverapp:id/textView_prism_button_title"),
+                offer = OfferTapBinding.of(testPendingOffer),
             ),
         )
         val actions = effectMap.diff(AppState(), AppState(), timeoutObs)
@@ -1957,6 +1962,8 @@ class EffectMapTest {
         assertEquals(1, actions.size)
         assertEquals(RuleAction.CONFIRM_DECLINE, actions[0].action)
         assertEquals(ActionTrigger.AUTOMATION, actions[0].trigger)
+        // #1239: the fire keeps the offer the arm was bound to, for the engine's dispatch-time check.
+        assertEquals(OfferTapBinding.of(testPendingOffer), actions[0].offer)
     }
 
     @Test

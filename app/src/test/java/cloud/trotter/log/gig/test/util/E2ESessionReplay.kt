@@ -38,6 +38,7 @@ import cloud.trotter.log.gig.core.state.CrossPlatformRegionStepper
 import cloud.trotter.log.gig.core.state.EffectExecutor
 import cloud.trotter.log.gig.core.state.EffectMap
 import cloud.trotter.log.gig.core.state.FlowRegionStepper
+import cloud.trotter.log.gig.core.state.LiveAppState
 import cloud.trotter.log.gig.core.state.MetadataProvider
 import cloud.trotter.log.gig.core.state.ObservationJournal
 import cloud.trotter.log.gig.core.state.PlatformRegionStepper
@@ -248,6 +249,7 @@ class E2ESessionReplay(
             screenReadmission = ScreenReadmission { _, _ -> },
             defaultDispatcher = dispatcher,
             clock = clock,
+            liveState = LiveAppState { liveAppState() },
         )
         executor = RecordingExecutor(engine, clock)
         val pipeline = mock<PipelineV2> { on { events } doReturn sensor }
@@ -418,6 +420,9 @@ class E2ESessionReplay(
         settle()
         states += manager.state.value
     }
+
+    /** The engine's dispatch-time read, as production binds it: the manager's current state. */
+    private fun liveAppState(): AppState = manager.state.value
 
     private fun packageOf(wire: String): String? = Platform.entries.firstOrNull { it.wire == wire }?.packageName
 
