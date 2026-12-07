@@ -343,25 +343,37 @@ class DataExportViewModel @Inject constructor(
         return written
     }
 
-    /** #1449: which of [names] the folder already holds, in [names]' order. Reads the listing only; deletes nothing. */
+    /**
+     * #1449: which of [names] the folder already holds, in [names]' order. Reads the listing only; deletes nothing. A
+     * listing the provider did not give in full (none, an error, still loading) throws, so the export stops as a
+     * write failure before anything in the folder changes.
+     */
     private fun existingNames(treeUri: Uri, names: List<String>): List<String> {
-        val present = childDocuments(treeUri, DocumentsContract.getTreeDocumentId(treeUri)).mapTo(HashSet()) { it.second }
+        val children = childDocuments(treeUri, DocumentsContract.getTreeDocumentId(treeUri))
+            ?: error("The folder listing is incomplete")
+        val present = children.mapTo(HashSet()) { it.second }
         return names.filter { it in present }
     }
 
-    /** The folder's direct children as (document id, display name); empty when the provider returns no listing. */
-    private fun childDocuments(treeUri: Uri, treeDocId: String): List<Pair<String, String?>> {
+    /** The folder's direct children as (document id, display name); null when the provider gave no complete listing. */
+    private fun childDocuments(treeUri: Uri, treeDocId: String): List<Pair<String, String?>>? {
         val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, treeDocId)
         val projection = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME)
         return context.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+            val extras = cursor.extras
+            if (extras != null &&
+                (extras.getString(DocumentsContract.EXTRA_ERROR) != null || extras.getBoolean(DocumentsContract.EXTRA_LOADING))
+            ) {
+                return null
+            }
             buildList { while (cursor.moveToNext()) add(cursor.getString(0) to cursor.getString(1)) }
-        }.orEmpty()
+        }
     }
 
     /** Best-effort delete of a prior same-named file in the tree so we overwrite, not duplicate. */
     private fun deleteIfExists(treeUri: Uri, treeDocId: String, displayName: String) {
         runCatching {
-            childDocuments(treeUri, treeDocId).filter { it.second == displayName }.forEach { (id, _) ->
+            childDocuments(treeUri, treeDocId).orEmpty().filter { it.second == displayName }.forEach { (id, _) ->
                 DocumentsContract.deleteDocument(context.contentResolver, DocumentsContract.buildDocumentUriUsingTree(treeUri, id))
             }
         }

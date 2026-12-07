@@ -3,6 +3,7 @@ package cloud.trotter.log.gig.feature.settings
 import android.content.Context
 import android.content.ContentResolver
 import android.database.Cursor
+import android.os.Bundle
 import android.net.Uri
 import android.provider.DocumentsContract
 import cloud.trotter.log.gig.core.data.analytics.CsvExporter
@@ -38,6 +39,7 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.doAnswer
+import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
@@ -111,6 +113,7 @@ class DataExportViewModelTest {
             whenever(analytics.buildCsvExport(any(), any(), any(), any(), eq(expenses), eq(fuel), eq(folded), eq(exportedVehicles)))
                 .thenReturn(bundle)
             whenever(context.contentResolver).thenReturn(resolver)
+            resolver.listsEmpty()
             val outputs = linkedMapOf<String, ByteArrayOutputStream>()
             val streams = mutableMapOf<Uri, ByteArrayOutputStream>()
             whenever(resolver.openOutputStream(any<Uri>())).thenAnswer { streams[it.getArgument<Uri>(0)] }
@@ -296,6 +299,7 @@ class DataExportViewModelTest {
             whenever(context.getString(any())).thenAnswer { labels.getValue(it.getArgument<Int>(0)) }
             val resolver: ContentResolver = mock()
             whenever(context.contentResolver).thenReturn(resolver)
+            resolver.listsEmpty()
             val tree: Uri = mock()
             val directory: Uri = mock()
             val listing: Uri = mock()
@@ -346,13 +350,75 @@ class DataExportViewModelTest {
         val deleted = mutableListOf<String>()
         val created = mutableListOf<String>()
 
-        fun cursor(): Cursor {
-            var at = -1
-            return mock {
-                on { moveToNext() } doAnswer { ++at < children.size }
-                on { getString(0) } doAnswer { children[at].first }
-                on { getString(1) } doAnswer { children[at].second }
+        fun cursor(): Cursor = cursorOf(children.toList())
+    }
+
+    /** Every folder listing [this] resolver serves is complete and empty. */
+    private fun ContentResolver.listsEmpty() {
+        whenever(query(any<Uri>(), anyOrNull<Array<String>>(), anyOrNull<String>(), anyOrNull<Array<String>>(), anyOrNull<String>()))
+            .thenAnswer { cursorOf(emptyList()) }
+    }
+
+    /**
+     * #1449: a folder listing the provider did not give in full (none, an error, still loading) stops both exports as a
+     * write failure before the folder changes: no question, no delete, no file created.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `an incomplete folder listing fails before anything in the folder changes`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val analytics: AnalyticsRepository = mock()
+            val ledger: LedgerRepository = mock()
+            val dashVehicles: DashVehicleRepository = mock()
+            val garage: GarageRepository = mock()
+            whenever(ledger.allExpenses()).thenReturn(emptyList())
+            whenever(ledger.allFuel()).thenReturn(emptyList())
+            whenever(dashVehicles.stamps).thenReturn(flowOf(emptyList()))
+            whenever(garage.garage).thenReturn(flowOf(Garage(emptyList(), null, true)))
+            whenever(analytics.buildCsvExport(any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(CsvExporter.Bundle("deliveries", "sessions", "summary", "expenses", "fuel"))
+            val log: LogRepository = mock()
+            whenever(log.shareableLogContents()).thenReturn("")
+            whenever(log.autoScrubbedLineCount).thenReturn(0)
+            val reader = object : ConsentReceiptReader {
+                override suspend fun read(): StoredConsentReceipts = throw java.io.IOException("store unreadable")
             }
+            val rows = listOf("d1" to "deliveries.csv", "b1" to "giglog-bug-report.txt")
+            val failed: Bundle = mock { on { getString(DocumentsContract.EXTRA_ERROR) } doReturn "provider error" }
+            val loading: Bundle = mock { on { getBoolean(DocumentsContract.EXTRA_LOADING) } doReturn true }
+            val listings = mapOf<String, () -> Cursor?>(
+                "none" to { null },
+                "error" to { cursorOf(rows, failed) },
+                "loading" to { cursorOf(rows, loading) },
+            )
+            listings.forEach { (name, listing) ->
+                val context: Context = mock()
+                val resolver: ContentResolver = mock()
+                whenever(context.contentResolver).thenReturn(resolver)
+                whenever(resolver.query(any<Uri>(), anyOrNull<Array<String>>(), anyOrNull<String>(), anyOrNull<Array<String>>(), anyOrNull<String>()))
+                    .thenAnswer { listing() }
+                val tree: Uri = mock()
+                val children: Uri = mock()
+                var changes = 0
+                mockStatic(DocumentsContract::class.java).use { documents ->
+                    documents.`when`<String> { DocumentsContract.getTreeDocumentId(tree) }.thenReturn("root")
+                    documents.`when`<Uri> { DocumentsContract.buildChildDocumentsUriUsingTree(tree, "root") }.thenReturn(children)
+                    documents.`when`<Boolean> { DocumentsContract.deleteDocument(any(), any()) }.thenAnswer { changes++; true }
+                    documents.`when`<Uri> { DocumentsContract.createDocument(any(), any(), any(), any()) }.thenAnswer { changes++; null }
+                    val vm = DataExportViewModel(analytics, ledger, log, dashVehicles, garage, mock(), reader, context, dispatcher)
+                    vm.export(tree)
+                    runCurrent()
+                    vm.exportLog(tree)
+                    runCurrent()
+                    assertEquals(name, DataExportViewModel.ExportState.Error(ExportFailure.WRITE), vm.state.value)
+                    assertEquals(name, DataExportViewModel.LogExportState.Error(ExportFailure.WRITE), vm.logState.value)
+                    assertEquals(name, 0, changes)
+                }
+            }
+        } finally {
+            Dispatchers.resetMain()
         }
     }
 
@@ -533,5 +599,16 @@ class DataExportViewModelTest {
 
     private companion object {
         const val FOLDER_PATH = "content://com.android.externalstorage.documents/tree/primary%3APrivate"
+    }
+}
+
+/** A folder listing of (document id, display name) rows; [extras] are the provider's, such as an error. */
+private fun cursorOf(rows: List<Pair<String, String>>, extras: Bundle? = null): Cursor {
+    var at = -1
+    return mock {
+        on { moveToNext() } doAnswer { ++at < rows.size }
+        on { getString(0) } doAnswer { rows[at].first }
+        on { getString(1) } doAnswer { rows[at].second }
+        on { getExtras() } doReturn extras
     }
 }
