@@ -67,14 +67,14 @@ jobs:
         shell: bash
         run: |
           python3 tools/ci/junit_summary.py . "$RUNNER_TEMP/goldens/regenerate.log" >> "$GITHUB_STEP_SUMMARY" || true
+          # Each test's own failure message after it wrote its golden, read from the Gradle log. The JUnit XML missed
+          # the parse golden on the first real run (PR 1813), when AllMatchersSuite ran ParseOutputGoldenTest a second time.
+          log="$RUNNER_TEMP/goldens/regenerate.log"
           bad=0
-          for test in ParseOutputGoldenTest CensusGoldenExportTest; do
-            xml="$(find app/build/test-results/testDebugUnitTest -name "TEST-*.$test.xml" | head -1)"
-            if [ -z "$xml" ] || ! grep -qE '\(re\)generated|regenerated' "$xml"; then
-              echo "::error::$test did not report a regenerated golden"
-              bad=1
-            fi
-          done
+          grep -qF 'approved-parse-output.json (re)generated' "$log" \
+            || { echo "::error::ParseOutputGoldenTest did not report a regenerated golden"; bad=1; }
+          grep -qF 'skeletons.jsonl.gz and manifest.json regenerated' "$log" \
+            || { echo "::error::CensusGoldenExportTest did not report a regenerated golden"; bad=1; }
           exit "$bad"
 
       - name: Collect the changed files
