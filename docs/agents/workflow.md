@@ -53,10 +53,17 @@ Rules, in precedence order:
 
 ## Reading CI and its artifacts
 
-PR CI (`pr-check.yml`, job `build-and-test`) is the gate because the laptop cannot run the full gate safely (#1450).
+PR CI (`pr-check.yml`, check `build-and-test`) is the gate because the laptop cannot run the full gate safely (#1450).
 
-- Draft and ready (#1548): one job, named by the PR's state. A draft PR's run is `draft-check`: compile, the debug
-  APK, the unit tests and the schema check, with no `lintVitalRelease` and no screenshots. Marking the PR ready
+- Parts and the aggregator (#1549): `gate: scope` decides which parts run; `gate: unit` (compile, the debug APK, the
+  unit tests, the schema check, the Python tool tests), `gate: lint` (`:app:lintVitalRelease`) and `gate: screenshots`
+  run in parallel. The job named `build-and-test` (`draft-check` on a draft) needs all of them, always runs, prints
+  one `part=result` line each, and passes only when every part `scope` switched on succeeded and every other part was
+  skipped; a failed, cancelled or unexpectedly skipped part turns it red. Read a red aggregator's line, then that
+  part's log. A run cancelled by a newer push leaves a red aggregator on the superseded head. Only `unit` writes the
+  Gradle cache and saves the Robolectric jars; `lint` and `screenshots` restore read-only.
+- Draft and ready (#1548): a draft PR's run is `draft-check`: `unit` only, with no `lintVitalRelease` and no
+  screenshots. Marking the PR ready
   (`gh pr ready`, a `ready_for_review` run) and every later push run the full `build-and-test`, as do master pushes
   and dispatch runs. A draft never creates a `build-and-test` check, not even a skipped one, because a skipped
   required check counts as passed: right after `gh pr ready` the head has no `build-and-test` until the full run
@@ -72,14 +79,18 @@ PR CI (`pr-check.yml`, job `build-and-test`) is the gate because the laptop cann
 - Local Gradle is only small runs (`:domain:test`, one module's compile) through `~/dashbuddy/tools/pr-loop/gt.sh`'s
   memory guard; that guard is what the skills' `free -m` check means here.
 - Screens: `gh run download <id> -n screenshots-<pr>` gives light and dark PNGs of the key screens, recorded only,
-  never compared (#1463). The same run renders them after the gate, also when the gate is red as long as the build
-  compiled. `tools/ci/screenshots.txt` lists the expected files, and `tools/ci/check_screenshots.py` fails the job
+  never compared (#1463). The `gate: screenshots` part renders them beside the other parts, whatever they report.
+  `tools/ci/screenshots.txt` lists the expected files, and `tools/ci/check_screenshots.py` fails the part
   only on a missing or undecodable one (`screenshots-summary.txt` in the artifact names a crashed render). Locally the
   PNGs land in `feature/bubble/build/outputs/screenshots` and `app/build/outputs/screenshots`. A draft's run
   (`draft-check`) skips the render; for a draft's pictures, dispatch the full run (`gh workflow run pr-check.yml -f
   pr=<pr>`).
 - A red "Schemas committed" step uploads the exported JSON as `room-schemas-<pr>`: download it, review it and commit
   it, with no laptop build.
+- Goldens without a laptop build: `gh workflow run regenerate-goldens.yml -f pr=<pr>` checks out the PR's head, runs
+  the parse-output golden, census conformance golden and Room schema regeneration in one Gradle run, and uploads the
+  changed files as `goldens-<pr>` (the step summary has the `git diff --stat`). It never commits: download it, read
+  the diff and commit it. It fails when either golden test did not report a regeneration.
 - A PR that touches `core/database/schemas/`, `GigLogDatabase.kt` or `core/database/src/androidTest/` also runs
   `Migrations (emulator)` (`migrations-pr.yml`, #1783): the Room migration tests on an API 30 emulator. It reports
   only (not a required check); its reports are `migration-test-reports-<pr>`. Every other PR leaves those tests to the
@@ -90,8 +101,8 @@ PR CI (`pr-check.yml`, job `build-and-test`) is the gate because the laptop cann
   limits). Master pushes and PR runs write the Gradle cache, and a PR reads master's and its own earlier runs'.
   `:core:database`'s KSP tasks are never cached (undeclared outputs), so a cache hit can never pass a schema export
   that did not run. Robolectric's `android-all-instrumented` jars download at test time into `~/.m2`, outside Gradle's
-  cache, so the job caches that directory separately (#1690): keyed on the Robolectric version plus a hash of the jar
-  list, restored by every run, saved only by a green master push.
+  cache, so `unit` caches that directory separately (#1690): keyed on the Robolectric version plus a hash of the jar
+  list, restored by `unit` and `screenshots`, saved only by a green master push's `unit`.
 - In the main build, test tasks are cached only for the modules in the root `build.gradle.kts`'s `cacheableTestModules`
   (#1784; the included `feed-contract` build caches its own, whose one file read is a declared resource), whose
   tests read nothing off disk outside Gradle's declared inputs. Every other module's tests read repo files (rule
@@ -101,19 +112,20 @@ PR CI (`pr-check.yml`, job `build-and-test`) is the gate because the laptop cann
 
 ## Docs-only skips and the dispatch escape hatch
 
-- `pr-check.yml` skips every step of `build-and-test` when every file the PR changes ends in `.md`, and the job passes
-  in seconds. Its first step reads the file list from the compare API for the event's base and head SHAs, so neither
+- `pr-check.yml` skips every part when every file the PR changes ends in `.md`, and `build-and-test` passes in
+  seconds. `gate: scope` reads the file list from the compare API for the event's base and head SHAs, so neither
   the PR body nor the PR's code decides (#1646; the old body token let any author pass the required check). A rename
-  counts both names, and a list of 300 or more files runs the gate. The job itself always runs (`RUN_GATE`, #1548): a
-  job skipped by a job-level `if` reports its name expression unevaluated, so the dynamically named job would never
-  produce the required `build-and-test`.
+  counts both names, and a list of 300 or more files runs the gate. The aggregator itself always runs (`always()`,
+  #1548): a job skipped by a job-level `if` reports its name expression unevaluated, so the dynamically named job
+  would never produce the required `build-and-test`.
 - The `CLAUDE.md` size budget runs in its own workflow (`claude-md-budget.yml`), on every PR.
 - If Actions refuses to dispatch runs for a PR's tree (the 2026-07-27 class: no run object across shas and
   branches), use the `workflow_dispatch` escape hatch: Actions → PR Check → Run workflow → enter the PR number. It
-  builds that PR's merge ref and reports a real `build-and-test` commit status onto the PR head it tested (pinned
-  before the build, #1450), which satisfies the required check without an admin override. A commit that changes the
-  tree (an empty commit does not) got `pull_request` runs again on 2026-11-08 (#1548), and a `ready_for_review` on a
-  refused tree starts no run either. From a shell: `gh workflow run pr-check.yml --ref <branch> -f pr=<pr>`.
+  builds that PR's merge ref and reports a real `build-and-test` commit status onto the PR head it tested (`scope`
+  pins it before the build and every part fails unless its checkout has the same parents, #1450), which satisfies the
+  required check without an admin override. A commit that changes the tree (an empty commit does not) got
+  `pull_request` runs again on 2026-11-08 (#1548), and a `ready_for_review` on a refused tree starts no run either.
+  From a shell: `gh workflow run pr-check.yml --ref <branch> -f pr=<pr>`.
 
 ## Branch protection, lint and release secrets
 
@@ -125,8 +137,8 @@ PR CI (`pr-check.yml`, job `build-and-test`) is the gate because the laptop cann
   and attaches the sideload and debug APKs to a GitHub Release; its signing job and its release-writing job are
   separate. `play-listing.yml` pushes `play/listing/` by hand. The runbook, secrets and version-code rule are in
   `docs/RELEASE.md`.
-- The full gate (`build-and-test`, not a draft's `draft-check`) also runs `:app:lintVitalRelease` (#907) after the
-  unit tests; `:app`'s `lint { checkDependencies = true }` folds the library modules into that one run, so a local `:app:build` or `assembleRelease` also pays the
+- The full gate (`build-and-test`, not a draft's `draft-check`) also runs `:app:lintVitalRelease` (#907) in the
+  `gate: lint` part; `:app`'s `lint { checkDependencies = true }` folds the library modules into that one run, so a local `:app:build` or `assembleRelease` also pays the
   multi-module vital pass (accepted). Only the `NewApi` id is promoted to fatal (root `lint.xml`, #1162);
   `InlinedApi` is benign by construction.
 - `values-es` is intentionally incomplete until the translation-completion work lands; that completeness gate is

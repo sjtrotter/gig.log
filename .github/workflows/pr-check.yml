@@ -10,8 +10,8 @@ on:
     branches: [ master ]
   # #902 — escape hatch for a dispatch-refused PR (Actions refused to create runs for one
   # PR's tree across 4 shas/3 PRs on 2026-07-27; branch protection made it unmergeable).
-  # Dispatch with the PR number: the job checks out that PR's MERGE ref (the same tree a
-  # pull_request run would test) and reports a `build-and-test` commit status back onto the
+  # Dispatch with the PR number: the parts check out that PR's MERGE ref (the same tree a
+  # pull_request run would test) and report-dispatch posts a `build-and-test` commit status back onto the
   # PR's head SHA, so the required check turns green through the normal path instead of an
   # admin override.
   workflow_dispatch:
@@ -27,13 +27,79 @@ concurrency:
   group: pr-check-${{ github.event_name }}-${{ github.event.pull_request.number || inputs.pr || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  # #1547 — CI's Gradle flags, on every command line below and never in gradle.properties (the laptop keeps its
+  # own limits). The runner has 4 cores. The cache serves compile, resource and lint work, and the test tasks of
+  # the modules in the root build.gradle.kts's `cacheableTestModules` (#1784); every other test task always runs.
+  GRADLE_CI_FLAGS: --parallel --max-workers=4 --build-cache
+
+# #1549 — the gate runs as parallel parts (`unit`, `lint`, `screenshots`) that `scope` switches on, and the
+# `build-and-test` job below is the one check the ruleset requires: it passes only when every part that should have
+# run passed. The parts' names never take the required check's name.
 jobs:
-  build-and-test:
-    # #1548 — a draft PR's run is `draft-check`: compile, the debug APK, unit tests and the schema check, with no
-    # release lint and no screenshots. Every other run is `build-and-test`, the ruleset's required check. The name is
-    # the check's name, so a draft never creates a `build-and-test` check at all, not even a skipped one (a skipped
-    # required check counts as passed): after `gh pr ready` the head has no `build-and-test` until the full run does.
-    name: ${{ github.event.pull_request.draft && 'draft-check' || 'build-and-test' }}
+  scope:
+    name: 'gate: scope'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      unit: ${{ steps.scope.outputs.unit }}
+      lint: ${{ steps.scope.outputs.lint }}
+      screenshots: ${{ steps.scope.outputs.screenshots }}
+      base: ${{ steps.pin.outputs.base }}
+      head: ${{ steps.pin.outputs.head }}
+    steps:
+      - name: Scope (a PR that changes only Markdown skips the gate)
+        id: scope
+        # #1646 — the file list comes from the API for this event's base and head SHAs, never from the PR body or the
+        # PR's code. A rename counts both names, and a list past 299 files (the compare API truncates at 300) runs the
+        # gate. Push and dispatch runs always run it.
+        # #1548 — a draft PR's run is `draft-check`: compile, the debug APK, unit tests and the schema check, with no
+        # release lint and no screenshots. #1547 — a master push skips the screenshot render too.
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          FULL_GATE: ${{ !github.event.pull_request.draft }}
+          RENDER_SHOTS: ${{ github.event_name != 'push' && !github.event.pull_request.draft }}
+        run: |
+          run=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            scope="$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$HEAD" --jq '[.files[]? | .filename, (.previous_filename // empty)]
+              | if length > 0 and length < 300 and all(endswith(".md")) then "docs" else "code" end')"
+            [ "$scope" = docs ] && run=false
+          fi
+          lint=false; [ "$run" = true ] && [ "$FULL_GATE" = true ] && lint=true
+          shots=false; [ "$run" = true ] && [ "$RENDER_SHOTS" = true ] && shots=true
+          { echo "unit=$run"; echo "lint=$lint"; echo "screenshots=$shots"; } | tee -a "$GITHUB_OUTPUT"
+
+      - name: Checkout the dispatched PR's merge ref (dispatch runs only)
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: refs/pull/${{ inputs.pr }}/merge
+          # #1450 — the merge commit's parents pin the head this run tests.
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Pin the tested PR head (dispatch runs only)
+        # #1450 — the merge ref's second parent IS the head this run tests; reading the head from the API at report
+        # time could mark a commit pushed mid-run green. One pin for every part: each part checks out the merge ref
+        # itself and fails unless its parents are these two.
+        id: pin
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          echo "base=$(git rev-parse --verify HEAD^1)" >> "$GITHUB_OUTPUT"
+          echo "head=$(git rev-parse --verify HEAD^2)" >> "$GITHUB_OUTPUT"
+
+  unit:
+    name: 'gate: unit'
+    needs: scope
+    if: ${{ needs.scope.outputs.unit == 'true' }}
     runs-on: ubuntu-latest
     # #1547 — run 41345313754 hung about 48 minutes on a Compose test; a full run takes 8 to 16.
     timeout-minutes: 30
@@ -42,77 +108,42 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    outputs:
-      head: ${{ steps.pin.outputs.head }}
-    env:
-      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-      # #1547 — CI's Gradle flags, on every command line below and never in gradle.properties (the laptop keeps its
-      # own limits). The runner has 4 cores. The cache serves compile, resource and lint work, and the test tasks of
-      # the modules in the root build.gradle.kts's `cacheableTestModules` (#1784); every other test task always runs.
-      GRADLE_CI_FLAGS: --parallel --max-workers=4 --build-cache
-      # #1548 — false only for a draft PR's run (draft-check): it skips release lint and the screenshots.
-      FULL_GATE: ${{ !github.event.pull_request.draft }}
-      # #1547 — a draft PR skips the screenshot render; a ready PR, and a dispatch run, renders it.
-      RENDER_SHOTS: ${{ github.event_name != 'push' && !github.event.pull_request.draft }}
-
     steps:
-      - name: Scope (a PR that changes only Markdown skips the gate)
-        # #1646 — the file list comes from the API for this event's base and head SHAs, never from the PR body or the
-        # PR's code. A rename counts both names, and a list past 299 files (the compare API truncates at 300) runs the
-        # gate. Push and dispatch runs always run it. #1548 — the job itself always runs and every step checks
-        # RUN_GATE: a job skipped at job level reports its name expression unevaluated (probe PR #1553), so a docs PR
-        # would never get its passing `build-and-test`.
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          run=true
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            scope="$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$HEAD" --jq '[.files[]? | .filename, (.previous_filename // empty)]
-              | if length > 0 and length < 300 and all(endswith(".md")) then "docs" else "code" end')"
-            [ "$scope" = docs ] && run=false
-          fi
-          echo "RUN_GATE=$run" >> "$GITHUB_ENV"
-          echo "RUN_GATE=$run"
-
       - name: Checkout
-        if: ${{ env.RUN_GATE == 'true' }}
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           # Empty ref (pull_request events) keeps the default merge-commit checkout; a
           # workflow_dispatch run substitutes the named PR's merge ref (#902).
           ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/pull/{0}/merge', inputs.pr) || '' }}
-          # #1450 — a dispatch run needs the merge commit's parents to pin the head it tests.
           fetch-depth: ${{ github.event_name == 'workflow_dispatch' && 2 || 1 }}
           persist-credentials: false
 
-      - name: Pin the tested PR head (dispatch runs only)
-        # #1450 — the merge ref's second parent IS the head this run tests; reading the head from the
-        # API at report time could mark a commit pushed mid-run green.
-        id: pin
-        if: ${{ github.event_name == 'workflow_dispatch' && env.RUN_GATE == 'true' }}
-        run: echo "head=$(git rev-parse --verify HEAD^2)" >> "$GITHUB_OUTPUT"
+      - name: Verify the pinned commit (dispatch runs only)
+        # #1450 — every part tests the merge of the head `scope` pinned; a push mid-run fails the part.
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        env:
+          PINNED_BASE: ${{ needs.scope.outputs.base }}
+          PINNED_HEAD: ${{ needs.scope.outputs.head }}
+        run: |
+          test "$(git rev-parse HEAD^1)" = "$PINNED_BASE" && test "$(git rev-parse HEAD^2)" = "$PINNED_HEAD" \
+            || { echo "::error::the merge ref moved after scope pinned $PINNED_HEAD on $PINNED_BASE"; exit 1; }
 
       - name: Set up JDK 21
-        if: ${{ env.RUN_GATE == 'true' }}
         uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           java-version: '21'
           distribution: 'temurin'
 
       - name: Set up Gradle
-        if: ${{ env.RUN_GATE == 'true' }}
         # #1547 — master pushes and PR runs write the cache (it carries the build cache, caches/build-cache-1, in the
         # Gradle home entry). GitHub scopes a PR's entries to that PR, which still reads master's, so a PR's second
         # push restores its first push's outputs. A dispatch run (it can test a fork's PR) restores read-only.
+        # #1549 — this part is the only writer; `lint` and `screenshots` restore read-only.
         uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
         with:
           cache-read-only: ${{ github.event_name == 'workflow_dispatch' }}
 
       - name: Robolectric version
-        if: ${{ env.RUN_GATE == 'true' }}
         shell: bash
         run: |
           v="$(sed -nE 's/^robolectric = "([^"]+)"/\1/p' gradle/libs.versions.toml)"
@@ -124,9 +155,8 @@ jobs:
         # Robolectric fetches org.robolectric:android-all-instrumented at test time into ~/.m2, outside Gradle's
         # dependency cache, so without this every run downloaded them from Maven Central and failed with it. Keyed on
         # the Robolectric version; the suffix after it names the SDK jars an entry holds (see the save step). Every run
-        # restores; only a master push saves.
+        # restores; only a master push saves, from this part.
         id: robolectric
-        if: ${{ env.RUN_GATE == 'true' }}
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.m2/repository/org/robolectric/android-all-instrumented
@@ -138,30 +168,27 @@ jobs:
         # One private key signs every test build, so CI APKs update the phone's install in place.
         # Only trusted code gets it: master pushes and pull requests from this repository. A fork PR
         # or a manual dispatch (which can build a fork's PR) signs with the default debug key.
-        if: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && env.RUN_GATE == 'true' }}
+        if: ${{ github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
         env:
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
           if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
             echo "$DEBUG_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/giglog-debug.jks"
             # A step output, not GITHUB_ENV: only the Gate step gets the path, beside its password, so
-            # Compile and the screenshot render never see a half-configured key (Sol r3).
+            # Compile never sees a half-configured key (Sol r3). `lint` and `screenshots` build no APK and never get it.
             echo "path=$RUNNER_TEMP/giglog-debug.jks" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Make gradlew executable
-        if: ${{ env.RUN_GATE == 'true' }}
         run: chmod +x gradlew
 
       - name: Working tree before the build (#1465)
         # The debug APK's versionName ends in .dirty when `git status --porcelain` lists anything (app/build.gradle.kts,
         # gitDirty). This prints what the checkout holds before Gradle first runs; it never fails the job.
-        if: ${{ env.RUN_GATE == 'true' }}
         continue-on-error: true
         run: git status --porcelain --untracked-files=all || true
 
       - name: Compile (main and test sources, every module reports)
-        if: ${{ env.RUN_GATE == 'true' }}
         id: compile
         # #1450 — a broken build fails here in minutes instead of after the whole gate.
         shell: bash  # an explicit shell means -eo pipefail, so tee cannot mask the exit status
@@ -171,15 +198,12 @@ jobs:
           mkdir -p "$RUNNER_TEMP/ci"
           ./gradlew $GRADLE_CI_FLAGS --continue compileDebugUnitTestKotlin :domain:compileTestKotlin 2>&1 | tee "$RUNNER_TEMP/ci/compile.log"
 
-      - name: Gate (debug APK, unit tests, release lint on a full gate)
-        if: ${{ env.RUN_GATE == 'true' }}
+      - name: Gate (debug APK, unit tests)
         id: gate
         # One invocation with --continue (#1450): a red module no longer hides the rest.
         # :domain is pure-JVM — its task is `test`, which the Android aggregate does NOT
         # include; without it every :domain test is CI-invisible (#617 review / #590 gap).
         # #1173 review: :domain:test covers the census-contract and feed-contract tests; the aliases are harmless.
-        # #907 — lintVitalRelease: PR CI once built/tested only the debug variant, so a release-only
-        # break (16 ExtraTranslation errors from the #98 :feature:setup extraction) shipped invisibly.
         # #1712 — :app:verifyBundledRules reads each build's MERGED assets (no compile, no signing) and fails unless
         # its rules/ tree is the baseline, plus the unbound scope (Instacart) only where the build table says so.
         shell: bash
@@ -189,13 +213,10 @@ jobs:
           DEBUG_KEYSTORE_PASSWORD: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.DEBUG_KEYSTORE_PASSWORD || '' }}
         run: |
           mkdir -p "$RUNNER_TEMP/ci"
-          lint=''; if [ "$FULL_GATE" = 'true' ]; then lint=':app:lintVitalRelease'; fi
           ./gradlew $GRADLE_CI_FLAGS --continue :app:assembleDebug testDebugUnitTest :domain:test censusContractTest feedContractTest \
-            :app:verifyBundledRules \
-            $lint 2>&1 | tee "$RUNNER_TEMP/ci/gate.log"
+            :app:verifyBundledRules 2>&1 | tee "$RUNNER_TEMP/ci/gate.log"
 
       - name: Accessibility-tool flag (the debug APK declares true)
-        if: ${{ env.RUN_GATE == 'true' }}
         # #1414 — main's accessibility_service_config.xml says false (the Play build); the debug and sideload builds
         # take the accessibilityTool overlay. Read the flag from the built APK, so a broken wiring fails here.
         shell: bash
@@ -208,7 +229,6 @@ jobs:
           echo "$dump" | grep -qE 'isAccessibilityTool[^=]*=true' || { echo '::error::app-debug.apk does not declare isAccessibilityTool="true"'; exit 1; }
 
       - name: Schemas committed (Room export drift)
-        if: ${{ env.RUN_GATE == 'true' }}
         # With the destructive fallback retired (#690), an uncommitted Room schema export is a
         # missing upgrade path that only crashes on a device. KSP regenerated the schemas during
         # the build/test steps above; if that produced a JSON diff (or a new untracked file) the
@@ -219,7 +239,7 @@ jobs:
 
       - name: Upload the regenerated schemas (drift only)
         # #1548 — the JSON the build exported, so the missing schema can be committed without a laptop build.
-        if: ${{ failure() && steps.schemas.outcome == 'failure' && env.RUN_GATE == 'true' }}
+        if: ${{ failure() && steps.schemas.outcome == 'failure' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: room-schemas-${{ github.event.pull_request.number || inputs.pr || github.sha }}
@@ -227,7 +247,6 @@ jobs:
           retention-days: 7
 
       - name: Upload debug APK
-        if: ${{ env.RUN_GATE == 'true' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: debug-apk-${{ github.event.pull_request.number || inputs.pr || github.sha }}
@@ -237,7 +256,7 @@ jobs:
       - name: Gate summary
         # #1450 — failing tests and compile errors on the run page and in gate-summary.txt, the one file
         # the session and the adversarial review read. Same script the session runs on downloaded results.
-        if: ${{ !cancelled() && env.RUN_GATE == 'true' }}
+        if: ${{ !cancelled() }}
         continue-on-error: true
         run: |
           mkdir -p "$RUNNER_TEMP/ci"
@@ -245,7 +264,7 @@ jobs:
             | tee "$RUNNER_TEMP/ci/gate-summary.txt" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Print 20 slowest test classes
-        if: ${{ always() && env.RUN_GATE == 'true' }}
+        if: ${{ always() }}
         continue-on-error: true
         run: |
           python3 - <<'PY'
@@ -276,14 +295,14 @@ jobs:
       - name: Stage JUnit results beside the logs
         # The artifact keeps its layout (module/build/test-results/... plus the logs and summaries at its root), with
         # one source directory outside the checkout.
-        if: ${{ always() && env.RUN_GATE == 'true' }}
+        if: ${{ always() }}
         continue-on-error: true
         run: |
           mkdir -p "$RUNNER_TEMP/ci"
           find . -path '*/build/test-results/*' -name '*.xml' -exec cp --parents -t "$RUNNER_TEMP/ci" {} +
 
       - name: Upload JUnit results and timings
-        if: ${{ always() && env.RUN_GATE == 'true' }}
+        if: ${{ always() }}
         continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -293,77 +312,25 @@ jobs:
 
       - name: Play listing checker tests
         # #1416 — stdlib only, a second or two; every run, drafts included.
-        if: ${{ !cancelled() && env.RUN_GATE == 'true' }}
+        if: ${{ !cancelled() }}
         run: python3 -m unittest tools/play/test_play_listing.py
 
       - name: Feed publisher tests
         # #1564 — the fuel publisher, the Pages snapshot and the key tool: stdlib and openssl, EIA fixtures, keys made
         # at run time. A second or two; every run, drafts included.
-        if: ${{ !cancelled() && env.RUN_GATE == 'true' }}
+        if: ${{ !cancelled() }}
         run: python3 -I -m unittest discover -s tools/feeds -p 'test_*.py'
 
       - name: State outline generator tests
         # #1687 — the generator of the bundled state outlines (domain/src/main/resources/fuel/state-outlines.bin): a
         # hand-built two-square shapefile round trip, stdlib only. Well under a second; every run, drafts included.
-        if: ${{ !cancelled() && env.RUN_GATE == 'true' }}
+        if: ${{ !cancelled() }}
         run: python3 -I -m unittest discover -s tools/fuel-areas -p 'test_*.py'
-
-      # #1463 — light and dark pictures of the key screens, recorded only and never compared. They
-      # render after the gate's results are uploaded and write their JUnit XML to their own
-      # directory (build/test-results/screenshots), so the gate's results are never replaced. They
-      # also render when the gate is red, as long as the build compiled; a master push and a draft PR skip them
-      # (RENDER_SHOTS, #1547).
-      # --continue keeps the second module rendering when the first fails, and the upload keeps
-      # whatever did render. The job turns red only when a render crashes or the checker finds a
-      # missing or broken picture.
-      - name: Render screenshots
-        id: shots
-        if: ${{ !cancelled() && steps.compile.outcome == 'success' && env.RENDER_SHOTS == 'true' && env.RUN_GATE == 'true' }}
-        timeout-minutes: 20
-        shell: bash
-        run: |
-          mkdir -p "$RUNNER_TEMP/shots"
-          ./gradlew $GRADLE_CI_FLAGS --continue :feature:bubble:testDebugUnitTest --tests '*ScreenshotsTest' \
-            :app:testDebugUnitTest --tests '*ScreenshotsTest' -PscreenShots=true 2>&1 | tee "$RUNNER_TEMP/shots/screenshots.log"
-
-      - name: Screenshot summary
-        if: ${{ !cancelled() && steps.compile.outcome == 'success' && env.RENDER_SHOTS == 'true' && env.RUN_GATE == 'true' }}
-        continue-on-error: true
-        run: |
-          mkdir -p "$RUNNER_TEMP/shots"
-          python3 tools/ci/junit_summary.py . "$RUNNER_TEMP/shots/screenshots.log" \
-            | tee "$RUNNER_TEMP/shots/screenshots-summary.txt" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Check screenshots
-        if: ${{ !cancelled() && steps.shots.outcome == 'success' && env.RUN_GATE == 'true' }}
-        run: python3 tools/ci/check_screenshots.py feature/bubble/build/outputs/screenshots app/build/outputs/screenshots
-
-      - name: Stage screenshots beside the log
-        if: ${{ !cancelled() && steps.compile.outcome == 'success' && env.RENDER_SHOTS == 'true' && env.RUN_GATE == 'true' }}
-        continue-on-error: true
-        run: |
-          mkdir -p "$RUNNER_TEMP/shots"
-          for d in feature/bubble/build/outputs/screenshots app/build/outputs/screenshots; do
-            [ -d "$d" ] && cp -r --parents -t "$RUNNER_TEMP/shots" "$d"
-          done
-          true
-
-      - name: Upload screenshots
-        if: ${{ !cancelled() && steps.compile.outcome == 'success' && env.RENDER_SHOTS == 'true' && env.RUN_GATE == 'true' }}
-        # Advisory: only a render crash or a checker failure turns the job red. The pictures are staged beside the log
-        # and summary in $RUNNER_TEMP/shots, so the artifact keeps its layout.
-        continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: screenshots-${{ github.event.pull_request.number || inputs.pr || github.sha }}
-          path: ${{ runner.temp }}/shots/
-          if-no-files-found: warn
-          retention-days: 7
 
       - name: Robolectric cache key (master pushes only, #1690)
         # After a green gate every Robolectric test has run, so the directory holds each SDK jar the suite uses. The key
         # suffix hashes the jar list: a new SDK level saves a new entry, and an unchanged list skips the save.
-        if: ${{ github.event_name == 'push' && steps.gate.outcome == 'success' && env.RUN_GATE == 'true' }}
+        if: ${{ github.event_name == 'push' && steps.gate.outcome == 'success' }}
         id: robolectric-key
         shell: bash
         run: |
@@ -382,13 +349,226 @@ jobs:
           path: ~/.m2/repository/org/robolectric/android-all-instrumented
           key: ${{ steps.robolectric-key.outputs.key }}
 
+  lint:
+    # #907 — lintVitalRelease: PR CI once built/tested only the debug variant, so a release-only
+    # break (16 ExtraTranslation errors from the #98 :feature:setup extraction) shipped invisibly.
+    # #1548 — the full gate only: a draft's run skips it.
+    name: 'gate: lint'
+    needs: scope
+    if: ${{ needs.scope.outputs.lint == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/pull/{0}/merge', inputs.pr) || '' }}
+          fetch-depth: ${{ github.event_name == 'workflow_dispatch' && 2 || 1 }}
+          persist-credentials: false
+
+      - name: Verify the pinned commit (dispatch runs only)
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        env:
+          PINNED_BASE: ${{ needs.scope.outputs.base }}
+          PINNED_HEAD: ${{ needs.scope.outputs.head }}
+        run: |
+          test "$(git rev-parse HEAD^1)" = "$PINNED_BASE" && test "$(git rev-parse HEAD^2)" = "$PINNED_HEAD" \
+            || { echo "::error::the merge ref moved after scope pinned $PINNED_HEAD on $PINNED_BASE"; exit 1; }
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Set up Gradle
+        # #1547/#1549 — restores the cache `unit` writes; never writes.
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+        with:
+          cache-read-only: true
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Release lint
+        id: lint
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/ci"
+          ./gradlew $GRADLE_CI_FLAGS --continue :app:lintVitalRelease 2>&1 | tee "$RUNNER_TEMP/ci/lint.log"
+
+      - name: Lint failure summary
+        if: ${{ failure() && steps.lint.outcome == 'failure' }}
+        continue-on-error: true
+        run: |
+          {
+            echo '### Release lint failed (`:app:lintVitalRelease`)'
+            echo '```'
+            grep -E ': Error: ' "$RUNNER_TEMP/ci/lint.log" | head -50 || true
+            echo '```'
+            python3 tools/ci/junit_summary.py . "$RUNNER_TEMP/ci/lint.log"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  screenshots:
+    # #1463 — light and dark pictures of the key screens, recorded only and never compared. They write their JUnit XML
+    # to their own directory (build/test-results/screenshots). A master push and a draft PR skip them (#1547).
+    # --continue keeps the second module rendering when the first fails, and the upload keeps
+    # whatever did render. The part turns red only when a render crashes or the checker finds a
+    # missing or broken picture.
+    name: 'gate: screenshots'
+    needs: scope
+    if: ${{ needs.scope.outputs.screenshots == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/pull/{0}/merge', inputs.pr) || '' }}
+          fetch-depth: ${{ github.event_name == 'workflow_dispatch' && 2 || 1 }}
+          persist-credentials: false
+
+      - name: Verify the pinned commit (dispatch runs only)
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        env:
+          PINNED_BASE: ${{ needs.scope.outputs.base }}
+          PINNED_HEAD: ${{ needs.scope.outputs.head }}
+        run: |
+          test "$(git rev-parse HEAD^1)" = "$PINNED_BASE" && test "$(git rev-parse HEAD^2)" = "$PINNED_HEAD" \
+            || { echo "::error::the merge ref moved after scope pinned $PINNED_HEAD on $PINNED_BASE"; exit 1; }
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Set up Gradle
+        # #1547/#1549 — restores the cache `unit` writes; never writes.
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+        with:
+          cache-read-only: true
+
+      - name: Robolectric version
+        shell: bash
+        run: |
+          v="$(sed -nE 's/^robolectric = "([^"]+)"/\1/p' gradle/libs.versions.toml)"
+          test -n "$v"
+          echo "ROBOLECTRIC_VERSION=$v" >> "$GITHUB_ENV"
+          echo "ROBOLECTRIC_VERSION=$v"
+
+      - name: Restore Robolectric's Android jars (#1690)
+        # Restore only; `unit` saves on master pushes.
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: robolectric-${{ runner.os }}-${{ env.ROBOLECTRIC_VERSION }}
+          restore-keys: robolectric-${{ runner.os }}-${{ env.ROBOLECTRIC_VERSION }}-
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Render screenshots
+        id: shots
+        timeout-minutes: 20
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/shots"
+          ./gradlew $GRADLE_CI_FLAGS --continue :feature:bubble:testDebugUnitTest --tests '*ScreenshotsTest' \
+            :app:testDebugUnitTest --tests '*ScreenshotsTest' -PscreenShots=true 2>&1 | tee "$RUNNER_TEMP/shots/screenshots.log"
+
+      - name: Screenshot summary
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          mkdir -p "$RUNNER_TEMP/shots"
+          python3 tools/ci/junit_summary.py . "$RUNNER_TEMP/shots/screenshots.log" \
+            | tee "$RUNNER_TEMP/shots/screenshots-summary.txt" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check screenshots
+        if: ${{ !cancelled() && steps.shots.outcome == 'success' }}
+        run: python3 tools/ci/check_screenshots.py feature/bubble/build/outputs/screenshots app/build/outputs/screenshots
+
+      - name: Stage screenshots beside the log
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          mkdir -p "$RUNNER_TEMP/shots"
+          for d in feature/bubble/build/outputs/screenshots app/build/outputs/screenshots; do
+            [ -d "$d" ] && cp -r --parents -t "$RUNNER_TEMP/shots" "$d"
+          done
+          true
+
+      - name: Upload screenshots
+        if: ${{ !cancelled() }}
+        # Advisory: only a render crash or a checker failure turns the part red. The pictures are staged beside the log
+        # and summary in $RUNNER_TEMP/shots, so the artifact keeps its layout.
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: screenshots-${{ github.event.pull_request.number || inputs.pr || github.sha }}
+          path: ${{ runner.temp }}/shots/
+          if-no-files-found: warn
+          retention-days: 7
+
+  build-and-test:
+    # #1548 — a draft PR's run is `draft-check`; every other run is `build-and-test`, the ruleset's required check. The
+    # name is the check's name, so a draft never creates a `build-and-test` check at all, not even a skipped one (a
+    # skipped required check counts as passed): after `gh pr ready` the head has no `build-and-test` until the full run
+    # does. Only this job carries that name.
+    # It must never be skipped: a job skipped at job level reports its name expression unevaluated (probe PR #1553), and
+    # a skipped required check counts as passed. `always()` also runs it when a part failed or the run was cancelled.
+    # #1549 — it passes only when `scope` succeeded and every part `scope` switched on succeeded; a part `scope` left
+    # off must be skipped. A Markdown-only PR switches every part off, so it passes in seconds.
+    name: ${{ github.event.pull_request.draft && 'draft-check' || 'build-and-test' }}
+    needs: [ scope, unit, lint, screenshots ]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Every part that should run passed
+        shell: bash
+        env:
+          SCOPE: ${{ needs.scope.result }}
+          UNIT: ${{ needs.unit.result }}
+          LINT: ${{ needs.lint.result }}
+          SHOTS: ${{ needs.screenshots.result }}
+          WANT_UNIT: ${{ needs.scope.outputs.unit }}
+          WANT_LINT: ${{ needs.scope.outputs.lint }}
+          WANT_SHOTS: ${{ needs.scope.outputs.screenshots }}
+        run: |
+          echo "scope=$SCOPE unit=$UNIT lint=$LINT screenshots=$SHOTS"
+          echo "expected: unit=$WANT_UNIT lint=$WANT_LINT screenshots=$WANT_SHOTS (true = success, false = skipped)"
+          [ "$SCOPE" = success ] || { echo "::error::scope=$SCOPE"; exit 1; }
+          bad=0
+          check() {
+            local part="$1" want="$2" got="$3" expected
+            case "$want" in
+              true) expected=success ;;
+              false) expected=skipped ;;
+              *) echo "::error::scope gave no decision for $part"; bad=1; return ;;
+            esac
+            [ "$got" = "$expected" ] || { echo "::error::$part=$got, expected $expected"; bad=1; }
+          }
+          check unit "$WANT_UNIT" "$UNIT"
+          check lint "$WANT_LINT" "$LINT"
+          check screenshots "$WANT_SHOTS" "$SHOTS"
+          exit "$bad"
+
   report-dispatch:
     # #902 — a workflow_dispatch run is not attached to the PR, so its result would never satisfy the required
     # `build-and-test` check. This job posts a commit status with that exact context onto the PR's HEAD sha (branch
     # protection accepts a commit status of the same name). A red dispatch run reports failure, not silence; a
     # cancelled one reports nothing, and the status goes only to the head pinned before the build (#1450). #1646 — it
     # runs no PR code, so the status-writing token never shares a job with a fork's build.
-    needs: build-and-test
+    needs: [ scope, build-and-test ]
     if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     permissions:
@@ -397,7 +577,7 @@ jobs:
       - name: Report status to PR head
         env:
           GH_TOKEN: ${{ github.token }}
-          PINNED_HEAD: ${{ needs.build-and-test.outputs.head }}
+          PINNED_HEAD: ${{ needs.scope.outputs.head }}
           STATE: ${{ needs.build-and-test.result == 'success' && 'success' || 'failure' }}
         run: |
           test -n "$PINNED_HEAD"
