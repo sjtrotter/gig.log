@@ -1,0 +1,110 @@
+name: Regenerate goldens
+
+# #1549 — regenerates the parse-output golden, the census conformance golden and the Room schema export for a named PR
+# and uploads the changed files as `goldens-<pr>`. It never commits or pushes: a push made with the Actions token starts
+# no workflow, so the head would carry no `build-and-test`, and a golden diff is reviewed before it is committed. The
+# session downloads the artifact, reads the diff and commits it. Read-only token, no secrets: the PR may be a fork's.
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: 'PR number (checks out refs/pull/<pr>/head)'
+        required: true
+        type: string
+
+concurrency:
+  group: regenerate-goldens-${{ inputs.pr }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  GRADLE_CI_FLAGS: --parallel --max-workers=4 --build-cache
+  GOLDEN_PATHS: app/src/test/resources/snapshots/approved-parse-output.json census-contract/conformance core/database/schemas
+
+jobs:
+  regenerate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout the PR head
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: refs/pull/${{ inputs.pr }}/head
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+        with:
+          cache-read-only: true
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Regenerate
+        # Both golden tests write their file and then fail on purpose, so Gradle exits non-zero by design; the next step
+        # decides. Compiling :app runs :core:database's KSP (never cached), which writes the Room schema export.
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/goldens"
+          set +e
+          ./gradlew $GRADLE_CI_FLAGS --continue :app:testDebugUnitTest \
+            --tests '*ParseOutputGoldenTest*' --tests '*CensusGoldenExportTest*' \
+            -DupdateParseGolden=true -DexportCensusGolden=true 2>&1 | tee "$RUNNER_TEMP/goldens/regenerate.log"
+          echo "Gradle exit status: ${PIPESTATUS[0]} (non-zero is expected: the golden tests fail after writing)"
+
+      - name: Both goldens regenerated
+        # A compile error or a test that failed before writing leaves the golden unchanged; that must not look like
+        # "nothing changed".
+        shell: bash
+        run: |
+          python3 tools/ci/junit_summary.py . "$RUNNER_TEMP/goldens/regenerate.log" >> "$GITHUB_STEP_SUMMARY" || true
+          bad=0
+          for test in ParseOutputGoldenTest CensusGoldenExportTest; do
+            xml="$(find app/build/test-results/testDebugUnitTest -name "TEST-*.$test.xml" | head -1)"
+            if [ -z "$xml" ] || ! grep -qE '\(re\)generated|regenerated' "$xml"; then
+              echo "::error::$test did not report a regenerated golden"
+              bad=1
+            fi
+          done
+          exit "$bad"
+
+      - name: Collect the changed files
+        shell: bash
+        run: |
+          out="$RUNNER_TEMP/goldens/files"
+          mkdir -p "$out"
+          # shellcheck disable=SC2086
+          changed="$(git status --porcelain --untracked-files=all -- $GOLDEN_PATHS)"
+          {
+            echo "### Goldens for PR #$PR at $(git rev-parse HEAD)"
+            echo '```'
+            if [ -n "$changed" ]; then echo "$changed"; else echo 'No golden changed.'; fi
+            echo
+            # shellcheck disable=SC2086
+            git diff --stat -- $GOLDEN_PATHS
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "$changed" | while IFS= read -r line; do
+            [ -n "$line" ] || continue
+            path="${line:3}"
+            if [ -f "$path" ]; then cp --parents -t "$out" "$path"; else echo "deleted: $path"; fi
+          done
+        env:
+          PR: ${{ inputs.pr }}
+
+      - name: Upload the goldens
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: goldens-${{ inputs.pr }}
+          path: ${{ runner.temp }}/goldens/files/
+          if-no-files-found: warn
+          retention-days: 7
