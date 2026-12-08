@@ -41,7 +41,7 @@
                               "id": "side_nav_content_container",
                               "class": "FrameLayout",
                               "bounds": "[0,0][1080,2400]",
-                              "clickable": true,
+                              "isClickable": true,
                               "enabled": true,
                               "children": [
                                 {

@@ -280,11 +280,22 @@
           ]
         }
       ],
+      // #1342: the container and the menu words stay in the main window's tree with the drawer CLOSED, so on
+      // their own they claimed every main-window frame no earlier rule took, and FrameGate deduped each later
+      // one as this parse-less screen: a new surface never reached UNKNOWN or the census. An open drawer turns
+      // the content container into its tap-to-close scrim, so that same node must take a click (`isClickable`,
+      // or an advertised ACTION_CLICK without it). A closed or mid-slide frame falls to UNKNOWN.
       "require": {
         "all": [
           {
             "exists": {
-              "hasIdSuffix": "side_nav_content_container"
+              "all": [
+                { "hasIdSuffix": "side_nav_content_container" },
+                { "any": [
+                  { "isClickable": true },
+                  { "hasClickAction": true }
+                ] }
+              ]
             }
           },
           {

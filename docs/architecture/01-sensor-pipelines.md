@@ -43,7 +43,17 @@ on admission), so the cap counts files on both paths. The limiter runs after the
 spends no slot, and a disk-only write the bus dedups gives its slot back. Logs (tag `Pipeline`): one WARN per platform per burst at the cap, one DEBUG per
 distinct skipped layout (its hash hex, as in the file name; at most 512 per platform per burst), one DEBUG at re-arm;
 `PipelineStats` reports `unknownCaptureSkipped{dup,cap}`. Capture file names end `__<hash hex>__<captureId prefix>`
-(`CaptureFileNames`). Envelope
+(`CaptureFileNames`). **A parse-less rule whose anchors outlive its surface hides new screens (#1342).** A parse-less
+rule's identity is its target alone, so `FrameGate` suppresses every later frame it claims, however different. The
+DoorDash side-nav drawer rule required only `side_nav_content_container` and the words ratings / promos / preferences,
+which stay in the main window's tree with the drawer closed; every main-window frame no earlier rule took filed as the
+drawer, and a new surface there (the 10-18 "Pause offers from this store" flow) never reached UNKNOWN, capture or the
+census. The rule now also requires the open drawer's scrim: the content container itself takes a click (`isClickable`,
+or ACTION_CLICK without it). A closed or mid-slide frame is UNKNOWN, captured and published under the UNKNOWN gates
+above. `FrameGate` and `Observation.identity()` are unchanged (a tree discriminator on recognized identity was the
+other direction #1342 named, a hot-path change left undone). One consequence: a closed-drawer frame no longer moves
+`lastIdentity`, so a known screen redrawn unchanged after it stays suppressed, as across any UNKNOWN interlude.
+`AccessibilityPipelineDedupTest` pins the drawer → distinct UNKNOWN surfaces → capture and census path. Envelope
 assembly is the shared `CaptureWriter` (#361), which also applies **rule-declared capture
 redaction** (#598): a recognized rule's `redact` block masks customer name/address/gate-code node
 text in the serialized envelope only, so recognized captures are PII-hashed-at-edge on disk. The
