@@ -7973,31 +7973,7 @@
         "shape": null,
         "fields": {}
     },
-    "side_nav_drawer/2026-03-26_06-57-56__UNKNOWN__88f2acda.json": {
-        "ruleId": "doordash.screen.side_nav_drawer",
-        "intent": "side_nav_drawer",
-        "shape": null,
-        "fields": {}
-    },
     "side_nav_drawer/2026-04-20_09-20-39__UNKNOWN__75798def.json": {
-        "ruleId": "doordash.screen.side_nav_drawer",
-        "intent": "side_nav_drawer",
-        "shape": null,
-        "fields": {}
-    },
-    "side_nav_drawer/2026-07-17_19-54-51-635__doordash__accessibility.window__side_nav_drawer__911f90.json": {
-        "ruleId": "doordash.screen.side_nav_drawer",
-        "intent": "side_nav_drawer",
-        "shape": null,
-        "fields": {}
-    },
-    "side_nav_drawer/2026-07-17_19-55-12-151__doordash__accessibility.window__side_nav_drawer__a2049a.json": {
-        "ruleId": "doordash.screen.side_nav_drawer",
-        "intent": "side_nav_drawer",
-        "shape": null,
-        "fields": {}
-    },
-    "side_nav_drawer/2026-07-17_19-57-40-927__doordash__accessibility.window__side_nav_drawer__3c654a.json": {
         "ruleId": "doordash.screen.side_nav_drawer",
         "intent": "side_nav_drawer",
         "shape": null,
@@ -8010,18 +7986,6 @@
         "fields": {}
     },
     "side_nav_drawer/2026-07-17_20-19-30-384__doordash__accessibility.window__side_nav_drawer__34543d.json": {
-        "ruleId": "doordash.screen.side_nav_drawer",
-        "intent": "side_nav_drawer",
-        "shape": null,
-        "fields": {}
-    },
-    "side_nav_drawer/2026-07-17_20-28-19-623__doordash__accessibility.window__side_nav_drawer__16a519.json": {
-        "ruleId": "doordash.screen.side_nav_drawer",
-        "intent": "side_nav_drawer",
-        "shape": null,
-        "fields": {}
-    },
-    "side_nav_drawer/2026-07-17_21-01-52-241__doordash__accessibility.window__side_nav_drawer__b1cbd7.json": {
         "ruleId": "doordash.screen.side_nav_drawer",
         "intent": "side_nav_drawer",
         "shape": null,
@@ -8046,18 +8010,6 @@
         "fields": {}
     },
     "side_nav_drawer/84d78a43.json": {
-        "ruleId": "doordash.screen.side_nav_drawer",
-        "intent": "side_nav_drawer",
-        "shape": null,
-        "fields": {}
-    },
-    "side_nav_drawer/a9e24b0.json": {
-        "ruleId": "doordash.screen.side_nav_drawer",
-        "intent": "side_nav_drawer",
-        "shape": null,
-        "fields": {}
-    },
-    "side_nav_drawer/cb8a5d18.json": {
         "ruleId": "doordash.screen.side_nav_drawer",
         "intent": "side_nav_drawer",
         "shape": null,
