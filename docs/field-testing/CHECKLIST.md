@@ -124,6 +124,7 @@ Five items the dev confirmed on 2026-10-07. Each full item appears once, with it
 - [A recognized capture masks an overlay's customer slots even when another screen's rule wins the frame (#1320)](checklist/open/1320-combined-frame-overlay-slots-mask-on-recognized-captures.md)
 - [UNKNOWN debug captures mask an address on its own line and a tapped customer name (#1671, #1703)](checklist/open/1671-unknown-captures-mask-lone-address-lines-and-tapped-names.md)
 - [A stale Uber shift's miles stop at its last online screen (#1708)](checklist/open/1708-stale-shift-miles-stop-at-last-online-screen.md)
+- [The side-nav drawer is recognized only while it is open (#1342)](checklist/open/1342-side-nav-drawer-only-when-open.md)
 
 - [🆕 NEW — after a GPS dash, the delivery drill-down's rows carry an arrival odometer and…](checklist/open/1310-after-a-gps-dash-the-delivery-drill-down-s-rows.md)
 - [🆕 NEW — a 2-drop job's rows never exceed its odometer span and never show negative…](checklist/open/1108-a-2-drop-job-s-rows-never-exceed-its-odometer-span.md)
