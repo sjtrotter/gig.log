@@ -35,6 +35,19 @@ class StateCardMapperTest {
         assertEquals(1_000L, waiting().since)
         assertEquals(1_000L, waiting().sessionStartedAt)
     }
+    @Test fun `the region's last resume is the resume edge of the wait (#1347)`() {
+        // Resumed at 7 000, then an offer came and was declined at 9 000: the wait stays at the resume.
+        val resumed = region.copy(lastResumedAt = 7_000)
+        val stack = CardStack(listOf(offer("declined", 9_000, AppEventType.OFFER_DECLINED)))
+        listOf(true, false).forEach { owned ->
+            val m = StateCardMapper.map(Flow.Idle, Mode.Online, null, stack, resumed, lastDash(), owned)
+            assertEquals(7_000L, (m as StateCardModel.Waiting).since)
+        }
+        // A job completed after the resume moves the anchor to its completion, as before.
+        val done = Task("drop", "job", TaskPhase.DROPOFF, startedAt = 8_000, completedAt = 12_000)
+        val m = StateCardMapper.map(Flow.Idle, Mode.Online, null, stack, resumed.copy(recentTasks = listOf(done)), lastDash())
+        assertEquals(12_000L, (m as StateCardModel.Waiting).since)
+    }
     @Test fun `awaiting card keeps waiting while the flow moves first`() {
         val active = FlowCardSnapshot.Awaiting("awaiting", 1_000)
         Flow.entries.forEach { assertEquals(waiting(), map(it, active)) }

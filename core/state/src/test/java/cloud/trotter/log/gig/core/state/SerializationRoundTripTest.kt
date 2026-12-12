@@ -126,6 +126,15 @@ class SerializationRoundTripTest {
     }
 
     @Test
+    fun `#1347 the pause and resume anchors round-trip, and an old region blob decodes them null`() {
+        val region = PlatformRegion(platform = Platform.DoorDash, lastResumedAt = 1_400L, pausedSince = 1_100L)
+        assertEquals(region, StateJson.decodeFromString<PlatformRegion>(StateJson.encodeToString(region)))
+        val old = StateJson.decodeFromString<PlatformRegion>("""{"platform":"DoorDash"}""")
+        assertNull(old.lastResumedAt)
+        assertNull(old.pausedSince)
+    }
+
+    @Test
     fun `#1698 #1708 the online-evidence witness round-trips with its odometer total, and an old blob decodes it null`() {
         for (miles in listOf(110.25, null)) {
             val witness = OdometerWitness(at = 1_300L, totalMiles = miles)

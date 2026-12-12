@@ -64,7 +64,14 @@ internal fun PlatformRegionStepper.applyModeTransition(
                     mintCounter = region.mintCounter + 1,
                     // #1698: the new shift measures from its own evidence (a timer start's qualifying screen).
                     lastOnlineEvidence = startEvidence,
+                    lastResumedAt = null, // #1347: a new shift's start anchors its wait
+                    pausedSince = null,
                 ))
+            }
+            // #1347: the shift's first Online after a pause ends that pause, whichever path it took (a resume,
+            // or Offline and back inside the end grace). This is the one site that moves `mode`.
+            if (prev.session != null && region.pausedSince != null) {
+                region = region.copy(lastResumedAt = startedAt, pausedSince = null)
             }
         }
         prev.mode != Mode.Offline && newMode == Mode.Offline -> {
@@ -72,6 +79,10 @@ internal fun PlatformRegionStepper.applyModeTransition(
             // confirmed or cancelled (one armer with the end-shift tap, #1668; it absorbs a
             // standing retire, #1078). Authoritative after a stale silence (#1698).
             region = StaleShiftEnd.armAtOfflineEdge(prev, region, obs, policy)
+        }
+        prev.mode != Mode.Paused && newMode == Mode.Paused -> {
+            // #1347: the earliest unresumed pause stands until the shift is Online again.
+            if (region.pausedSince == null) region = region.copy(pausedSince = obs.timestamp)
         }
     }
 
