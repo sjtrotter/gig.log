@@ -595,6 +595,18 @@ each platform has no click rule for.
 - **Contract.** Rules contract stays 3: a rule declaring `distanceBasis` and a `findAll` address loads on an older
   app, which ignores both. `RulesContractPinTest` was re-pinned under 3.
 
+## Uber Trip Details: recognized, not parsed (#1726)
+
+`uber.screen.trip_details` shows a trip's real pay (total, fare, tip), its distance and duration and the offer's
+estimate, but declares no `parse`. The receipt shape, `post_task`, is not inert without a `state` block: a flow-less
+observation keeps the region's flow, and `updateSessionFields` still turns its `PostTaskFields` into receipt evidence
+and the cached receipt for the region's receipt subject (`receiptSubjectTaskId`, the active drop or the last
+completed one). A Trip Details page opened after a later trip would place one trip's pay on another. `PostTaskFields`
+also has no distance, duration or start time to match on. Wiring it needs a design decision, issue #1726's second
+step: a trip-receipt shape (or fields) carrying total, tip, distance, duration and start time through
+`REQUIRED_FIELDS_BY_SHAPE`, a proof rule that matches the page to one recorded Uber delivery (`ReceiptCoverage`),
+and #826 so an Uber delivery exists to match. Until then the rule only recognizes the page and masks it.
+
 ## Drafting from the census (#1188)
 
 The Apache-2.0 `census-contract/authoring` package shares `RuleAuthoringVocabulary`, the bounded

@@ -607,11 +607,103 @@
       // containsMatchIn), so a desc-only rendering of the line would escape
       // selection — all fielded fixtures render it as text.
       "redact": [
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "any": [
+              {
+                "hasTextMatchesRegex": "\\blat(%3A|:|=)\\s?-?\\d"
+              },
+              {
+                "hasDescContaining": "lat%3A"
+              }
+            ]
+          },
+          "plainMask": true
+        },
+        {
+          "find": {
+            "any": [
+              {
+                "hasTextStartsWith": "Customer note:"
+              },
+              {
+                "hasDescContaining": "Customer note:"
+              }
+            ]
+          },
+          "keepPrefix": [
+            "Customer note: "
+          ],
+          "plainMask": true
+        },
         {
           "comment": "#856 (fable review of PR #1247): the `, <City>` tail widened — Unicode letters (`La Cañada`), lowercase particles (`Lake in the Hills`), apostrophes/hyphens (`O'Fallon`, `Winston-Salem`), `St.`, an optional `, ST 12345` suffix and trailing whitespace — the direct card's dropoff line shipped raw on the RECOGNIZED offer frame for those cities. Byte-identical to the Trip Radar board's tail entry (one shape, two owners by verbatim copy — the ruleset's SSOT mechanism).",
           "find": {
             "hasTextMatchesRegex": ",\\s\\p{Lu}[\\p{L}.'-]*(\\s[\\p{L}.'-]+){0,5}(,\\s[A-Z]{2}(\\s\\d{5})?)?\\s*$"
           }
+        },
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_maneuver_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__current_street_name_tv"
+          }
+        },
+        {
+          "find": {
+            "hasTextMatchesRegex": "^[^,&]{2,60}\\s&\\s[^,&]{2,60},\\s.{2,60}$"
+          }
+        },
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_address_view_poi_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_address_view_address_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "key_info_label"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "map_marker_pin_head"
+          }
+        },
+        {
+          "find": {
+            "all": [
+              {
+                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:([NSEW]\\.?\\s+)?(\\p{Lu}[\\p{L}.'-]+|\\d{1,3}(?:st|nd|rd|th)))(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
+              },
+              {
+                "hasNoId": true
+              }
+            ]
+          }
+        },
+        {
+          "find": {
+            "all": [
+              {
+                "hasTextMatchesRegex": "^\\s{0,8}[\\p{L}][\\p{L}'-]{0,20}(\\s{1,4}[\\p{L}][\\p{L}'-]{0,20}){0,3}\\s{1,4}[A-Z]\\.?\\s{0,8}$"
+              },
+              {
+                "hasNoId": true
+              }
+            ]
+          },
+          "normalize": "customerName"
         }
       ]
     },
@@ -620,6 +712,36 @@
       "priority": 40,
       "comment": "#813 (found by the #825 audit): splash anchors on rootSplashBackground ALONE and can win classification over a live trip underlay whose nav/address nodes carry customer street names and (id-less) name/address lines — with no redact those shipped raw to the capture envelope. Carries the FULL cross-platform content-shape SSOT set from doordash.screen.dropoff_pin_entry (#803) — gate code / PIN / street / zip / apt / quoted note / bare unit / whole-value first-name+last-initial — plus id anchors for the nav maneuver / current-street / destination-address views and the map pin head (address in contentDescription) the trip underlay renders. Capture-only; never a recognition regression (splash has no parse block).",
       "redact": [
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "any": [
+              {
+                "hasTextMatchesRegex": "\\blat(%3A|:|=)\\s?-?\\d"
+              },
+              {
+                "hasDescContaining": "lat%3A"
+              }
+            ]
+          },
+          "plainMask": true
+        },
+        {
+          "find": {
+            "any": [
+              {
+                "hasTextStartsWith": "Customer note:"
+              },
+              {
+                "hasDescContaining": "Customer note:"
+              }
+            ]
+          },
+          "keepPrefix": [
+            "Customer note: "
+          ],
+          "plainMask": true
+        },
         {
           "find": {
             "hasTextContaining": "gate code"
@@ -730,6 +852,30 @@
           "find": {
             "hasIdSuffix": "map_marker_pin_head"
           }
+        },
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "hasTextMatchesRegex": "^[^,&]{2,60}\\s&\\s[^,&]{2,60},\\s.{2,60}$"
+          }
+        },
+        {
+          "find": {
+            "hasTextMatchesRegex": ",\\s\\p{Lu}[\\p{L}.'-]*(\\s[\\p{L}.'-]+){0,5}(,\\s[A-Z]{2}(\\s\\d{5})?)?\\s*$"
+          }
+        },
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "all": [
+              {
+                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:([NSEW]\\.?\\s+)?(\\p{Lu}[\\p{L}.'-]+|\\d{1,3}(?:st|nd|rd|th)))(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
+              },
+              {
+                "hasNoId": true
+              }
+            ]
+          }
         }
       ],
       "require": {
@@ -741,6 +887,104 @@
     {
       "id": "uber.screen.pickup_verification_info",
       "priority": 50,
+      "redact": [
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "any": [
+              {
+                "hasTextMatchesRegex": "\\blat(%3A|:|=)\\s?-?\\d"
+              },
+              {
+                "hasDescContaining": "lat%3A"
+              }
+            ]
+          },
+          "plainMask": true
+        },
+        {
+          "find": {
+            "any": [
+              {
+                "hasTextStartsWith": "Customer note:"
+              },
+              {
+                "hasDescContaining": "Customer note:"
+              }
+            ]
+          },
+          "keepPrefix": [
+            "Customer note: "
+          ],
+          "plainMask": true
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_maneuver_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__current_street_name_tv"
+          }
+        },
+        {
+          "find": {
+            "hasTextMatchesRegex": "^[^,&]{2,60}\\s&\\s[^,&]{2,60},\\s.{2,60}$"
+          }
+        },
+        {
+          "find": {
+            "hasTextMatchesRegex": ",\\s\\p{Lu}[\\p{L}.'-]*(\\s[\\p{L}.'-]+){0,5}(,\\s[A-Z]{2}(\\s\\d{5})?)?\\s*$"
+          }
+        },
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_address_view_poi_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_address_view_address_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "key_info_label"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "map_marker_pin_head"
+          }
+        },
+        {
+          "find": {
+            "all": [
+              {
+                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:([NSEW]\\.?\\s+)?(\\p{Lu}[\\p{L}.'-]+|\\d{1,3}(?:st|nd|rd|th)))(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
+              },
+              {
+                "hasNoId": true
+              }
+            ]
+          }
+        },
+        {
+          "find": {
+            "all": [
+              {
+                "hasTextMatchesRegex": "^\\s{0,8}[\\p{L}][\\p{L}'-]{0,20}(\\s{1,4}[\\p{L}][\\p{L}'-]{0,20}){0,3}\\s{1,4}[A-Z]\\.?\\s{0,8}$"
+              },
+              {
+                "hasNoId": true
+              }
+            ]
+          },
+          "normalize": "customerName"
+        }
+      ],
       "state": {
         "flow": "task:pickup:arrived",
         "modeHint": "online"
@@ -763,6 +1007,104 @@
     {
       "id": "uber.screen.pickup_verification_pin",
       "priority": 51,
+      "redact": [
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "any": [
+              {
+                "hasTextMatchesRegex": "\\blat(%3A|:|=)\\s?-?\\d"
+              },
+              {
+                "hasDescContaining": "lat%3A"
+              }
+            ]
+          },
+          "plainMask": true
+        },
+        {
+          "find": {
+            "any": [
+              {
+                "hasTextStartsWith": "Customer note:"
+              },
+              {
+                "hasDescContaining": "Customer note:"
+              }
+            ]
+          },
+          "keepPrefix": [
+            "Customer note: "
+          ],
+          "plainMask": true
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_maneuver_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__current_street_name_tv"
+          }
+        },
+        {
+          "find": {
+            "hasTextMatchesRegex": "^[^,&]{2,60}\\s&\\s[^,&]{2,60},\\s.{2,60}$"
+          }
+        },
+        {
+          "find": {
+            "hasTextMatchesRegex": ",\\s\\p{Lu}[\\p{L}.'-]*(\\s[\\p{L}.'-]+){0,5}(,\\s[A-Z]{2}(\\s\\d{5})?)?\\s*$"
+          }
+        },
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_address_view_poi_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_address_view_address_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "key_info_label"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "map_marker_pin_head"
+          }
+        },
+        {
+          "find": {
+            "all": [
+              {
+                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:([NSEW]\\.?\\s+)?(\\p{Lu}[\\p{L}.'-]+|\\d{1,3}(?:st|nd|rd|th)))(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
+              },
+              {
+                "hasNoId": true
+              }
+            ]
+          }
+        },
+        {
+          "find": {
+            "all": [
+              {
+                "hasTextMatchesRegex": "^\\s{0,8}[\\p{L}][\\p{L}'-]{0,20}(\\s{1,4}[\\p{L}][\\p{L}'-]{0,20}){0,3}\\s{1,4}[A-Z]\\.?\\s{0,8}$"
+              },
+              {
+                "hasNoId": true
+              }
+            ]
+          },
+          "normalize": "customerName"
+        }
+      ],
       "state": {
         "flow": "task:pickup:arrived",
         "modeHint": "online"
@@ -785,8 +1127,38 @@
     {
       "id": "uber.screen.pickup_verification_items",
       "priority": 52,
-      "comment": "#825 audit: this verify-order surface carries a bare (id-less) customer first-name + last-initial line with no lead-in marker, past every scrub layer. Carries the FULL cross-platform content-shape SSOT set from doordash.screen.dropoff_pin_entry (#803) — gate code / PIN / street / zip / apt / quoted note / bare unit / whole-value first-name+last-initial. The active_trip/customer_chat nav-destination id anchors are DELIBERATELY OMITTED: this is a task:pickup:arrived surface, so the nav destination is the STORE (not customer PII). Capture-only; never a recognition regression (no parse block).",
+      "comment": "#825 audit: this verify-order surface carries a bare (id-less) customer first-name + last-initial line with no lead-in marker, past every scrub layer. Carries the FULL cross-platform content-shape SSOT set from doordash.screen.dropoff_pin_entry (#803) — gate code / PIN / street / zip / apt / quoted note / bare unit / whole-value first-name+last-initial. The nav-destination id anchors arrive with the #1727 trip belt, which every Uber rule carries: on this task:pickup:arrived surface the destination is usually the STORE, an accepted over-mask, and the belt is what masks a customer underlay this rule wins. Capture-only; never a recognition regression (no parse block).",
       "redact": [
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "any": [
+              {
+                "hasTextMatchesRegex": "\\blat(%3A|:|=)\\s?-?\\d"
+              },
+              {
+                "hasDescContaining": "lat%3A"
+              }
+            ]
+          },
+          "plainMask": true
+        },
+        {
+          "find": {
+            "any": [
+              {
+                "hasTextStartsWith": "Customer note:"
+              },
+              {
+                "hasDescContaining": "Customer note:"
+              }
+            ]
+          },
+          "keepPrefix": [
+            "Customer note: "
+          ],
+          "plainMask": true
+        },
         {
           "find": {
             "hasTextContaining": "gate code"
@@ -867,6 +1239,60 @@
             ]
           },
           "normalize": "customerName"
+        },
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_maneuver_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__current_street_name_tv"
+          }
+        },
+        {
+          "find": {
+            "hasTextMatchesRegex": "^[^,&]{2,60}\\s&\\s[^,&]{2,60},\\s.{2,60}$"
+          }
+        },
+        {
+          "find": {
+            "hasTextMatchesRegex": ",\\s\\p{Lu}[\\p{L}.'-]*(\\s[\\p{L}.'-]+){0,5}(,\\s[A-Z]{2}(\\s\\d{5})?)?\\s*$"
+          }
+        },
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_address_view_poi_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_address_view_address_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "key_info_label"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "map_marker_pin_head"
+          }
+        },
+        {
+          "find": {
+            "all": [
+              {
+                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:([NSEW]\\.?\\s+)?(\\p{Lu}[\\p{L}.'-]+|\\d{1,3}(?:st|nd|rd|th)))(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
+              },
+              {
+                "hasNoId": true
+              }
+            ]
+          }
         }
       ],
       "state": {
@@ -905,6 +1331,36 @@
       "priority": 55,
       "comment": "#825 audit: the chat surface renders the customer name in ub__chat_header_title AND headline_text ('<Name I.> says:'), carries the delivery-instruction supporting text (gate code), and — because this rule (priority 55) WINS the frame over active_trip (100) and only the winning rule's redact applies — must ALSO scrub the underlying trip card's id-bearing nav destination address / on-card name (its hasNoId content shapes can't reach those). Carries the FULL cross-platform content-shape SSOT set from doordash.screen.dropoff_pin_entry (#803) — gate code / PIN / street / zip / apt / quoted note / bare unit / whole-value first-name+last-initial — plus id anchors: chat header + headline (normalize customerName strips the ' says:' tail via customerNameKey), nav destination views, on-card label, map pin head (address in contentDescription). Chat MESSAGE bodies (free customer-typed text) beyond a name shape are the documented residual (a message that is neither a name shape nor a gate/pin/address token is not isolable by a per-node predicate). Capture-only; never a recognition regression.",
       "redact": [
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "any": [
+              {
+                "hasTextMatchesRegex": "\\blat(%3A|:|=)\\s?-?\\d"
+              },
+              {
+                "hasDescContaining": "lat%3A"
+              }
+            ]
+          },
+          "plainMask": true
+        },
+        {
+          "find": {
+            "any": [
+              {
+                "hasTextStartsWith": "Customer note:"
+              },
+              {
+                "hasDescContaining": "Customer note:"
+              }
+            ]
+          },
+          "keepPrefix": [
+            "Customer note: "
+          ],
+          "plainMask": true
+        },
         {
           "find": {
             "hasIdSuffix": "ub__chat_header_title"
@@ -1018,6 +1474,40 @@
           "find": {
             "hasIdSuffix": "map_marker_pin_head"
           }
+        },
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_maneuver_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__current_street_name_tv"
+          }
+        },
+        {
+          "find": {
+            "hasTextMatchesRegex": "^[^,&]{2,60}\\s&\\s[^,&]{2,60},\\s.{2,60}$"
+          }
+        },
+        {
+          "find": {
+            "hasTextMatchesRegex": ",\\s\\p{Lu}[\\p{L}.'-]*(\\s[\\p{L}.'-]+){0,5}(,\\s[A-Z]{2}(\\s\\d{5})?)?\\s*$"
+          }
+        },
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "all": [
+              {
+                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:([NSEW]\\.?\\s+)?(\\p{Lu}[\\p{L}.'-]+|\\d{1,3}(?:st|nd|rd|th)))(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
+              },
+              {
+                "hasNoId": true
+              }
+            ]
+          }
         }
       ],
       "state": {
@@ -1041,6 +1531,104 @@
     {
       "id": "uber.screen.photo_capture",
       "priority": 60,
+      "redact": [
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "any": [
+              {
+                "hasTextMatchesRegex": "\\blat(%3A|:|=)\\s?-?\\d"
+              },
+              {
+                "hasDescContaining": "lat%3A"
+              }
+            ]
+          },
+          "plainMask": true
+        },
+        {
+          "find": {
+            "any": [
+              {
+                "hasTextStartsWith": "Customer note:"
+              },
+              {
+                "hasDescContaining": "Customer note:"
+              }
+            ]
+          },
+          "keepPrefix": [
+            "Customer note: "
+          ],
+          "plainMask": true
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_maneuver_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__current_street_name_tv"
+          }
+        },
+        {
+          "find": {
+            "hasTextMatchesRegex": "^[^,&]{2,60}\\s&\\s[^,&]{2,60},\\s.{2,60}$"
+          }
+        },
+        {
+          "find": {
+            "hasTextMatchesRegex": ",\\s\\p{Lu}[\\p{L}.'-]*(\\s[\\p{L}.'-]+){0,5}(,\\s[A-Z]{2}(\\s\\d{5})?)?\\s*$"
+          }
+        },
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_address_view_poi_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_address_view_address_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "key_info_label"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "map_marker_pin_head"
+          }
+        },
+        {
+          "find": {
+            "all": [
+              {
+                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:([NSEW]\\.?\\s+)?(\\p{Lu}[\\p{L}.'-]+|\\d{1,3}(?:st|nd|rd|th)))(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
+              },
+              {
+                "hasNoId": true
+              }
+            ]
+          }
+        },
+        {
+          "find": {
+            "all": [
+              {
+                "hasTextMatchesRegex": "^\\s{0,8}[\\p{L}][\\p{L}'-]{0,20}(\\s{1,4}[\\p{L}][\\p{L}'-]{0,20}){0,3}\\s{1,4}[A-Z]\\.?\\s{0,8}$"
+              },
+              {
+                "hasNoId": true
+              }
+            ]
+          },
+          "normalize": "customerName"
+        }
+      ],
       "state": {
         "flow": "task:dropoff:arrived",
         "modeHint": "online"
@@ -1063,6 +1651,104 @@
     {
       "id": "uber.screen.delivery_confirmation",
       "priority": 65,
+      "redact": [
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "any": [
+              {
+                "hasTextMatchesRegex": "\\blat(%3A|:|=)\\s?-?\\d"
+              },
+              {
+                "hasDescContaining": "lat%3A"
+              }
+            ]
+          },
+          "plainMask": true
+        },
+        {
+          "find": {
+            "any": [
+              {
+                "hasTextStartsWith": "Customer note:"
+              },
+              {
+                "hasDescContaining": "Customer note:"
+              }
+            ]
+          },
+          "keepPrefix": [
+            "Customer note: "
+          ],
+          "plainMask": true
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_maneuver_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__current_street_name_tv"
+          }
+        },
+        {
+          "find": {
+            "hasTextMatchesRegex": "^[^,&]{2,60}\\s&\\s[^,&]{2,60},\\s.{2,60}$"
+          }
+        },
+        {
+          "find": {
+            "hasTextMatchesRegex": ",\\s\\p{Lu}[\\p{L}.'-]*(\\s[\\p{L}.'-]+){0,5}(,\\s[A-Z]{2}(\\s\\d{5})?)?\\s*$"
+          }
+        },
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_address_view_poi_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_address_view_address_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "key_info_label"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "map_marker_pin_head"
+          }
+        },
+        {
+          "find": {
+            "all": [
+              {
+                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:([NSEW]\\.?\\s+)?(\\p{Lu}[\\p{L}.'-]+|\\d{1,3}(?:st|nd|rd|th)))(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
+              },
+              {
+                "hasNoId": true
+              }
+            ]
+          }
+        },
+        {
+          "find": {
+            "all": [
+              {
+                "hasTextMatchesRegex": "^\\s{0,8}[\\p{L}][\\p{L}'-]{0,20}(\\s{1,4}[\\p{L}][\\p{L}'-]{0,20}){0,3}\\s{1,4}[A-Z]\\.?\\s{0,8}$"
+              },
+              {
+                "hasNoId": true
+              }
+            ]
+          },
+          "normalize": "customerName"
+        }
+      ],
       "state": {
         "flow": "task:dropoff:arrived",
         "modeHint": "online"
@@ -1085,6 +1771,104 @@
     {
       "id": "uber.screen.shop_and_pay_list",
       "priority": 68,
+      "redact": [
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "any": [
+              {
+                "hasTextMatchesRegex": "\\blat(%3A|:|=)\\s?-?\\d"
+              },
+              {
+                "hasDescContaining": "lat%3A"
+              }
+            ]
+          },
+          "plainMask": true
+        },
+        {
+          "find": {
+            "any": [
+              {
+                "hasTextStartsWith": "Customer note:"
+              },
+              {
+                "hasDescContaining": "Customer note:"
+              }
+            ]
+          },
+          "keepPrefix": [
+            "Customer note: "
+          ],
+          "plainMask": true
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_maneuver_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__current_street_name_tv"
+          }
+        },
+        {
+          "find": {
+            "hasTextMatchesRegex": "^[^,&]{2,60}\\s&\\s[^,&]{2,60},\\s.{2,60}$"
+          }
+        },
+        {
+          "find": {
+            "hasTextMatchesRegex": ",\\s\\p{Lu}[\\p{L}.'-]*(\\s[\\p{L}.'-]+){0,5}(,\\s[A-Z]{2}(\\s\\d{5})?)?\\s*$"
+          }
+        },
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_address_view_poi_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_address_view_address_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "key_info_label"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "map_marker_pin_head"
+          }
+        },
+        {
+          "find": {
+            "all": [
+              {
+                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:([NSEW]\\.?\\s+)?(\\p{Lu}[\\p{L}.'-]+|\\d{1,3}(?:st|nd|rd|th)))(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
+              },
+              {
+                "hasNoId": true
+              }
+            ]
+          }
+        },
+        {
+          "find": {
+            "all": [
+              {
+                "hasTextMatchesRegex": "^\\s{0,8}[\\p{L}][\\p{L}'-]{0,20}(\\s{1,4}[\\p{L}][\\p{L}'-]{0,20}){0,3}\\s{1,4}[A-Z]\\.?\\s{0,8}$"
+              },
+              {
+                "hasNoId": true
+              }
+            ]
+          },
+          "normalize": "customerName"
+        }
+      ],
       "state": {
         "flow": "task:pickup:arrived",
         "modeHint": "online"
@@ -1107,6 +1891,104 @@
     {
       "id": "uber.screen.shop_and_pay_checkout",
       "priority": 69,
+      "redact": [
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "any": [
+              {
+                "hasTextMatchesRegex": "\\blat(%3A|:|=)\\s?-?\\d"
+              },
+              {
+                "hasDescContaining": "lat%3A"
+              }
+            ]
+          },
+          "plainMask": true
+        },
+        {
+          "find": {
+            "any": [
+              {
+                "hasTextStartsWith": "Customer note:"
+              },
+              {
+                "hasDescContaining": "Customer note:"
+              }
+            ]
+          },
+          "keepPrefix": [
+            "Customer note: "
+          ],
+          "plainMask": true
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_maneuver_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__current_street_name_tv"
+          }
+        },
+        {
+          "find": {
+            "hasTextMatchesRegex": "^[^,&]{2,60}\\s&\\s[^,&]{2,60},\\s.{2,60}$"
+          }
+        },
+        {
+          "find": {
+            "hasTextMatchesRegex": ",\\s\\p{Lu}[\\p{L}.'-]*(\\s[\\p{L}.'-]+){0,5}(,\\s[A-Z]{2}(\\s\\d{5})?)?\\s*$"
+          }
+        },
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_address_view_poi_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_address_view_address_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "key_info_label"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "map_marker_pin_head"
+          }
+        },
+        {
+          "find": {
+            "all": [
+              {
+                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:([NSEW]\\.?\\s+)?(\\p{Lu}[\\p{L}.'-]+|\\d{1,3}(?:st|nd|rd|th)))(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
+              },
+              {
+                "hasNoId": true
+              }
+            ]
+          }
+        },
+        {
+          "find": {
+            "all": [
+              {
+                "hasTextMatchesRegex": "^\\s{0,8}[\\p{L}][\\p{L}'-]{0,20}(\\s{1,4}[\\p{L}][\\p{L}'-]{0,20}){0,3}\\s{1,4}[A-Z]\\.?\\s{0,8}$"
+              },
+              {
+                "hasNoId": true
+              }
+            ]
+          },
+          "normalize": "customerName"
+        }
+      ],
       "state": {
         "flow": "task:pickup:arrived",
         "modeHint": "online"
@@ -1129,6 +2011,104 @@
     {
       "id": "uber.screen.post_trip",
       "priority": 75,
+      "redact": [
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "any": [
+              {
+                "hasTextMatchesRegex": "\\blat(%3A|:|=)\\s?-?\\d"
+              },
+              {
+                "hasDescContaining": "lat%3A"
+              }
+            ]
+          },
+          "plainMask": true
+        },
+        {
+          "find": {
+            "any": [
+              {
+                "hasTextStartsWith": "Customer note:"
+              },
+              {
+                "hasDescContaining": "Customer note:"
+              }
+            ]
+          },
+          "keepPrefix": [
+            "Customer note: "
+          ],
+          "plainMask": true
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_maneuver_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__current_street_name_tv"
+          }
+        },
+        {
+          "find": {
+            "hasTextMatchesRegex": "^[^,&]{2,60}\\s&\\s[^,&]{2,60},\\s.{2,60}$"
+          }
+        },
+        {
+          "find": {
+            "hasTextMatchesRegex": ",\\s\\p{Lu}[\\p{L}.'-]*(\\s[\\p{L}.'-]+){0,5}(,\\s[A-Z]{2}(\\s\\d{5})?)?\\s*$"
+          }
+        },
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_address_view_poi_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_address_view_address_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "key_info_label"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "map_marker_pin_head"
+          }
+        },
+        {
+          "find": {
+            "all": [
+              {
+                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:([NSEW]\\.?\\s+)?(\\p{Lu}[\\p{L}.'-]+|\\d{1,3}(?:st|nd|rd|th)))(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
+              },
+              {
+                "hasNoId": true
+              }
+            ]
+          }
+        },
+        {
+          "find": {
+            "all": [
+              {
+                "hasTextMatchesRegex": "^\\s{0,8}[\\p{L}][\\p{L}'-]{0,20}(\\s{1,4}[\\p{L}][\\p{L}'-]{0,20}){0,3}\\s{1,4}[A-Z]\\.?\\s{0,8}$"
+              },
+              {
+                "hasNoId": true
+              }
+            ]
+          },
+          "normalize": "customerName"
+        }
+      ],
       "state": {
         "flow": "post:task",
         "modeHint": "online"
@@ -1151,6 +2131,122 @@
     {
       "id": "uber.screen.earnings_activity",
       "priority": 78,
+      // #1726: the sensitive.catchall list, copied (see uber.screen.trip_details).
+      "reject": [
+        {
+          "allTextContainsAny": [
+            "routing number",
+            "social security",
+            "bank account",
+            "available balance",
+            "instant pay",
+            "cash out",
+            "tax form",
+            "direct deposit",
+            "card number",
+            "cvv",
+            "expiry"
+          ]
+        }
+      ],
+      "redact": [
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "any": [
+              {
+                "hasTextMatchesRegex": "\\blat(%3A|:|=)\\s?-?\\d"
+              },
+              {
+                "hasDescContaining": "lat%3A"
+              }
+            ]
+          },
+          "plainMask": true
+        },
+        {
+          "find": {
+            "any": [
+              {
+                "hasTextStartsWith": "Customer note:"
+              },
+              {
+                "hasDescContaining": "Customer note:"
+              }
+            ]
+          },
+          "keepPrefix": [
+            "Customer note: "
+          ],
+          "plainMask": true
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_maneuver_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__current_street_name_tv"
+          }
+        },
+        {
+          "find": {
+            "hasTextMatchesRegex": "^[^,&]{2,60}\\s&\\s[^,&]{2,60},\\s.{2,60}$"
+          }
+        },
+        {
+          "find": {
+            "hasTextMatchesRegex": ",\\s\\p{Lu}[\\p{L}.'-]*(\\s[\\p{L}.'-]+){0,5}(,\\s[A-Z]{2}(\\s\\d{5})?)?\\s*$"
+          }
+        },
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_address_view_poi_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_address_view_address_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "key_info_label"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "map_marker_pin_head"
+          }
+        },
+        {
+          "find": {
+            "all": [
+              {
+                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:([NSEW]\\.?\\s+)?(\\p{Lu}[\\p{L}.'-]+|\\d{1,3}(?:st|nd|rd|th)))(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
+              },
+              {
+                "hasNoId": true
+              }
+            ]
+          }
+        },
+        {
+          "find": {
+            "all": [
+              {
+                "hasTextMatchesRegex": "^\\s{0,8}[\\p{L}][\\p{L}'-]{0,20}(\\s{1,4}[\\p{L}][\\p{L}'-]{0,20}){0,3}\\s{1,4}[A-Z]\\.?\\s{0,8}$"
+              },
+              {
+                "hasNoId": true
+              }
+            ]
+          },
+          "normalize": "customerName"
+        }
+      ],
       "require": {
         "all": [
           {
@@ -1169,6 +2265,104 @@
     {
       "id": "uber.screen.session_summary",
       "priority": 80,
+      "redact": [
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "any": [
+              {
+                "hasTextMatchesRegex": "\\blat(%3A|:|=)\\s?-?\\d"
+              },
+              {
+                "hasDescContaining": "lat%3A"
+              }
+            ]
+          },
+          "plainMask": true
+        },
+        {
+          "find": {
+            "any": [
+              {
+                "hasTextStartsWith": "Customer note:"
+              },
+              {
+                "hasDescContaining": "Customer note:"
+              }
+            ]
+          },
+          "keepPrefix": [
+            "Customer note: "
+          ],
+          "plainMask": true
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_maneuver_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__current_street_name_tv"
+          }
+        },
+        {
+          "find": {
+            "hasTextMatchesRegex": "^[^,&]{2,60}\\s&\\s[^,&]{2,60},\\s.{2,60}$"
+          }
+        },
+        {
+          "find": {
+            "hasTextMatchesRegex": ",\\s\\p{Lu}[\\p{L}.'-]*(\\s[\\p{L}.'-]+){0,5}(,\\s[A-Z]{2}(\\s\\d{5})?)?\\s*$"
+          }
+        },
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_address_view_poi_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_address_view_address_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "key_info_label"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "map_marker_pin_head"
+          }
+        },
+        {
+          "find": {
+            "all": [
+              {
+                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:([NSEW]\\.?\\s+)?(\\p{Lu}[\\p{L}.'-]+|\\d{1,3}(?:st|nd|rd|th)))(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
+              },
+              {
+                "hasNoId": true
+              }
+            ]
+          }
+        },
+        {
+          "find": {
+            "all": [
+              {
+                "hasTextMatchesRegex": "^\\s{0,8}[\\p{L}][\\p{L}'-]{0,20}(\\s{1,4}[\\p{L}][\\p{L}'-]{0,20}){0,3}\\s{1,4}[A-Z]\\.?\\s{0,8}$"
+              },
+              {
+                "hasNoId": true
+              }
+            ]
+          },
+          "normalize": "customerName"
+        }
+      ],
       // No parse: both branches only recognize the sheet and carry the rule-level state.
       "state": {
         "flow": "session:ended",
@@ -1214,8 +2408,39 @@
     {
       "id": "uber.screen.active_trip",
       "priority": 100,
-      "comment": "#825 (HIGH Pledge): the fielded on-job card renders the customer's first-name + last-initial, street, gate code and unit as BARE (id-less) nodes — no 'Deliver to '/'Pickup for ' lead-in in the same node — so CustomerTextMarkers' prefix backstop structurally cannot scrub them, and this rule declared no `redact`, so raw customer PII shipped to the capture envelope (4 recognized frames on 07-21). Redaction is capture-only (never touches recognition/parse/dedup — this rule has no parse block, goldens byte-identical). The id-less CONTENT-shape entries are the same cross-platform SSOT set proven on doordash.screen.dropoff_pin_entry (#803): whole-node mask of any node carrying a gate code / PIN / street / zip / unit / quoted note / whole-value first-name+last-initial. Plus uber id anchors for the nav destination address view and the on-card name label. Accepted over-mask (privacy-first, disk-only): a store nav address on a PICKUP leg (this flow is phase-less) or a numeric chrome node (e.g. an ETA) may also mask — safe, never a recognition regression. Residual: a bare city/state line with no zip ('San Antonio, TX') is kept (matches the corpus keep-decision; not identifying alone) and an id-less possessive landmark note is the documented prefix-less residual.",
+      "comment": "#825 (HIGH Pledge): the fielded on-job card renders the customer's first-name + last-initial, street, gate code and unit as BARE (id-less) nodes — no 'Deliver to '/'Pickup for ' lead-in in the same node — so CustomerTextMarkers' prefix backstop structurally cannot scrub them, and this rule declared no `redact`, so raw customer PII shipped to the capture envelope (4 recognized frames on 07-21). Redaction is capture-only (never touches recognition/parse/dedup — this rule has no parse block, goldens byte-identical). The id-less CONTENT-shape entries are the same cross-platform SSOT set proven on doordash.screen.dropoff_pin_entry (#803): whole-node mask of any node carrying a gate code / PIN / street / zip / unit / quoted note / whole-value first-name+last-initial. Plus uber id anchors for the nav destination address view and the on-card name label. Accepted over-mask (privacy-first, disk-only): a store nav address on a PICKUP leg (this flow is phase-less) or a numeric chrome node (e.g. an ETA) may also mask — safe, never a recognition regression. Residual: an id-less possessive landmark note is the documented prefix-less residual. #1727/#1726 — the Uber TRIP BELT, twelve entries this rule owns and every non-sensitive Uber screen rule declares byte-for-byte (comments aside), because the trip view, the Earnings pages and the idle map share one window and any of them can win a frame carrying another's nodes (fielded: the add-on offer card drawn inside the trip view at 19:32 on 11-29, Accept not yet drawn, won by this rule; the Trip Details page drawn over the online map). (1) the Trip Details static-map URL (coordinates), plain; (2) `Customer note: <note>`, label kept, note plain; (3) `ub__nav_maneuver_text`, which reads `<house number> <street>` on the drop-off leg; (4) `ub__current_street_name_tv`, the street the dasher is on, masked as splash masks it because on a drop-off it is the customer's street; (5) the Trip Radar board's `<A> & <B>, <tail>` cross-street entry and (6) the offer card's `, <City>` tail entry, verbatim, so the add-on card's drop-off line cannot survive a frame this rule wins. Then this rule's own destination entries, verbatim: the nav destination views (poi = street, address = city/state), `key_info_label`, the `map_marker_pin_head` description, an id-less digit-led street line and the id-less first-name + last-initial, so a rule that wins a frame over the on-job card (the offer card once Accept draws) masks what this rule masks. The tail entry also masks the card's bare city/state line ('San Antonio, TX'), which was kept before; that is an accepted over-mask. On a pickup leg (3) and (4) name the route to the store and mask too: accepted over-mask, capture and census only. UberTripBeltRedactTest pins the belt on every member and runs each member's compiled redact over the underlay.",
       "redact": [
+        {
+          "comment": "#1726: the Trip Details page's static map is an image whose text is its URL, and the URL carries the pickup and drop-off coordinates (`marker=lat%3A<lat>%24lng%3A<lng>`). Plain mask: the URL is location, and a distinctness hex over it buys nothing. One of the twelve-entry Uber trip belt (see `uber.screen.active_trip`).",
+          "find": {
+            "any": [
+              {
+                "hasTextMatchesRegex": "\\blat(%3A|:|=)\\s?-?\\d"
+              },
+              {
+                "hasDescContaining": "lat%3A"
+              }
+            ]
+          },
+          "plainMask": true
+        },
+        {
+          "comment": "#1727: the on-job card's id-less `Customer note: <note>` line is customer-written free text (it can name a door, a gate or a person). The label is kept and the note plain-masked, as DoorDash's `Customer Notes: ` entry does. Matched by text or description.",
+          "find": {
+            "any": [
+              {
+                "hasTextStartsWith": "Customer note:"
+              },
+              {
+                "hasDescContaining": "Customer note:"
+              }
+            ]
+          },
+          "keepPrefix": [
+            "Customer note: "
+          ],
+          "plainMask": true
+        },
         {
           "find": {
             "hasTextContaining": "gate code"
@@ -1318,6 +2543,41 @@
           "find": {
             "hasIdSuffix": "map_marker_pin_head"
           }
+        },
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_maneuver_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__current_street_name_tv"
+          }
+        },
+        {
+          "find": {
+            "hasTextMatchesRegex": "^[^,&]{2,60}\\s&\\s[^,&]{2,60},\\s.{2,60}$"
+          }
+        },
+        {
+          "find": {
+            "hasTextMatchesRegex": ",\\s\\p{Lu}[\\p{L}.'-]*(\\s[\\p{L}.'-]+){0,5}(,\\s[A-Z]{2}(\\s\\d{5})?)?\\s*$"
+          }
+        },
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "comment": "#1727: the on-job card's id-less street line (the destination, digit-led), kept when another rule wins the frame. The street word, after an optional compass letter, is capitalized and at least two letters or a numbered street (`5th`, `42nd`), case-sensitive inside `(?-i:)`, so `40 min (17.5 mi) total`, `12 points earned` and an item line `2 X Cheeseburger` stay.",
+          "find": {
+            "all": [
+              {
+                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:([NSEW]\\.?\\s+)?(\\p{Lu}[\\p{L}.'-]+|\\d{1,3}(?:st|nd|rd|th)))(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
+              },
+              {
+                "hasNoId": true
+              }
+            ]
+          }
         }
       ],
       "state": {
@@ -1336,6 +2596,104 @@
     {
       "id": "uber.screen.awaiting_offer",
       "priority": 110,
+      "redact": [
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "any": [
+              {
+                "hasTextMatchesRegex": "\\blat(%3A|:|=)\\s?-?\\d"
+              },
+              {
+                "hasDescContaining": "lat%3A"
+              }
+            ]
+          },
+          "plainMask": true
+        },
+        {
+          "find": {
+            "any": [
+              {
+                "hasTextStartsWith": "Customer note:"
+              },
+              {
+                "hasDescContaining": "Customer note:"
+              }
+            ]
+          },
+          "keepPrefix": [
+            "Customer note: "
+          ],
+          "plainMask": true
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_maneuver_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__current_street_name_tv"
+          }
+        },
+        {
+          "find": {
+            "hasTextMatchesRegex": "^[^,&]{2,60}\\s&\\s[^,&]{2,60},\\s.{2,60}$"
+          }
+        },
+        {
+          "find": {
+            "hasTextMatchesRegex": ",\\s\\p{Lu}[\\p{L}.'-]*(\\s[\\p{L}.'-]+){0,5}(,\\s[A-Z]{2}(\\s\\d{5})?)?\\s*$"
+          }
+        },
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_address_view_poi_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_address_view_address_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "key_info_label"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "map_marker_pin_head"
+          }
+        },
+        {
+          "find": {
+            "all": [
+              {
+                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:([NSEW]\\.?\\s+)?(\\p{Lu}[\\p{L}.'-]+|\\d{1,3}(?:st|nd|rd|th)))(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
+              },
+              {
+                "hasNoId": true
+              }
+            ]
+          }
+        },
+        {
+          "find": {
+            "all": [
+              {
+                "hasTextMatchesRegex": "^\\s{0,8}[\\p{L}][\\p{L}'-]{0,20}(\\s{1,4}[\\p{L}][\\p{L}'-]{0,20}){0,3}\\s{1,4}[A-Z]\\.?\\s{0,8}$"
+              },
+              {
+                "hasNoId": true
+              }
+            ]
+          },
+          "normalize": "customerName"
+        }
+      ],
       "state": {
         "flow": "idle",
         "modeHint": "online"
@@ -1365,6 +2723,104 @@
     {
       "id": "uber.screen.idle_map",
       "priority": 130,
+      "redact": [
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "any": [
+              {
+                "hasTextMatchesRegex": "\\blat(%3A|:|=)\\s?-?\\d"
+              },
+              {
+                "hasDescContaining": "lat%3A"
+              }
+            ]
+          },
+          "plainMask": true
+        },
+        {
+          "find": {
+            "any": [
+              {
+                "hasTextStartsWith": "Customer note:"
+              },
+              {
+                "hasDescContaining": "Customer note:"
+              }
+            ]
+          },
+          "keepPrefix": [
+            "Customer note: "
+          ],
+          "plainMask": true
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_maneuver_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__current_street_name_tv"
+          }
+        },
+        {
+          "find": {
+            "hasTextMatchesRegex": "^[^,&]{2,60}\\s&\\s[^,&]{2,60},\\s.{2,60}$"
+          }
+        },
+        {
+          "find": {
+            "hasTextMatchesRegex": ",\\s\\p{Lu}[\\p{L}.'-]*(\\s[\\p{L}.'-]+){0,5}(,\\s[A-Z]{2}(\\s\\d{5})?)?\\s*$"
+          }
+        },
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_address_view_poi_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_address_view_address_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "key_info_label"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "map_marker_pin_head"
+          }
+        },
+        {
+          "find": {
+            "all": [
+              {
+                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:([NSEW]\\.?\\s+)?(\\p{Lu}[\\p{L}.'-]+|\\d{1,3}(?:st|nd|rd|th)))(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
+              },
+              {
+                "hasNoId": true
+              }
+            ]
+          }
+        },
+        {
+          "find": {
+            "all": [
+              {
+                "hasTextMatchesRegex": "^\\s{0,8}[\\p{L}][\\p{L}'-]{0,20}(\\s{1,4}[\\p{L}][\\p{L}'-]{0,20}){0,3}\\s{1,4}[A-Z]\\.?\\s{0,8}$"
+              },
+              {
+                "hasNoId": true
+              }
+            ]
+          },
+          "normalize": "customerName"
+        }
+      ],
       // #857 — this rule claims `modeHint: offline`, so it must never fire on ABSENCE.
       // The pre-#857 shape was "the home overlay container exists AND no online text is
       // present", but that container is present online AND offline, so ANY partially
@@ -1535,6 +2991,104 @@
       // known mode.
       "id": "uber.screen.home_dashboard",
       "priority": 140,
+      "redact": [
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "any": [
+              {
+                "hasTextMatchesRegex": "\\blat(%3A|:|=)\\s?-?\\d"
+              },
+              {
+                "hasDescContaining": "lat%3A"
+              }
+            ]
+          },
+          "plainMask": true
+        },
+        {
+          "find": {
+            "any": [
+              {
+                "hasTextStartsWith": "Customer note:"
+              },
+              {
+                "hasDescContaining": "Customer note:"
+              }
+            ]
+          },
+          "keepPrefix": [
+            "Customer note: "
+          ],
+          "plainMask": true
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_maneuver_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__current_street_name_tv"
+          }
+        },
+        {
+          "find": {
+            "hasTextMatchesRegex": "^[^,&]{2,60}\\s&\\s[^,&]{2,60},\\s.{2,60}$"
+          }
+        },
+        {
+          "find": {
+            "hasTextMatchesRegex": ",\\s\\p{Lu}[\\p{L}.'-]*(\\s[\\p{L}.'-]+){0,5}(,\\s[A-Z]{2}(\\s\\d{5})?)?\\s*$"
+          }
+        },
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_address_view_poi_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_address_view_address_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "key_info_label"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "map_marker_pin_head"
+          }
+        },
+        {
+          "find": {
+            "all": [
+              {
+                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:([NSEW]\\.?\\s+)?(\\p{Lu}[\\p{L}.'-]+|\\d{1,3}(?:st|nd|rd|th)))(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
+              },
+              {
+                "hasNoId": true
+              }
+            ]
+          }
+        },
+        {
+          "find": {
+            "all": [
+              {
+                "hasTextMatchesRegex": "^\\s{0,8}[\\p{L}][\\p{L}'-]{0,20}(\\s{1,4}[\\p{L}][\\p{L}'-]{0,20}){0,3}\\s{1,4}[A-Z]\\.?\\s{0,8}$"
+              },
+              {
+                "hasNoId": true
+              }
+            ]
+          },
+          "normalize": "customerName"
+        }
+      ],
       "branches": [
         {
           // The offline CTA. `go_online_button` is a positive marker, not an absence: it is
@@ -1696,9 +3250,10 @@
           }
         ]
       },
-      // COMPLETE for a recognized frame (the card dropoff line is id-less, so both entries
+      // COMPLETE for a recognized frame (the card dropoff line is id-less, so its two dropoff entries
       // are bounded shape selectors; each hashes the whole node to `[redacted:<4hex>]` —
-      // an ADDRESS-class customer value). Merchant/store names and pay stay raw.
+      // an ADDRESS-class customer value). Merchant/store names and pay stay raw. The other
+      // four entries are the Uber trip belt (#1727/#1726, see uber.screen.active_trip).
       //
       // Entry 1 is `uber.screen.offer`'s ", <City>" tail entry VERBATIM, so a card's dropoff
       // line can never survive here when it would not survive on the offer card.
@@ -1719,6 +3274,36 @@
       // ")"; the one comma-bearing store, "Five Guys (…, Suite N) TX - NNNN", ends in a
       // digit), so each fails both selectors. Over-match would only mask, never leak.
       "redact": [
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "any": [
+              {
+                "hasTextMatchesRegex": "\\blat(%3A|:|=)\\s?-?\\d"
+              },
+              {
+                "hasDescContaining": "lat%3A"
+              }
+            ]
+          },
+          "plainMask": true
+        },
+        {
+          "find": {
+            "any": [
+              {
+                "hasTextStartsWith": "Customer note:"
+              },
+              {
+                "hasDescContaining": "Customer note:"
+              }
+            ]
+          },
+          "keepPrefix": [
+            "Customer note: "
+          ],
+          "plainMask": true
+        },
         {
           "comment": "#856 (Astra review of PR #1247, HIGH): the STRUCTURAL cross-street entry, ordered first — a card dropoff is `<StreetA> & <StreetB>, <tail>` and the tail is whatever Uber renders after the comma (a city with a digit, an accented letter — `La Cañada Flintridge` — a `, TX 78209` state+ZIP, a trailing space), so the line is claimed on its ` & ` + `, ` SHAPE with bounded segments and an unconstrained tail, and hashed whole (an ADDRESS-class customer value: distinctness matters for dedup, so no plainMask). RE2: no lookaround, `.` covers any character. Over-match on THIS surface: the board renders no other `x & y, z` text — a merchant whose name carries `&` (`Max & Miles, …`) would be masked here, which fails toward privacy; `shopping_wrong_item`'s `Max & Miles Potted Premium Succulent, Each` is a DoorDash surface this Uber rule never wins.",
           "find": {
@@ -1730,6 +3315,348 @@
           "find": {
             "hasTextMatchesRegex": ",\\s\\p{Lu}[\\p{L}.'-]*(\\s[\\p{L}.'-]+){0,5}(,\\s[A-Z]{2}(\\s\\d{5})?)?\\s*$"
           }
+        },
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_maneuver_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__current_street_name_tv"
+          }
+        },
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_address_view_poi_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_address_view_address_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "key_info_label"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "map_marker_pin_head"
+          }
+        },
+        {
+          "find": {
+            "all": [
+              {
+                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:([NSEW]\\.?\\s+)?(\\p{Lu}[\\p{L}.'-]+|\\d{1,3}(?:st|nd|rd|th)))(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
+              },
+              {
+                "hasNoId": true
+              }
+            ]
+          }
+        },
+        {
+          "find": {
+            "all": [
+              {
+                "hasTextMatchesRegex": "^\\s{0,8}[\\p{L}][\\p{L}'-]{0,20}(\\s{1,4}[\\p{L}][\\p{L}'-]{0,20}){0,3}\\s{1,4}[A-Z]\\.?\\s{0,8}$"
+              },
+              {
+                "hasNoId": true
+              }
+            ]
+          },
+          "normalize": "customerName"
+        }
+      ]
+    },
+    {
+      "id": "uber.screen.trip_details",
+      "priority": 142,
+      "comment": "#1726: Uber's Trip Details page (Earnings > a trip; Uber 4.607), recognize-and-redact only: no state, no parse, no bind. It shows the trip's start, total, fare and tip, distance, duration and the offer estimate ('The estimate for this trip was $N including tip'), the drop-off street and city on one line, and a static map whose URL carries the pickup and drop-off coordinates to 5 decimals. Before this rule every frame took the UNKNOWN capture path raw. The redact is the Uber trip belt (see uber.screen.active_trip): the `, <City>` tail entry masks the drop-off line ('<Street>, <City>, TX, USA' ends ', USA'), the map-URL entry masks the image. Nothing is read: the existing `post_task` shape is the receipt path, and a flow-less `PostTaskFields` still reaches the stepper's receipt evidence, which would place this page's pay on whatever Uber drop the region last completed; matching a Trip Details page to a delivery is #1726 step 2. Anchors: `trip_details_container`, the page's own header (the TextView whose text is 'Trip Details' and whose description is 'Trip Details Header'), and a rendered web view (a WebView with children). The loading frame (header drawn, web view still empty) stays UNKNOWN: it carries nothing but chrome, and the committed negative frame d50161 (filed as a home-dashboard partial) is exactly that frame, so container and header alone are NOT enough. Priority 142, behind every other Uber screen rule, so a lifecycle surface keeps a combined frame (and carries the belt for it). Reject: `sensitive.catchall`'s list, copied, so a banking term on an Earnings page falls through to the catchall (the DoorDash earnings precedent, #1670; UberTripDetailsRecognitionTest pins the copy).",
+      "reject": [
+        {
+          "allTextContainsAny": [
+            "routing number",
+            "social security",
+            "bank account",
+            "available balance",
+            "instant pay",
+            "cash out",
+            "tax form",
+            "direct deposit",
+            "card number",
+            "cvv",
+            "expiry"
+          ]
+        }
+      ],
+      "require": {
+        "all": [
+          {
+            "exists": {
+              "hasIdSuffix": "trip_details_container"
+            }
+          },
+          {
+            "exists": {
+              "all": [
+                {
+                  "hasText": "Trip Details"
+                },
+                {
+                  "hasDesc": "Trip Details Header"
+                }
+              ]
+            }
+          },
+          {
+            "exists": {
+              "all": [
+                {
+                  "hasClassNameEndsWith": "WebView"
+                },
+                {
+                  "hasChildren": true
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "redact": [
+        {
+          "find": {
+            "any": [
+              {
+                "hasTextMatchesRegex": "\\blat(%3A|:|=)\\s?-?\\d"
+              },
+              {
+                "hasDescContaining": "lat%3A"
+              }
+            ]
+          },
+          "plainMask": true
+        },
+        {
+          "find": {
+            "any": [
+              {
+                "hasTextStartsWith": "Customer note:"
+              },
+              {
+                "hasDescContaining": "Customer note:"
+              }
+            ]
+          },
+          "keepPrefix": [
+            "Customer note: "
+          ],
+          "plainMask": true
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_maneuver_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__current_street_name_tv"
+          }
+        },
+        {
+          "find": {
+            "hasTextMatchesRegex": "^[^,&]{2,60}\\s&\\s[^,&]{2,60},\\s.{2,60}$"
+          }
+        },
+        {
+          "find": {
+            "hasTextMatchesRegex": ",\\s\\p{Lu}[\\p{L}.'-]*(\\s[\\p{L}.'-]+){0,5}(,\\s[A-Z]{2}(\\s\\d{5})?)?\\s*$"
+          }
+        },
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_address_view_poi_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_address_view_address_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "key_info_label"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "map_marker_pin_head"
+          }
+        },
+        {
+          "find": {
+            "all": [
+              {
+                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:([NSEW]\\.?\\s+)?(\\p{Lu}[\\p{L}.'-]+|\\d{1,3}(?:st|nd|rd|th)))(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
+              },
+              {
+                "hasNoId": true
+              }
+            ]
+          }
+        },
+        {
+          "find": {
+            "all": [
+              {
+                "hasTextMatchesRegex": "^\\s{0,8}[\\p{L}][\\p{L}'-]{0,20}(\\s{1,4}[\\p{L}][\\p{L}'-]{0,20}){0,3}\\s{1,4}[A-Z]\\.?\\s{0,8}$"
+              },
+              {
+                "hasNoId": true
+              }
+            ]
+          },
+          "normalize": "customerName"
+        }
+      ]
+    },
+    {
+      "id": "uber.screen.activity_feed",
+      "priority": 143,
+      "comment": "#1726: Uber's Earnings Activity feed, the web view titled 'Uber | Activity Feed' (Uber 4.607), recognize-and-redact only: no state, no parse, no bind. It lists rows per trip and per adjustment; nothing is read. Anchored on the `webview_root_layout` id and the page title, which the toolbar draws as text. Priority 143, behind trip_details, so a frame carrying both pages goes to trip_details. Redact: the Uber trip belt. Reject: the `sensitive.catchall` list, as on trip_details.",
+      "reject": [
+        {
+          "allTextContainsAny": [
+            "routing number",
+            "social security",
+            "bank account",
+            "available balance",
+            "instant pay",
+            "cash out",
+            "tax form",
+            "direct deposit",
+            "card number",
+            "cvv",
+            "expiry"
+          ]
+        }
+      ],
+      "require": {
+        "all": [
+          {
+            "exists": {
+              "hasIdSuffix": "webview_root_layout"
+            }
+          },
+          {
+            "exists": {
+              "hasText": "Uber | Activity Feed"
+            }
+          }
+        ]
+      },
+      "redact": [
+        {
+          "find": {
+            "any": [
+              {
+                "hasTextMatchesRegex": "\\blat(%3A|:|=)\\s?-?\\d"
+              },
+              {
+                "hasDescContaining": "lat%3A"
+              }
+            ]
+          },
+          "plainMask": true
+        },
+        {
+          "find": {
+            "any": [
+              {
+                "hasTextStartsWith": "Customer note:"
+              },
+              {
+                "hasDescContaining": "Customer note:"
+              }
+            ]
+          },
+          "keepPrefix": [
+            "Customer note: "
+          ],
+          "plainMask": true
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_maneuver_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__current_street_name_tv"
+          }
+        },
+        {
+          "find": {
+            "hasTextMatchesRegex": "^[^,&]{2,60}\\s&\\s[^,&]{2,60},\\s.{2,60}$"
+          }
+        },
+        {
+          "find": {
+            "hasTextMatchesRegex": ",\\s\\p{Lu}[\\p{L}.'-]*(\\s[\\p{L}.'-]+){0,5}(,\\s[A-Z]{2}(\\s\\d{5})?)?\\s*$"
+          }
+        },
+        // #1727/#1726: the Uber trip belt; see uber.screen.active_trip. UberTripBeltRedactTest pins it.
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_address_view_poi_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "ub__nav_address_view_address_text"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "key_info_label"
+          }
+        },
+        {
+          "find": {
+            "hasIdSuffix": "map_marker_pin_head"
+          }
+        },
+        {
+          "find": {
+            "all": [
+              {
+                "hasTextMatchesRegex": "^\\d{1,6}\\s+(?-i:([NSEW]\\.?\\s+)?(\\p{Lu}[\\p{L}.'-]+|\\d{1,3}(?:st|nd|rd|th)))(\\s+[\\p{L}\\p{Nd}.'-]+){0,5}$"
+              },
+              {
+                "hasNoId": true
+              }
+            ]
+          }
+        },
+        {
+          "find": {
+            "all": [
+              {
+                "hasTextMatchesRegex": "^\\s{0,8}[\\p{L}][\\p{L}'-]{0,20}(\\s{1,4}[\\p{L}][\\p{L}'-]{0,20}){0,3}\\s{1,4}[A-Z]\\.?\\s{0,8}$"
+              },
+              {
+                "hasNoId": true
+              }
+            ]
+          },
+          "normalize": "customerName"
         }
       ]
     }

@@ -365,6 +365,11 @@ class CaptureBackstopCorpusTest {
             "dropoff_pre_arrival/2026-06-12__doordash__dropoff_pre_arrival_alcohol__f076f1.json#40",
             "order_delivery/2026-11-30_15-48-49-008__instacart__accessibility.window__UNKNOWN__2e64e9.json#41",
             "timeline_task_detail/2026-07-28_20-13-06-104__doordash__accessibility.window__UNKNOWN__c9b8d9.json#18",
+            // #1727/#1726 Uber trip belt: a drop-off cross street, a nav maneuver street and the Trip Details drop-off line
+            // (decoy customer values; the recognized rules mask all three by the belt)
+            "active_trip/2026-11-29_19-32-24-181__uber__accessibility.window__active_trip__91d7ce.json#72",
+            "active_trip/2026-11-29_20-01-34-925__uber__accessibility.window__active_trip__c0110e.json#102",
+            "trip_details/2026-11-29_20-14-48-000__uber__accessibility.window__UNKNOWN__127dcc.json#167",
             // #1671 accepted collateral: a store's address (offer cards, pickup navigation, Instacart's batch-offer map pin
             // and head-to-store card)
             "batch_offer/2026-11-24_18-02-05-196__instacart__accessibility.window__UNKNOWN__e9fe03.json#49",

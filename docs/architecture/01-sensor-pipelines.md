@@ -273,6 +273,34 @@ redact. A prefix-less UNKNOWN-path SHAPE scrub (hypothesis 2) was REJECTED: the 
 matches a committed non-customer node, the `shopping_wrong_item` item name "Max & Miles Potted Premium
 Succulent, Each". `UberTripRadarBoardRedactTest` pins the redact over the committed
 fixtures, and `FlowlessRecognitionNeutralityTest` pins that the rule is flow-less.
+**The Uber trip belt (#1727, #1726).** Uber draws the trip view, the Earnings pages and the idle map in one window
+(`rootView`), so any Uber screen rule can win a frame that carries another surface's nodes. Three recognized
+`active_trip` frames of 2026-11-29 shipped customer text raw: the navigation line (`ub__nav_maneuver_text`, a house
+number and street on the drop-off leg), the on-job card's id-less `Customer note: <note>` line, and the drop-off line
+of an add-on offer card drawn inside the trip view before its Accept button rendered (so `offer` did not win). The
+belt is twelve redact entries that EVERY non-sensitive Uber screen rule declares byte-for-byte, comments aside: the
+Trip Details static-map URL (`lat%3A…`, plain mask, text or description), `Customer note: ` (label kept, note plain),
+`ub__nav_maneuver_text`, `ub__current_street_name_tv` (the street the dasher is on; masked as `splash` already masked
+it, because on a drop-off it is the customer's street), and the Trip Radar board's cross-street entry and the offer
+card's `, <City>` tail entry, verbatim, plus `active_trip`'s own destination entries (the nav destination views, `key_info_label`, the `map_marker_pin_head` description, the id-less first-name + last-initial, and a new id-less street line, digit-led with a capitalized or numbered (`5th`) street word after an optional compass letter, case-sensitive inside `(?-i:)` so trip times, point counts and `2 X Cheeseburger` item lines stay), so a rule that wins a frame over the on-job card masks what `active_trip` masks. The plain entries sit first in each block and the rest last, so a rule's own
+entries keep their precedence. Accepted over-mask: on a pickup leg the navigation line and current street name the
+route to the store (on `pickup_verification_items` also the nav destination, which #825 had left raw), and the tail entry also masks the card's bare `City, ST` line, which `active_trip` used to keep.
+`UberTripBeltRedactTest` reads `uber.screen.trip_details`' redact as the belt, fails on any member missing an entry,
+runs every member's compiled redact over the trip view's nodes, and checks the envelope the real `CaptureWriter`
+writes for the 11-29 frames and for the add-on card once Accept draws (`offer` wins and masks the trip view).
+**Uber Trip Details and Activity Feed (#1726).** Both Earnings pages were UNKNOWN, and Trip Details carries the
+drop-off street and city on one line and a static-map image whose text is a URL with the pickup and drop-off
+coordinates. `uber.screen.trip_details` (priority 142) and `uber.screen.activity_feed` (143) are recognize-only (no
+`state`, `parse` or `bind`) and carry the belt. Anchors: the page's own header node (text `Trip Details`, description
+`Trip Details Header`) beside `trip_details_container`, and `webview_root_layout` beside the `Uber | Activity Feed`
+title, so neither id alone is an anchor. Trip Details also requires a rendered web view (a WebView with children):
+the header-only loading frame stays UNKNOWN, because the committed negative frame d50161, filed as a home-dashboard
+partial, is exactly that loading frame and carries nothing but chrome. Like `doordash.screen.earnings` (#1670), both pages and
+`uber.screen.earnings_activity` reject a copy of `uber.screen.sensitive.catchall`'s term list, so a banking term on
+an Earnings page falls through to the block (`UberTripDetailsRecognitionTest` pins the copy). Trip Details is not
+parsed: see `02-rule-engine.md` § Uber Trip Details. One fielded frame (the page with the bottom navigation drawn)
+lives under `fixtures/uber_trip_details/`, not the golden corpus: its `Inbox, 8 new notifications` description makes
+the unpartitioned golden classifier pick `doordash.screen.notifications_view`; production partitions by platform.
 **8.95.6 id-less sheets, round 2 (#1079).** Two more recognize-only rules (no `state`/`parse`/`bind`;
 both in `FlowlessRecognitionNeutralityTest`) take frames off the UNKNOWN path where the #910 `ID_MARKERS`
 backstop was the primary control: `dropoff_alcohol_warning_sheet` (priority 162 — behind every dropoff sibling, so a combined frame that also carries `dropoff_customer_unavailable`'s (161) chrome stays with that rule and its redact (Astra r1 of PR #1245) — the alcohol-flow "Scan
