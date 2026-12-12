@@ -3378,7 +3378,7 @@
     {
       "id": "uber.screen.trip_details",
       "priority": 142,
-      "comment": "#1726: Uber's Trip Details page (Earnings > a trip; Uber 4.607), recognize-and-redact only: no state, no parse, no bind. It shows the trip's start, total, fare and tip, distance, duration and the offer estimate ('The estimate for this trip was $N including tip'), the drop-off street and city on one line, and a static map whose URL carries the pickup and drop-off coordinates to 5 decimals. Before this rule every frame took the UNKNOWN capture path raw. The redact is the Uber trip belt (see uber.screen.active_trip): the `, <City>` tail entry masks the drop-off line ('<Street>, <City>, TX, USA' ends ', USA'), the map-URL entry masks the image. Nothing is read: the existing `post_task` shape is the receipt path, and a flow-less `PostTaskFields` still reaches the stepper's receipt evidence, which would place this page's pay on whatever Uber drop the region last completed; matching a Trip Details page to a delivery is #1726 step 2. Anchors: `trip_details_container` alone is NOT enough (the empty container sits on the home dashboard, a committed negative frame), so the page's own header is required, the TextView whose text is 'Trip Details' and whose description is 'Trip Details Header'. It matches the loading frame too (header drawn, web view still empty). Priority 142, behind every other Uber screen rule, so a lifecycle surface keeps a combined frame (and carries the belt for it). Reject: `sensitive.catchall`'s list, copied, so a banking term on an Earnings page falls through to the catchall (the DoorDash earnings precedent, #1670; UberTripDetailsRecognitionTest pins the copy).",
+      "comment": "#1726: Uber's Trip Details page (Earnings > a trip; Uber 4.607), recognize-and-redact only: no state, no parse, no bind. It shows the trip's start, total, fare and tip, distance, duration and the offer estimate ('The estimate for this trip was $N including tip'), the drop-off street and city on one line, and a static map whose URL carries the pickup and drop-off coordinates to 5 decimals. Before this rule every frame took the UNKNOWN capture path raw. The redact is the Uber trip belt (see uber.screen.active_trip): the `, <City>` tail entry masks the drop-off line ('<Street>, <City>, TX, USA' ends ', USA'), the map-URL entry masks the image. Nothing is read: the existing `post_task` shape is the receipt path, and a flow-less `PostTaskFields` still reaches the stepper's receipt evidence, which would place this page's pay on whatever Uber drop the region last completed; matching a Trip Details page to a delivery is #1726 step 2. Anchors: `trip_details_container`, the page's own header (the TextView whose text is 'Trip Details' and whose description is 'Trip Details Header'), and a rendered web view (a WebView with children). The loading frame (header drawn, web view still empty) stays UNKNOWN: it carries nothing but chrome, and the committed negative frame d50161 (filed as a home-dashboard partial) is exactly that frame, so container and header alone are NOT enough. Priority 142, behind every other Uber screen rule, so a lifecycle surface keeps a combined frame (and carries the belt for it). Reject: `sensitive.catchall`'s list, copied, so a banking term on an Earnings page falls through to the catchall (the DoorDash earnings precedent, #1670; UberTripDetailsRecognitionTest pins the copy).",
       "reject": [
         {
           "allTextContainsAny": [
@@ -3411,6 +3411,18 @@
                 },
                 {
                   "hasDesc": "Trip Details Header"
+                }
+              ]
+            }
+          },
+          {
+            "exists": {
+              "all": [
+                {
+                  "hasClassNameEndsWith": "WebView"
+                },
+                {
+                  "hasChildren": true
                 }
               ]
             }

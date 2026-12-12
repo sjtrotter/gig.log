@@ -217,11 +217,6 @@ class UberTripBeltRedactTest {
             raw = listOf("Example Clf", "lat%3A", "30.00000", "-97.00000", "map?width"),
             kept = listOf("\$10.47", "\$8.97", "1.74 mi", "18 min 2 sec", "Potbelly Sandwich Works (281 & Encino DT | 496)"),
         )
-        assertMasked(
-            "3b7c57 (loading)", fixture(TRIP_DETAILS_DIR, "3b7c57"), TRIP_DETAILS,
-            raw = emptyList(),
-            kept = listOf("Trip Details"),
-        )
     }
 
     /** The belt's source of truth is `trip_details`' redact block: the page carries the belt and nothing else. */

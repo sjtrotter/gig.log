@@ -293,8 +293,9 @@ drop-off street and city on one line and a static-map image whose text is a URL 
 coordinates. `uber.screen.trip_details` (priority 142) and `uber.screen.activity_feed` (143) are recognize-only (no
 `state`, `parse` or `bind`) and carry the belt. Anchors: the page's own header node (text `Trip Details`, description
 `Trip Details Header`) beside `trip_details_container`, and `webview_root_layout` beside the `Uber | Activity Feed`
-title; both containers sit empty on the home dashboard (a committed negative frame), so neither id alone is an
-anchor. The header-only loading frame recognizes. Like `doordash.screen.earnings` (#1670), both pages and
+title, so neither id alone is an anchor. Trip Details also requires a rendered web view (a WebView with children):
+the header-only loading frame stays UNKNOWN, because the committed negative frame d50161, filed as a home-dashboard
+partial, is exactly that loading frame and carries nothing but chrome. Like `doordash.screen.earnings` (#1670), both pages and
 `uber.screen.earnings_activity` reject a copy of `uber.screen.sensitive.catchall`'s term list, so a banking term on
 an Earnings page falls through to the block (`UberTripDetailsRecognitionTest` pins the copy). Trip Details is not
 parsed: see `02-rule-engine.md` § Uber Trip Details. One fielded frame (the page with the bottom navigation drawn)

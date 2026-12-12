@@ -8315,12 +8315,6 @@
         "shape": null,
         "fields": {}
     },
-    "trip_details/2026-11-29_20-14-45-400__uber__accessibility.window__UNKNOWN__3b7c57.json": {
-        "ruleId": "uber.screen.trip_details",
-        "intent": "trip_details",
-        "shape": null,
-        "fields": {}
-    },
     "trip_details/2026-11-29_20-14-48-000__uber__accessibility.window__UNKNOWN__127dcc.json": {
         "ruleId": "uber.screen.trip_details",
         "intent": "trip_details",
