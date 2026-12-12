@@ -11,6 +11,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -204,5 +205,56 @@ class SerializedEffectQueueTest {
             scope.cancel()
             Timber.uproot(tree)
         }
+    }
+
+    // ── #917: the recorder alarm's input ─────────────────────────────────────────────────────
+
+    @Test
+    fun `a stall opens one incident and the drained backlog clears it`() = runTest {
+        val log = mutableListOf<String>()
+        val insert = CompletableDeferred<Unit>()
+        val (queue, scope) = queue(log, insert)
+        val seen = mutableListOf<EngineHealth>()
+        backgroundScope.launch { queue.health.collect { seen += it } }
+        try {
+            queue.enqueue(AppEffect.LogEvent(mock()), recovering = false, correlationVersion = 1L)
+            queue.afterProcessed { log += "snapshot" }
+            runCurrent()
+            advanceTimeBy(59_000)
+            assertEquals("healthy until the stall threshold", listOf(EngineHealth.HEALTHY), seen)
+
+            advanceTimeBy(2_000)
+            assertEquals(EngineHealth.STALLED, queue.health.value)
+            advanceTimeBy(300_000)
+            assertEquals("one incident throughout the stall", listOf(EngineHealth.HEALTHY, EngineHealth.STALLED), seen)
+            assertEquals("the wedged effect is never cancelled", listOf("start LogEvent"), log)
+
+            insert.complete(Unit)
+            runCurrent()
+            assertEquals("cleared once the backlog drained", EngineHealth.HEALTHY, queue.health.value)
+            advanceUntilIdle()
+            assertEquals(listOf(EngineHealth.HEALTHY, EngineHealth.STALLED, EngineHealth.HEALTHY), seen)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `a worker that ends without close stops the engine for good`() = runTest {
+        val (queue, scope) = queue(mutableListOf(), null)
+        runCurrent()
+        scope.cancel()
+        runCurrent()
+        assertEquals(EngineHealth.STOPPED, queue.health.value)
+    }
+
+    @Test
+    fun `closing the engine is not an outage`() = runTest {
+        val (queue, scope) = queue(mutableListOf(), null)
+        runCurrent()
+        queue.close()
+        scope.cancel()
+        runCurrent()
+        assertEquals(EngineHealth.HEALTHY, queue.health.value)
     }
 }

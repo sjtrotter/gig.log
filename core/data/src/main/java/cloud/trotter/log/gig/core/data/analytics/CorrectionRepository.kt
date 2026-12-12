@@ -4,6 +4,7 @@ import cloud.trotter.log.gig.core.data.event.AppEventRepo
 import cloud.trotter.log.gig.domain.analytics.SessionMilesRule
 import cloud.trotter.log.gig.domain.analytics.SessionReportRule
 import cloud.trotter.log.gig.domain.analytics.receipts.ReceiptMatchPlan
+import cloud.trotter.log.gig.domain.analytics.timeline.OfferTiePlan
 import cloud.trotter.log.gig.domain.model.event.AppEvent
 import cloud.trotter.log.gig.domain.model.event.AppEventType
 import cloud.trotter.log.gig.domain.model.event.payload.DeliveryAdjustmentPayload
@@ -12,6 +13,9 @@ import cloud.trotter.log.gig.domain.model.event.payload.ManualDeliveryPayload
 import cloud.trotter.log.gig.domain.model.event.payload.ManualDeliveryRemovedPayload
 import cloud.trotter.log.gig.domain.model.event.payload.OfferOutcomeCorrectionPayload
 import cloud.trotter.log.gig.domain.model.event.payload.OfferOutcomeResolution
+import cloud.trotter.log.gig.domain.model.event.payload.OfferTieAnswerUndonePayload
+import cloud.trotter.log.gig.domain.model.event.payload.OfferTieAnsweredPayload
+import cloud.trotter.log.gig.domain.model.event.payload.OfferTieLine
 import cloud.trotter.log.gig.domain.model.event.payload.ReceiptMatchLine
 import cloud.trotter.log.gig.domain.model.event.payload.ReceiptMatchRole
 import cloud.trotter.log.gig.domain.model.event.payload.ReceiptMatchUndonePayload
@@ -325,6 +329,42 @@ class CorrectionRepository @Inject constructor(
             ),
         )
         Timber.tag(TAG).i("RECEIPT_MATCH_UNDONE appended for match %s", matchCommandId)
+    }
+
+    /**
+     * #1606: append the dasher's answer to "Which offer was this delivery from?", exactly [plan] as the sheet showed
+     * it. The projector links the offer to the job and writes the estimates it derives itself, or skips.
+     */
+    suspend fun answerOfferTie(sessionId: String, plan: OfferTiePlan) {
+        require(plan.jobId.isNotBlank()) { "job id must not be blank" }
+        require(plan.offerEventSequenceId > 0) { "offer sequence id must be positive" }
+        require(plan.estimated.all { (it.newPayCents ?: -1) >= 0 }) { "every estimate must be a non-negative amount" }
+        val ids = plan.estimated.map { it.deliveryEventSequenceId }
+        require(ids.distinct().size == ids.size) { "a delivery appears once" }
+        val lines = plan.estimated.map { OfferTieLine(it.deliveryEventSequenceId, it.priorPayCents, it.priorPayBasis, it.newPayCents!!) }
+        appEventRepo.appendUserEvent(
+            AppEvent(
+                type = AppEventType.OFFER_TIE_ANSWERED,
+                occurredAt = System.currentTimeMillis(),
+                sessionId = sessionId,
+                payload = OfferTieAnsweredPayload(sessionId, plan.jobId, plan.offerEventSequenceId, lines),
+            ),
+        )
+        // P7: ids and counts only.
+        Timber.tag(TAG).i("OFFER_TIE_ANSWERED appended: offer seq %d, %d estimated", plan.offerEventSequenceId, lines.size)
+    }
+
+    /** #1606: take back the answer that linked offer [offerEventSequenceId] to job [jobId]; the projector restores it or skips. */
+    suspend fun undoOfferTie(sessionId: String, jobId: String, offerEventSequenceId: Long) {
+        appEventRepo.appendUserEvent(
+            AppEvent(
+                type = AppEventType.OFFER_TIE_ANSWER_UNDONE,
+                occurredAt = System.currentTimeMillis(),
+                sessionId = sessionId,
+                payload = OfferTieAnswerUndonePayload(sessionId, jobId, offerEventSequenceId),
+            ),
+        )
+        Timber.tag(TAG).i("OFFER_TIE_ANSWER_UNDONE appended: offer seq %d", offerEventSequenceId)
     }
 
     private companion object {

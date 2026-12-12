@@ -76,6 +76,7 @@ class PipelineStats @Inject constructor(
     private val unknownCaptureSkippedDuplicate = AtomicLong()
     private val unknownCaptureSkippedCap = AtomicLong()
     private val redactBackstopScrubs = AtomicLong()
+    private val recognizedBeltScrubs = AtomicLong()
     private val unknownCustomerScrubs = AtomicLong()
     private val notifRedactBackstopScrubs = AtomicLong()
     private val notifListenerConnects = AtomicLong()
@@ -212,6 +213,7 @@ class PipelineStats @Inject constructor(
     val unknownCaptureSkippedDuplicateCount: Long get() = unknownCaptureSkippedDuplicate.get()
     val unknownCaptureSkippedCapCount: Long get() = unknownCaptureSkippedCap.get()
     val redactBackstopScrubCount: Long get() = redactBackstopScrubs.get()
+    val recognizedBeltScrubCount: Long get() = recognizedBeltScrubs.get()
     val unknownCustomerScrubCount: Long get() = unknownCustomerScrubs.get()
     val notifRedactBackstopScrubCount: Long get() = notifRedactBackstopScrubs.get()
     val notifListenerConnectCount: Long get() = notifListenerConnects.get()
@@ -289,6 +291,11 @@ class PipelineStats @Inject constructor(
      *  node was scrubbed in the envelope by the #624 defense-in-depth backstop. */
     fun onRedactBackstopScrub() {
         redactBackstopScrubs.incrementAndGet()
+    }
+
+    /** #1320: a recognized screen or click envelope the belt masked after its winning rule's redact. */
+    fun onRecognizedBeltScrub() {
+        recognizedBeltScrubs.incrementAndGet()
     }
 
     /** An UNKNOWN screen carrying a customer-PII marker (a customer-bearing surface
@@ -614,6 +621,7 @@ class PipelineStats @Inject constructor(
             " overlaySnapshots=${overlaySnapshots.get()}" +
             " overlayScans=${overlayScans.get()}" +
             mapperLinkageRefusalsSuffix() +
+            recognizedBeltScrubsSuffix() +
             unknownCaptureSkippedSuffix() +
             platformAppVersionsSuffix() +
             parseShortfallSuffix() +
@@ -637,6 +645,9 @@ class PipelineStats @Inject constructor(
 
     private fun mapperLinkageRefusalsSuffix(): String =
         mapperLinkageRefusals.get().let { if (it == 0L) "" else " mapperLinkageRefusals=$it" }
+
+    private fun recognizedBeltScrubsSuffix(): String =
+        recognizedBeltScrubs.get().let { if (it == 0L) "" else " recognizedBeltScrubs=$it" }
 
     /** Census counts only (#1146); absent when untouched, preserving the existing summary bytes. */
     private fun censusSuffix(): String {

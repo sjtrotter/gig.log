@@ -28,38 +28,31 @@ import cloud.trotter.log.gig.R
 import cloud.trotter.log.gig.core.designsystem.component.CouldNotLoad
 import cloud.trotter.log.gig.domain.analytics.RecordsStatus
 import cloud.trotter.log.gig.ui.components.HowNumbersWorkFooter
-import cloud.trotter.log.gig.ui.components.MoreNumbersToggle
 import cloud.trotter.log.gig.ui.components.RebuildingRecords
 import cloud.trotter.log.gig.ui.components.UpdatingRecordsLine
 
 /**
- * **Playbook** (#1024 section C) — the app's third destination: *Home = today · Analytics = the past ·
- * Playbook = the next move.*
- *
- * It exists because the surfaces it holds all answer **what should I do**, and all of them are
- * lifetime- or week-scoped by definition. Inside the period-first analytics hub they read as strangers:
- * the pager above them moves and nothing here changes, which looks like a bug and is actually the
- * design. Given their own destination, that scope is the point rather than an exception.
+ * **Plan** (#1024 section C, reshaped by #1513) — the app's third destination: *Home = today · Recap = the past ·
+ * Plan = the next move*.
  *
  * Top to bottom:
- *  1. **This week's plan**, with live progress — the visible half of the Sunday grading loop;
- *  2. **When you earn** — the lifetime heatmap (Rate/Hours), with the plan's picked cells outlined, so
- *     the plan is visibly derived from the driver's own record;
- *  3. **Where you earn** — the store leaderboard (net / wait / recent);
- *  4. the shared More numbers preference and one **"How these numbers work"** disclosure.
+ *  1. **My best hours so far**: up to three windows of the last 12 weeks, best first, and the By weekday row, which
+ *     opens each weekday's hours ([BestHoursWeekdayScreen]);
+ *  2. **This week's plan**, with live progress: the visible half of the Sunday grading loop;
+ *  3. **Where you earn**: the top three stores by profit and "See all stores" ([StoresScreen]);
+ *  4. one **"How these numbers work"** disclosure.
  *
- * Simple mode shows the plan summary, Rate heatmap and top three stores by net; More reveals
- * per-window progress, the Hours mode and the full sortable store list.
+ * One tier: #1513 retired the hour-by-weekday heatmap and the More numbers switch with it.
  *
- * UDF: immutable state down, navigation lambdas up. No reads of its own — every source already ships
- * (see [PlaybookViewModel]). The only ticking value on the screen is the plan card's own hour boundary,
- * derived at that composable (Reactive-UI rule 2).
+ * UDF: immutable state down, navigation lambdas up. No reads of its own (see [PlaybookViewModel]). The only ticking
+ * value on the screen is the plan card's own hour boundary, derived at that composable (Reactive-UI rule 2).
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlaybookScreen(
     onOpenSettings: () -> Unit,
     onOpenPlan: () -> Unit,
+    onOpenWeekday: () -> Unit,
+    onOpenStores: () -> Unit,
     viewModel: PlaybookViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -68,14 +61,15 @@ fun PlaybookScreen(
         uiState = uiState,
         onOpenSettings = onOpenSettings,
         onOpenPlan = onOpenPlan,
-        onToggleShowMore = { viewModel.setShowMore(!uiState.showMore) },
+        onOpenWeekday = onOpenWeekday,
+        onOpenStores = onOpenStores,
         onRetry = viewModel::retry,
     )
 }
 
 /**
- * The Playbook's Scaffold (#1463 hoisted it out of [PlaybookScreen] so a screenshot test can render it
- * without Hilt). Stateless: state down, intents up.
+ * The Plan tab's Scaffold (#1463 hoisted it out of [PlaybookScreen] so a screenshot test can render it without Hilt).
+ * Stateless: state down, intents up.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -83,7 +77,8 @@ internal fun PlaybookContent(
     uiState: PlaybookUiState,
     onOpenSettings: () -> Unit,
     onOpenPlan: () -> Unit,
-    onToggleShowMore: () -> Unit,
+    onOpenWeekday: () -> Unit,
+    onOpenStores: () -> Unit,
     onRetry: () -> Unit,
 ) {
     Scaffold(
@@ -102,11 +97,9 @@ internal fun PlaybookContent(
             )
         },
     ) { padding ->
-        // F1 (#1024 review): no block renders until the first read-model emission. Every block
-        // below has an honest empty state, and on a cold open they would ALL be true for a frame —
-        // "No plan saved for this week" over a plan the driver saved yesterday is not an honest
-        // empty state, it is a wrong one shown briefly. Waiting is the honest option (§9);
-        // placeholders shaped like the cards show meanwhile.
+        // F1 (#1024 review): no block renders until the first read-model emission. Every block below has an honest
+        // empty state, and on a cold open they would ALL be true for a frame; placeholders shaped like the blocks
+        // show meanwhile.
         Column(Modifier.padding(padding).fillMaxSize()) {
             UpdatingRecordsLine(updating = uiState.records == RecordsStatus.UPDATING)
             when {
@@ -115,21 +108,22 @@ internal fun PlaybookContent(
                     onRetry = onRetry,
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
-                uiState.loading -> PlaybookPlaceholder()
-                // The plan grade, the heatmap and the store figures are all held back.
+                uiState.loading -> PlaybookPlaceholder(onOpenWeekday)
+                // The best hours, the plan grade and the store figures are all held back.
                 uiState.records == RecordsStatus.REBUILDING -> RebuildingRecords(Modifier.padding(horizontal = 16.dp))
-                else -> PlaybookCards(uiState, onOpenPlan, onToggleShowMore)
+                else -> PlaybookCards(uiState, onOpenPlan, onOpenWeekday, onOpenStores)
             }
         }
     }
 }
 
-/** The loaded Playbook: the plan, when and where you earn, and the footer, in one scrolling column. */
+/** The loaded tab: best hours, the plan, the stores and the footer, in one scrolling column. */
 @Composable
 private fun ColumnScope.PlaybookCards(
     uiState: PlaybookUiState,
     onOpenPlan: () -> Unit,
-    onToggleShowMore: () -> Unit,
+    onOpenWeekday: () -> Unit,
+    onOpenStores: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -138,29 +132,19 @@ private fun ColumnScope.PlaybookCards(
             .padding(16.dp)
             .fillMaxWidth(),
     ) {
-        PlanProgressCard(
-            showMore = uiState.showMore,
-            grade = uiState.planGrade,
-            onOpenPlan = onOpenPlan,
-        )
+        BestHoursSection(list = uiState.bestHours, onOpenWeekday = onOpenWeekday)
+        Spacer(Modifier.height(24.dp))
+
+        PlanProgressCard(grade = uiState.planGrade, onOpenPlan = onOpenPlan)
         Spacer(Modifier.height(16.dp))
 
-        // Declares the scope of the two cards below it — both read the whole record and are not a
-        // view of any selected period (#979).
+        // Declares the scope of the stores below it: the whole record, not a view of any period (#979).
         AllTimeBadge()
         Spacer(Modifier.height(12.dp))
-
-        WhenYouEarnCard(heatmap = uiState.heatmap, plan = uiState.savedPlan, showMore = uiState.showMore)
+        WhereYouEarnCard(cards = uiState.storeCards, onSeeAll = onOpenStores)
         Spacer(Modifier.height(16.dp))
 
-        WhereYouEarnCard(cards = uiState.storeCards, showMore = uiState.showMore)
-        Spacer(Modifier.height(16.dp))
-
-        // #1024 part 3 follow-through: the plan-projection line ("lifetime aggregates of your
-        // own record — not a guarantee") belongs on every screen that renders plan/best-stretch
-        // rates. Home opts in; the Playbook renders the plan itself, so it opts in too.
-        MoreNumbersToggle(showMore = uiState.showMore, onToggle = onToggleShowMore)
-        Spacer(Modifier.height(16.dp))
+        // #1024 part 3: the plan-projection line belongs on every screen that renders plan or best-hours rates.
         HowNumbersWorkFooter(
             includePlanProjection = true,
             extraNotes = listOf(stringResource(R.string.patterns_tab_stores_manual_note)),

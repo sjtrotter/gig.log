@@ -416,6 +416,8 @@ class CustomerTextMarkersTest {
                 "message_input",
                 // #1397 — deliberately ADDED: the merchant's free-text pickup instructions.
                 "instructions_line_2_expanded", "instructions_line_2_collapsed",
+                // #1730 — deliberately ADDED: Instacart's Messages list row title (the customer's name) and preview.
+                "list_communication_row_title_textview", "list_communication_row_message_textview",
             ),
             CustomerTextMarkers.ID_MARKERS,
         )
@@ -438,6 +440,8 @@ class CustomerTextMarkersTest {
                 "message_input" to CustomerTextMarkers.IdentityKind.CONTENT,
                 "instructions_line_2_expanded" to CustomerTextMarkers.IdentityKind.CONTENT,
                 "instructions_line_2_collapsed" to CustomerTextMarkers.IdentityKind.CONTENT,
+                "list_communication_row_title_textview" to CustomerTextMarkers.IdentityKind.EXACT,
+                "list_communication_row_message_textview" to CustomerTextMarkers.IdentityKind.EXACT,
             ),
             CustomerTextMarkers.ID_MARKER_TABLE.filter { it.runtimeScrub == CustomerTextMarkers.RuntimeScrub.ALWAYS }
                 .associate { it.suffix to it.kind },
@@ -456,6 +460,18 @@ class CustomerTextMarkersTest {
         val node = UiNode(viewIdResourceName = "com.doordash.driverapp:id/gift_recipient_name", text = "Devin R")
         assertEquals("gift_recipient_name", CustomerTextMarkers.firstUnredactedIdMarker(node))
         assertEquals("[redacted]", CustomerTextMarkers.scrubUnknown(node).text)
+    }
+
+    @Test
+    fun `the UNKNOWN-envelope scrub covers Instacart's Messages list title and preview (#1730)`() {
+        for ((suffix, value) in listOf(
+            "list_communication_row_title_textview" to "Alex",
+            "list_communication_row_message_textview" to "Leave it by the side door",
+        )) {
+            val node = UiNode(viewIdResourceName = "com.instacart.shopper:id/$suffix", text = value)
+            assertEquals(suffix, CustomerTextMarkers.firstUnredactedIdMarker(node))
+            assertEquals(suffix, "[redacted]", CustomerTextMarkers.scrubUnknown(node).text)
+        }
     }
 
     @Test
@@ -492,7 +508,7 @@ class CustomerTextMarkersTest {
     @Test
     fun `idProtect is pinned - only rows whose value a test tag can embed (review AB4)`() {
         assertEquals(
-            setOf("customer_name", "user_name", "order_cx_name", "tvTitle", "gift_recipient_name"),
+            setOf("customer_name", "user_name", "order_cx_name", "tvTitle", "gift_recipient_name", "list_communication_row_title_textview"),
             CustomerTextMarkers.ID_MARKER_TABLE.filter { it.idProtect }.map { it.suffix }.toSet(),
         )
     }

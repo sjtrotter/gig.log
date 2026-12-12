@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -15,6 +16,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -55,7 +57,7 @@ fun ColumnScope.ExpenseSheet(
         model.pick == ExpensePick.Expense(ExpenseCategory.CAR_CARE) }
     val titleRow: @Composable () -> Unit = {
         Row(Modifier.testTag("expense.title"), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack, modifier = Modifier.size(32.dp)) {
+            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, stringResource(R.string.hud_odometer_back))
             }
             Icon(model.pick.icon, null, Modifier.size(22.dp), tint = AppTheme.colors.text2)
@@ -86,12 +88,14 @@ fun ColumnScope.ExpenseSheet(
                                     container = if (model.label == label) AppTheme.colors.accent else AppTheme.colors.surface3,
                                     color = if (model.label == label) AppTheme.colors.accentText else AppTheme.colors.text2,
                                     modifier = Modifier.testTag("expense.label.$index")
-                                        .semantics { selected = model.label == label }
-                                        .clickable(enabled = !model.busy, role = Role.Button) { onSelectLabel(label) })
+                                        .semantics { selected = model.label == label }.clip(CircleShape)
+                                        .clickable(enabled = !model.busy, role = Role.Button) { onSelectLabel(label) }
+                                        .minimumInteractiveComponentSize())
                             }
                             AppChip(stringResource(R.string.hud_expense_new_label), uppercase = false,
-                                modifier = Modifier.testTag("expense.label.new")
-                                    .clickable(enabled = !model.busy, role = Role.Button, onClick = onNewLabel))
+                                modifier = Modifier.testTag("expense.label.new").clip(CircleShape)
+                                    .clickable(enabled = !model.busy, role = Role.Button, onClick = onNewLabel)
+                                    .minimumInteractiveComponentSize())
                         }
                         if (model.keyboardOpen) {
                             val focus = remember { FocusRequester() }
@@ -107,8 +111,9 @@ fun ColumnScope.ExpenseSheet(
                         } else if (model.label.isNotEmpty() && model.label !in model.recentLabels) {
                             AppChip(model.label, uppercase = false, container = AppTheme.colors.accent,
                                 color = AppTheme.colors.accentText,
-                                modifier = Modifier.testTag("expense.label.edit")
-                                    .clickable(enabled = !model.busy, onClick = onEditLabel))
+                                modifier = Modifier.testTag("expense.label.edit").clip(CircleShape)
+                                    .clickable(enabled = !model.busy, onClick = onEditLabel)
+                                    .minimumInteractiveComponentSize())
                         }
                     }
                     AmountField(model.totalText.ifEmpty { EMPTY_VALUE }, "$", true, model.activeField == ExpenseField.TOTAL, !model.busy,
@@ -134,7 +139,7 @@ fun ColumnScope.ExpenseSheet(
 private fun AmountField(text: String, unit: String, leading: Boolean, active: Boolean, enabled: Boolean,
     tag: String, description: String, onClick: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
-    Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).testTag(tag)
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag)
         .background(AppTheme.colors.surface3, shape)
         .then(if (active) Modifier.border(1.dp, AppTheme.colors.accent, shape) else Modifier)
         .semantics { selected = active; contentDescription = description }

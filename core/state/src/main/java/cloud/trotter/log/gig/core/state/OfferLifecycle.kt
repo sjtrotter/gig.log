@@ -112,9 +112,10 @@ private fun PlatformRegionStepper.pushOrReplaceOffer(
     val newOffers = when {
         // #1104/#1114: the platform's confirm-decline sheet rendered over the presented offer. A
         // Compose control emits no click event for a human tap, so this FRAME is the only evidence
-        // a decline is under way. Record the LAST sighting on the presented offer. #1119 S2: the
+        // a decline is under way. Record the LAST admitted sighting on the presented offer (an
+        // unchanged sheet is admitted once, so this can be its first frame, #1398). #1119 S2: the
         // sighting decides no outcome. It is kept as evidence for the dasher's review, and at the
-        // leave a recent sighting with time on the countdown and no card frame after it DEMOTES the
+        // leave a sighting with time on the countdown and no card frame after it DEMOTES the
         // pooled offer (never linked, an inferred decline at the shift end; `OfferPool.kt`).
         // Rule-declared (`state.offerSurface`), P8-clean.
         (obs as? Observation.Screen)?.offerSurface == OfferSurface.DECLINE_CONFIRM -> {
@@ -128,7 +129,9 @@ private fun PlatformRegionStepper.pushOrReplaceOffer(
         offerFields == null || newHash == null -> return region
 
         // Same hash → update enrichment; refresh action targets (#425) when re-bound (fresher
-        // fingerprints aim better).
+        // fingerprints aim better). #1773: a card frame of a presentation whose request died with the
+        // process (crash recovery cleared the marker) marks it requested; `OfferEffects` asks for the retry
+        // on that edge, and later frames keep the marker.
         presented != null && presented.offerHash == newHash ->
             region.pendingOffers.map {
                 if (it === presented) presented.copy(
@@ -137,6 +140,7 @@ private fun PlatformRegionStepper.pushOrReplaceOffer(
                     sourceRuleId = obs.ruleId ?: presented.sourceRuleId,
                     countdownExpiresAt = countdownExpiresAt(obs, offerFields) ?: presented.countdownExpiresAt,
                     lastCardFrameAt = obs.timestamp,
+                    evaluationRequested = true,
                 ) else it
             }
 
@@ -162,6 +166,7 @@ private fun PlatformRegionStepper.pushOrReplaceOffer(
                     evaluation = null,
                     countdownExpiresAt = countdownExpiresAt(obs, offerFields) ?: presented.countdownExpiresAt,
                     lastCardFrameAt = obs.timestamp,
+                    evaluationRequested = true,
                 ) else it
             }
 
@@ -174,6 +179,7 @@ private fun PlatformRegionStepper.pushOrReplaceOffer(
         // (adversarial-review HIGH-1 red probe). Re-accepting the fresh copy re-creates the
         // survivor cleanly, so no double-count either.
         else -> {
+            if (expiredBefore(region, obs, offerFields)) return region
             val fresh = PendingOffer(
                 offerHash = newHash,
                 offerFields = offerFields,
@@ -218,6 +224,30 @@ private fun PlatformRegionStepper.resolveOnLeave(
     policy: TransitionPolicy,
 ): PlatformRegion = region.pendingOffers.filter { it.acceptedAt == null }
     .fold(region) { acc, offer -> leavePresentation(sink, acc, offer, obs, PoolEntryVia.FRAME, policy) }
+
+/**
+ * #1076: is this card frame a refresh, buffered across a crash restore, of a card the recovery timed out? True only
+ * for a pool entry the recovery pooled ([cloud.trotter.log.gig.domain.state.PooledOffer.restoredAt] set) that is the
+ * same card (same hash, or the same non-null presentation key, as [isSamePresentation] reads it), when the frame is
+ * stamped at or before that card's own expiry deadline ([expiryDeadline]). Frames buffered during the restore are
+ * processed after the hygiene pooled the card; such a refresh must not mint it again with a fresh expiry, which a
+ * buffered accept and a task frame elsewhere would then consume. A card pooled by a LIVE expiry is never guarded:
+ * a late fire or a wall-clock rollback can put a genuine re-presentation inside that range (Sol r2, r3).
+ */
+private fun expiredBefore(region: PlatformRegion, obs: Observation, incoming: ParsedFields.OfferFields): Boolean {
+    val incomingKey = incoming.parsedOffer.presentationKey
+    val entry = region.offerPool.lastOrNull {
+        it.restoredAt != null && obs.timestamp <= it.offer.expiryDeadline() &&
+            (it.offer.offerHash == incoming.parsedOffer.offerHash ||
+                (incomingKey != null && it.offer.offerFields.parsedOffer.presentationKey == incomingKey))
+    } ?: return false
+    // P7: hashes and times only.
+    Timber.tag("StateMachine").d(
+        "#1076 card frame at %d for offer %s ignored: it expired at %d",
+        obs.timestamp, entry.offer.offerHash.take(8), entry.offer.expiryDeadline(),
+    )
+    return true
+}
 
 /**
  * Is [incoming] a churned re-render of the [presented] offer's SAME physical presentation (#830)?
@@ -299,9 +329,13 @@ private fun PlatformRegionStepper.landOfferEval(
     val result = obs.payload as? ObservationPayload.EvaluationResult ?: return region
     val evaluation = result.evaluation ?: return region
     val evalHash = result.offerHash
+    // #1729: a result that waited at the edge names the presentation that asked. It lands on that exact instance
+    // (hash matching too), on the screen or in the pool, or nowhere; it never lands on a later showing of the same
+    // economics. A result without one lands as it always has.
+    val pin = result.instanceKey
     val target = region.pendingOffers.lastOrNull {
-        it.acceptedAt == null && (evalHash == null || it.offerHash == evalHash)
-    } ?: return landOnPool(region, evalHash, evaluation)
+        it.acceptedAt == null && (evalHash == null || it.offerHash == evalHash) && (pin == null || it.instanceKey == pin)
+    } ?: return landOnPool(region, evalHash, evaluation, pin)
     return region.copy(pendingOffers = region.pendingOffers.map {
         if (it === target) target.copy(
             evaluation = evaluation,
@@ -314,10 +348,17 @@ private fun landOnPool(
     region: PlatformRegion,
     evalHash: String?,
     evaluation: cloud.trotter.log.gig.domain.evaluation.OfferEvaluation,
+    pin: String?,
 ): PlatformRegion {
     if (evalHash == null) return region
-    val entry = region.offerPool.lastOrNull { it.offer.offerHash == evalHash && it.offer.evaluation == null }
-        ?: return region
+    val entry = region.offerPool.lastOrNull {
+        it.offer.offerHash == evalHash && it.offer.evaluation == null && (pin == null || it.offer.instanceKey == pin)
+    } ?: return region.also {
+        // P7: a hash prefix only. A pinned result whose presentation is gone is dropped, never moved to another.
+        if (pin != null) {
+            Timber.tag("StateMachine").d("#1729 evaluation for offer %s discarded: its presentation is gone", evalHash.take(8))
+        }
+    }
     return region.copy(offerPool = region.offerPool.map {
         if (it === entry) it.copy(offer = it.offer.copy(evaluation = evaluation)) else it
     })

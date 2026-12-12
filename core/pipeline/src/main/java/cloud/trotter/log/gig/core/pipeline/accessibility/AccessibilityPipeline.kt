@@ -1,6 +1,7 @@
 package cloud.trotter.log.gig.core.pipeline.accessibility
 
 import cloud.trotter.log.gig.domain.pipeline.PipelineRegistry
+import cloud.trotter.log.gig.domain.pipeline.ScreenReadmission
 import android.view.accessibility.AccessibilityEvent
 import cloud.trotter.log.gig.domain.settings.PlatformPreferences
 import cloud.trotter.log.gig.domain.pipeline.Observation
@@ -64,7 +65,7 @@ class AccessibilityPipeline @Inject constructor(
     private val clock: Clock = Clock.systemUTC(),
     /** #1634: whether a tap's window is read for click evidence; [ClickEvidenceArming.OFF] reads none. */
     private val clickArming: ClickEvidenceArming = ClickEvidenceArming.OFF,
-) {
+) : ScreenReadmission {
     companion object {
         const val SCREEN_PIPELINE_ID = PipelineRegistry.SCREEN_PIPELINE_ID
         const val CLICK_PIPELINE_ID = "accessibility.click"
@@ -73,20 +74,45 @@ class AccessibilityPipeline @Inject constructor(
     /** Identity dedup + content-bearing UNKNOWN suppression (#360). */
     private val frameGate = FrameGate()
 
+    /**
+     * #1056: a confirmed resume re-admits [platform]'s unchanged screen once, so a running total parked
+     * before the pause gets the fresh sighting it waits for. Only this pipeline's gate; the notification
+     * pipeline keeps its own.
+     *
+     * The effect waits in the engine's queue while sensing runs on, so the unchanged frame may already have
+     * been dropped, and a static screen sends no further event. So the gate is marked with the resume instant
+     * [after] and the current window is re-read ([AccessibilitySource.requestResample]). Freshness is the frame's
+     * ACQUISITION time ([PipelineEvent.Screen.timestamp], stamped as each sub-pipeline hands over its tree,
+     * before any buffering): a frame read at or before [after] neither spends the mark nor confirms the park.
+     * The requested re-read carries its own [after] and is stamped no earlier than `after + 1` (see [acquired]),
+     * so it always clears both. The floor travels with the request, so an older re-read finishing after a newer
+     * resume keeps its own, lower floor and cannot be lifted past the newer mark.
+     */
+    override fun readmit(platform: Platform, after: Long) {
+        frameGate.readmitAfter(platform, after)
+        source.requestResample(after)
+    }
+
     // ── Source flows ────────────────────────────────────────────────────
 
+    // #1056: stamped on each sub-pipeline's own coroutine, right after its tree read and BEFORE the merge buffer,
+    // so the timestamp is when the screen was read, not when the merged stream got round to it.
     private fun screenEvents(): Flow<PipelineEvent.Screen> = merge(
-        contentChangedPipeline.output(),
-        stateChangedPipeline.output(),
-        windowsChangedPipeline.output(),
-    ).map { snapshot ->
-        PipelineEvent.Screen(
-            timestamp = clock.millis(),
-            tree = snapshot.tree,
-            snapshot = snapshot,
-            packageName = snapshot.packageName,
-        )
-    }
+        contentChangedPipeline.output().map(::acquired),
+        stateChangedPipeline.output().map(::acquired),
+        windowsChangedPipeline.output().map(::acquired),
+    )
+
+    // #1056: a requested re-read is taken after its resume was processed, so a clock reading at or before that
+    // resume's instant (same millisecond, or a clock step) understates it; it is lifted to its own `after + 1`.
+    private fun acquired(snapshot: TreeSnapshot) = PipelineEvent.Screen(
+        timestamp = clock.millis().let { read ->
+            snapshot.trigger?.resampleAfter?.let { maxOf(read, it + 1) } ?: read
+        },
+        tree = snapshot.tree,
+        snapshot = snapshot,
+        packageName = snapshot.packageName,
+    )
 
     private fun clickEvents(): Flow<PipelineEvent.Click> = source.events
         .filter { it.type == AccessibilityEvent.TYPE_VIEW_CLICKED }
@@ -167,7 +193,7 @@ class AccessibilityPipeline @Inject constructor(
         }
         // Classify through the unified rule engine (typed: FlowObservation, #361). The
         // classifying generation rides along to the capture stage (#1568).
-        .map { event -> classifier.classifyFrame(event) to event }
+        .map { event -> classifier.classifyFrame(event).withAcquisition(event) to event }
 
         // Gate: drop sensitive/noise observations (pledge: never store or
         // forward) — the shared content gate (#399).
@@ -215,7 +241,7 @@ class AccessibilityPipeline @Inject constructor(
             if (obs is Observation.Click && event is PipelineEvent.Click) {
                 skeletonPublisher.publishClick(obs, event, classified.clickGeneration)
             }
-            if (!frameGate.admit(obs, contentHash)) {
+            if (!frameGate.admit(obs, contentHash, acquiredAt = event.timestamp)) {
                 stats.onDuplicateSuppressed()
                 Timber.v("Dedup: suppressed %s", obs.target)
                 captureUnadmitted(classified, event)
@@ -230,8 +256,9 @@ class AccessibilityPipeline @Inject constructor(
             // Screens only: a click/notification carries no recognition-coverage signal about
             // the screen surface, and mixing them would dilute the denominator. Fail-open: the
             // monitor swallows everything, so a broken alarm can never cost a frame.
+            // The classifying generation decides whether the platform has rules to be measured against (#1715).
             if (event is PipelineEvent.Screen) {
-                recognitionHealth.onScreenAdmitted(event.packageName, obs)
+                recognitionHealth.onScreenAdmitted(event.packageName, obs, classified.redaction as? RuleGeneration)
                 // #1630 shadow seam, after the health sample so the frame's row exists first: the frame, the
                 // generation that classified it (a screen's redaction source is that generation) and the live result
                 // go to the shadow worker's queue. No candidate runs on this thread; the worker applies the UNKNOWN
@@ -285,6 +312,14 @@ class AccessibilityPipeline @Inject constructor(
             !isUnknown
         }
         .onEach { stats.onForwarded() }
+
+    /** #1056: a screen observation carries when its tree was read, which the settle gate's freshness test reads. */
+    private fun Classified<Observation.FlowObservation>.withAcquisition(
+        event: PipelineEvent,
+    ): Classified<Observation.FlowObservation> {
+        val screen = observation as? Observation.Screen ?: return this
+        return copy(observation = screen.copy(acquiredAt = event.timestamp))
+    }
 
     /**
      * #1722: an UNKNOWN screen `FrameGate` refused still goes to the disk capture, under the writer's own

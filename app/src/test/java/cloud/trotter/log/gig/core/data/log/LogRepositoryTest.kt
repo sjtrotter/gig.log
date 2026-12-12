@@ -16,6 +16,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.shadows.ShadowLog
 import java.io.File
+import org.junit.Assert.assertThrows
+import java.io.IOException
 import java.io.FileFilter
 
 /**
@@ -167,6 +169,21 @@ class LogRepositoryTest {
         assertEquals("", repo.shareableLogContents())
     }
 
+    /** #1448: no shareable file is an empty log; a file that cannot be read is a failure the export reports. */
+    @Test
+    fun `an unreadable shareable log throws instead of reading as empty`() = runTest {
+        val repo = LogRepository(RuntimeEnvironment.getApplication(), StandardTestDispatcher(testScheduler), realScrubber)
+        shareable().deleteRecursively()
+        assertEquals("", repo.shareableLogContents())
+
+        assertTrue(shareable().mkdirs())
+        try {
+            assertThrows(IOException::class.java) { repo.shareableLogContents() }
+        } finally {
+            shareable().deleteRecursively()
+        }
+    }
+
     @Test
     fun `INFO line goes to BOTH sinks when clean`() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
@@ -200,6 +217,30 @@ class LogRepositoryTest {
         // Timestamp prefix survives for ordering context.
         assertTrue(share.contains("2026-01-01 00:00:00.000"))
         assertEquals(1, repo.autoScrubbedLineCount)
+    }
+
+    /** #1730: the Instacart checkout and receipt keywords scrub an INFO line; ordinary Instacart lines pass. */
+    @Test
+    fun `the Instacart checkout and receipt keywords scrub an INFO line, and ordinary lines pass`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val repo = LogRepository(RuntimeEnvironment.getApplication(), dispatcher, realScrubber)
+        val keywords = listOf("1. Select payment", "Confirm payment details by taking up to", "Right receipt edge", "Left receipt edge")
+        keywords.forEachIndexed { i, keyword ->
+            repo.appendLog("2026-12-01 00:00:0$i.000 [Idle] INFO/Pipeline: LEAKTOTAL$i $keyword\n", Log.INFO)
+        }
+        val ordinary = listOf(
+            "2026-12-01 00:01:00.000 [Idle] INFO/Milestone: offer received platform=instacart pay=22.37 miles=13.7",
+            "2026-12-01 00:01:01.000 [Idle] INFO/PipelineStats: app=0.233.1 screens=12 receipt=0 payment=0 select=0",
+            "2026-12-01 00:01:02.000 [Idle] INFO/Milestone: delivery completed, receipt recorded, right edge",
+        )
+        ordinary.forEach { repo.appendLog("$it\n", Log.INFO) }
+        advanceUntilIdle()
+
+        val share = repo.shareableLogContents()
+        keywords.indices.forEach { i -> assertFalse("line $i leaked", share.contains("LEAKTOTAL$i")) }
+        keywords.forEach { assertTrue(it, share.contains("[scrubbed:$it]")) }
+        ordinary.forEach { assertTrue("an ordinary line was scrubbed: $it", share.contains(it)) }
+        assertEquals(keywords.size, repo.autoScrubbedLineCount)
     }
 
     @Test

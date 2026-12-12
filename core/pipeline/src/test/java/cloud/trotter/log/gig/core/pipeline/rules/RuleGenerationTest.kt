@@ -299,6 +299,34 @@ class RuleGenerationTest {
         assertTrue(rejected(bundledFile, remote(file(known, timeline))).contains("nameHash"))
     }
 
+    // ── Bundled-only fields (#1729) ───────────────────────────────────
+
+    private fun offerRule(addressField: String) = """
+        { "id": "doordash.screen.offer_card", "priority": 30,
+          "require": { "exists": { "hasText": "Accept" } },
+          "redact": [ { "find": { "hasDescContaining": "" } } ],
+          "parse": { "as": "offer", "fields": { "payAmount": { "literal": 10.5 }, "distance": { "literal": 1.5 },
+            "distanceBasis": "delivery_leg"$addressField } } }
+    """.trimIndent()
+
+    @Test
+    fun `a remote rule that declares pickupAddress is refused, the field ships in bundled rules only`() {
+        val address = """, "pickupAddress": { "findAll": { "hasDescContaining": "" }, "read": "contentDescription" }"""
+        val reason = rejected(bundledFile, remote(file(known, offerRule(address))))
+        assertTrue(reason, reason.contains("pickupAddress"))
+        val compiled = RuleCompiler.compileRules<UiNode>(
+            Json.parseToJsonElement("[${offerRule(address)}]").jsonArray, RuleContext.SCREEN,
+        ).single()
+        val raw = Json.parseToJsonElement(offerRule(address)).jsonObject
+        assertNotNull(RemoteRuleAdmission.refusal(raw, compiled, RuleContext.SCREEN))
+    }
+
+    @Test
+    fun `a remote rule may declare the distance basis without an address`() {
+        val generation = prepared(bundledFile, remote(file(known, offerRule(""))))
+        assertNotNull(generation.screens.ruleById("doordash.screen.offer_card"))
+    }
+
     @Test
     fun `a remote rule that hashes its customer fields and redacts them is admitted`() {
         val generation = prepared(bundledFile, remote(file(known, taskRule(hashed))))
@@ -344,6 +372,17 @@ class RuleGenerationTest {
 
         val generation = prepared(bundledFile, remote(notificationFile("""{ "from": "text", "transform": "sha256" }""")))
         assertNotNull(generation.notifications.ruleById("doordash.notification.address_push"))
+    }
+
+    @Test
+    fun `a hashed notification customer field marked optional is admitted (#1049)`() {
+        val optionalHashed = """{ "from": "text", "transform": "sha256", "optional": true }"""
+        val generation = prepared(bundledFile, remote(notificationFile(optionalHashed)))
+        assertNotNull(generation.notifications.ruleById("doordash.notification.address_push"))
+
+        val optionalRaw = """{ "from": "text", "optional": true }"""
+        val reason = rejected(bundledFile, remote(notificationFile(optionalRaw)))
+        assertTrue(reason, reason.contains("customerAddressHash"))
     }
 
     // ── Stale prepared generations ─────────────────────────────────────

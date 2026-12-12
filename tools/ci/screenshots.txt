@@ -10,6 +10,7 @@ bubble/live-dropoff-navigating 1078 1575
 bubble/live-dropoff-arrived 1078 1575
 bubble/live-receipt 1078 1575
 bubble/live-cash-tips 1078 1575
+bubble/live-paused 1078 1575
 bubble/offer-standard 1078 1575
 bubble/offer-limit-notes 1078 1575
 bubble/offer-addon-job 1078 1575
@@ -45,6 +46,16 @@ home-gate-setup 1078 2399
 home-first-run 1078 2399
 home-loading 1078 2399
 home/end-shift-sheet 1078 2399
+home/records-loading 1078 2399
+home/rebuilding 1078 2399
+home/failed 1078 2399
+home/empty 1078 2399
+settings/garage-loading 1078 2399
+settings/garage-unreadable 1078 2399
+settings/export-failed 1078 2399
+settings/export-replace-confirm 1078 2399
+settings/costs-reset-confirm 1078 2399
+settings/census-review-delete-confirm 1078 2399
 recap/week 1078 2399
 recap/week-font-200 1078 2399
 recap/past-week 1078 2399

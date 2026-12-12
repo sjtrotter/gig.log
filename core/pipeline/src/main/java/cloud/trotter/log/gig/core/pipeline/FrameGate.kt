@@ -3,6 +3,7 @@ package cloud.trotter.log.gig.core.pipeline
 import cloud.trotter.log.gig.domain.pipeline.Observation
 import cloud.trotter.log.gig.domain.pipeline.ObservationIdentity
 import cloud.trotter.log.gig.domain.pipeline.identity
+import cloud.trotter.log.gig.domain.state.Platform
 import timber.log.Timber
 import cloud.trotter.log.gig.domain.pipeline.UNKNOWN_TARGET
 
@@ -24,6 +25,12 @@ import cloud.trotter.log.gig.domain.pipeline.UNKNOWN_TARGET
  *    re-captured — ~66% of May's capture volume. UNKNOWN frames are now keyed
  *    by a content hash (tree `stableHash` / notification `contentHash`) in a
  *    rolling seen-set, separate from `lastIdentity`.
+ *
+ * [readmitAfter] (#1056) lets an unchanged screen reach the state machine once more after a confirmed
+ * resume: the first frame of that platform ACQUIRED strictly after the mark is admitted even when identical, and
+ * spends the mark. A frame read before the mark (one still in flight from before the resume) is handled
+ * exactly as before and never spends it. `admit` runs on the sensing upstream and `readmitAfter` on the
+ * effect engine's worker, so both hold the gate's lock.
  */
 internal class FrameGate(
     private val unknownSuppressor: UnknownSuppressor = UnknownSuppressor(),
@@ -36,6 +43,9 @@ internal class FrameGate(
      * never touch it, so their dedup stays pure-identity.
      */
     private var lastNotificationContentHash: Int? = null
+
+    /** #1056: per platform, the instant after which its first acquired frame is admitted even if identical. */
+    private val readmitMarks = HashMap<Platform, Long>()
 
     /**
      * @param contentHash content-bearing hash for UNKNOWN frames (null = no
@@ -59,10 +69,17 @@ internal class FrameGate(
      *   ongoing heartbeat notification whose body may churn on every
      *   repost, where mixing would turn a benign repost into per-repost
      *   spam) — it then keeps the old pure-identity dedup.
+     * @param acquiredAt (#1056) when the frame's content was read; only a [readmitAfter] mark reads it.
      * @return true if the frame should be captured (and, for known targets,
      *   forwarded onward).
      */
-    fun admit(obs: Observation, contentHash: Int?, mixNotificationContent: Boolean = true): Boolean {
+    @Synchronized
+    fun admit(
+        obs: Observation,
+        contentHash: Int?,
+        mixNotificationContent: Boolean = true,
+        acquiredAt: Long = obs.timestamp,
+    ): Boolean {
         // Null identity = never dedup (#366: clicks). It still CLEARS
         // lastIdentity below, preserving the old behavior where a click's
         // unique hash reset screen dedup (same screen re-forwards after it).
@@ -72,18 +89,35 @@ internal class FrameGate(
             val contentChanged = isMixableNotification &&
                 contentHash != null &&
                 contentHash != lastNotificationContentHash
-            if (!contentChanged) return false
+            if (!contentChanged && !readmits(obs, acquiredAt)) return false
         }
 
         val target = (obs as? Observation.FlowObservation)?.target
         if (target != UNKNOWN_TARGET) {
             lastIdentity = identity
             lastNotificationContentHash = if (isMixableNotification) contentHash else null
+            // Any recognized frame of the platform read after the mark is the fresh sighting: spent.
+            if (readmits(obs, acquiredAt)) readmitMarks.remove(obs.platform)
             return true
         }
         if (contentHash == null) return true
         return unknownSuppressor.shouldCapture(contentHash, obs.timestamp)
     }
+
+    /**
+     * #1056: admit [platform]'s first recognized frame acquired strictly after [at] once, even if identical to the
+     * last admitted one; dedup then resumes as before. Strict, like the settle gate's `seenAt > since`, so a frame
+     * the park's confirmation would refuse can never spend the mark. A later call replaces the mark. UNKNOWN
+     * suppression is not touched.
+     */
+    @Synchronized
+    fun readmitAfter(platform: Platform, at: Long) {
+        readmitMarks[platform] = at
+        Timber.tag("Pipeline").d("Readmit %s: the next frame read from now on is admitted", platform.wire)
+    }
+
+    private fun readmits(obs: Observation, acquiredAt: Long): Boolean =
+        readmitMarks[obs.platform]?.let { acquiredAt > it } == true
 }
 
 /**

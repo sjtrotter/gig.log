@@ -42,13 +42,13 @@
 
     <string name="perm_title_listener">Notification access</string>
     <string name="perm_pitch_listener">Reads offer and tip alerts from the delivery apps you turn on.</string>
-    <string name="perm_body_listener">gig.log skips every other app\'s notifications without reading them. What it recognizes is saved in your history.</string>
+    <string name="perm_body_listener">gig.log skips every other app\'s notifications without reading them. New notifications it recognizes are saved in your history.</string>
     <string name="perm_without_listener">gig.log misses alerts such as added tips.</string>
     <string name="perm_action_listener">Turn on notification access</string>
 
     <string name="perm_title_location">Location</string>
     <string name="perm_pitch_location">Counts your miles during a shift.</string>
-    <string name="perm_body_location">gig.log counts miles with GPS only while a shift is on. With Auto gas price on, the same GPS fixes pick your gas price area on the phone. Choose Precise; approximate location counts no miles.</string>
+    <string name="perm_body_location">gig.log counts miles with GPS only while a shift is on. With Auto gas price on, the same GPS fixes pick your gas price area on the phone, and with Store distance lookup on they measure the drive to a store. Choose Precise; approximate location counts no miles.</string>
     <string name="perm_without_location">gig.log can\'t track your driven miles.</string>
     <string name="perm_action_location">Allow location</string>
 
@@ -96,8 +96,7 @@
          selector and #977's PeriodReview, leaving four orphaned strings for a surface that no
          longer exists. -->
 
-    <!-- bubble/BubbleScreen.kt -->
-    <!-- bubble HUD content strings (ChatViews / ModeCards / StatusBar / FlowCardItem) moved to :feature:bubble (#96) -->
+    <!-- The bubble HUD's strings live in :feature:bubble. -->
 
     <!-- setup/wizard/components/WizardBottomBar.kt -->
 
@@ -167,6 +166,14 @@
     <string name="ratings_screen_empty_title">No ratings yet</string>
     <string name="ratings_screen_empty_fallback_platform">your delivery app</string>
     <string name="ratings_screen_empty_desc_format">Open the Ratings page in %1$s while gig.log is running.</string>
+    <!-- #1509: the reading's age under the title; a reading 7 or more days old shows its date and the hint. -->
+    <string name="ratings_screen_read_today">Read today</string>
+    <plurals name="ratings_screen_read_days_ago">
+        <item quantity="one">Read %1$d day ago</item>
+        <item quantity="other">Read %1$d days ago</item>
+    </plurals>
+    <string name="ratings_screen_read_on_format">Read %1$s</string>
+    <string name="ratings_screen_refresh_hint_format">Open %1$s\'s Ratings screen to refresh</string>
 
     <!-- setup/wizard/cards/VehicleCard.kt -->
 
@@ -178,7 +185,6 @@
     <string name="settings_home_group_automation">Offers and costs</string>
     <string name="settings_home_item_strategy_subtitle">Rules, priorities, test offer</string>
     <string name="settings_home_economy_true_cost_format" translatable="false">Estimated cost: %1$s/mi</string>
-    <string name="settings_home_economy_defaults_suffix_format">, %1$d left at default</string>
     <string name="settings_home_economy_fallback_subtitle">Gas, electricity, phone, time</string>
     <string name="settings_home_item_economy_title">Costs</string>
     <string name="settings_home_group_data_privacy">Data &amp; privacy</string>
@@ -187,7 +193,7 @@
     <string name="settings_home_item_evidence_title">Screenshots</string>
     <string name="settings_home_item_evidence_subtitle">Offer, delivery and shift screenshots</string>
     <string name="settings_home_item_export_title">Export data</string>
-    <string name="settings_home_item_export_subtitle">Miles and earnings for a spreadsheet or taxes</string>
+    <string name="settings_home_item_export_subtitle">Miles and earnings spreadsheet, bug report</string>
     <string name="settings_home_item_consent_title">Automation &amp; consent</string>
     <string name="settings_home_item_consent_subtitle">Taps gig.log may make for you</string>
     <string name="settings_home_group_app_system">App</string>
@@ -205,24 +211,11 @@
          and the between-job gap distribution. Every line states its population; a residual is never
          described as pure driving, and a long gap is counted, not judged (§9). -->
 
-    <!-- #315 H5 heatmap + store leaderboard copy. Authored for the Patterns tab; the surfaces
+    <!-- #315 H5 store leaderboard copy. Authored for the Patterns tab; the surfaces
          moved to ui/main/playbook/ in #1024 and kept these ids — the words are unchanged and the
          id IS the copy's identity, so renaming would churn every translation for nothing. -->
     <!-- #979: declares the tab as always-lifetime, fixing the looks-like-a-bug relationship with the #970 pager. -->
     <string name="patterns_tab_all_time_badge">All time</string>
-    <string name="patterns_tab_heatmap_title">PROFIT/HR ONLINE BY HOUR</string>
-    <!-- #979: heatmap Rate/Hours toggle — the Hours copy for the same grid, coloring by coverage instead of rate. -->
-    <string name="patterns_tab_heatmap_mode_rate">Rate</string>
-    <string name="patterns_tab_heatmap_mode_hours">Hours</string>
-    <string name="patterns_tab_heatmap_title_hours">TIME ONLINE BY HOUR</string>
-    <string name="patterns_tab_heatmap_no_data">Not enough shifts yet to fill the chart.</string>
-    <string name="patterns_tab_heatmap_best_format">Best hour %1$s, %2$s/hr</string>
-    <string name="patterns_tab_heatmap_legend_low">lower</string>
-    <string name="patterns_tab_heatmap_legend_high">higher</string>
-    <string name="patterns_tab_heatmap_legend_insufficient">too little time</string>
-    <string name="patterns_tab_heatmap_legend_zero">online, no profit</string>
-    <string name="patterns_tab_heatmap_legend_hours_none">No recorded time</string>
-    <string name="patterns_tab_stores_title">YOUR STORES</string>
     <string name="patterns_tab_stores_manual_note">Deliveries you added, or with no matched store, count in Money but not here.</string>
     <string name="patterns_tab_no_stores">No stores visited yet.</string>
     <string name="patterns_tab_location_unknown">location unknown</string>
@@ -241,7 +234,6 @@
     <string name="patterns_tab_store_detail_avg">Average wait</string>
     <!-- #979: store cards → leaderboard (brief §6) -->
     <string name="patterns_tab_leaderboard_rank_format">#%1$d</string>
-    <string name="patterns_tab_leaderboard_sort_net">By profit</string>
     <string name="patterns_tab_leaderboard_sort_wait">By wait</string>
     <string name="patterns_tab_leaderboard_sort_recent">Recent</string>
     <string name="patterns_tab_leaderboard_wait_suffix">usual wait</string>
@@ -252,8 +244,12 @@
     <string name="wizard_screen_goal_option1_desc">Rates below your targets show in amber.</string>
     <string name="wizard_screen_goal_option2_title">Protect acceptance rate</string>
     <string name="wizard_screen_goal_option2_desc">Every offer carries a Protect acceptance rate note.</string>
-    <string name="wizard_screen_goal_option3_title">Manual</string>
-    <string name="wizard_screen_goal_option3_desc">Numbers only. You decide.</string>
+    <!-- #1474: a re-run of setup asks which vehicle it saves to -->
+    <string name="wizard_vehicle_choice_title">Save setup to which vehicle?</string>
+    <string name="wizard_vehicle_choice_update_title">Update %1$s</string>
+    <string name="wizard_vehicle_choice_update_desc">Saves these figures to %1$s. It stays the active vehicle.</string>
+    <string name="wizard_vehicle_choice_add_title">Add a new vehicle</string>
+    <string name="wizard_vehicle_choice_add_desc">Adds a vehicle with these figures and makes it the active vehicle. %1$s stays in the Garage as it is.</string>
     <string name="wizard_screen_shopping_value_format" translatable="false">%1$s items</string>
     <string name="wizard_screen_shopping_footer">Shopping offers with more items show a note.</string>
     <string name="wizard_screen_hourly_value_format" translatable="false">%1$s/hr</string>
@@ -294,7 +290,6 @@
     <!-- #977: Home's review section navigates into the Analytics hub (which owns the assign/attest
          flows), so it carries a navigation label rather than the hub's in-place action wording.
          #1024 D4: one label for the whole row, since every flag's action was already this one. -->
-    <string name="dashboard_review_action">Review</string>
     <!-- #1447: the entry tiles went with the bottom bar (Analytics and Playbook are tabs, Settings
          is the title bar's gear). Ratings is one row on Home. -->
     <string name="dashboard_ratings_action">Open</string>
@@ -354,7 +349,6 @@
     <string name="money_tab_over_attributed_callout_format">Recorded %1$s more than reported</string>
     <string name="money_tab_no_session_callout_format">%1$s from %2$s %3$s not in a shift</string>
     <string name="money_tab_no_session_callout_click_label">Assign to a shift</string>
-    <string name="money_tab_orphan_offers_callout_format">%1$s accepted offers with no delivery</string>
 
     <!-- main/analytics/SessionDetailScreen.kt -->
     <string name="session_detail_title">Shift details</string>
@@ -487,6 +481,14 @@
     <string name="receipt_match_not_sure">Not sure</string>
     <string name="receipt_match_confirm">Confirm match</string>
     <string name="shift_page_undo_match">Undo match</string>
+    <!-- #1606: the tie check's button and "Which offer was this delivery from?". -->
+    <string name="shift_check_offer_choose">Choose</string>
+    <string name="shift_check_offer_choose_cd">Choose which offer this job was from</string>
+    <string name="offer_tie_title">Which offer was this delivery from?</string>
+    <!-- The shift's delivery pay when the chosen offer adds no estimate: "Delivery pay $51.51, no change". -->
+    <string name="offer_tie_pay_unchanged_format">Delivery pay %1$s, no change</string>
+    <string name="offer_tie_confirm">Confirm offer</string>
+    <string name="shift_page_undo_offer_choice">Undo offer choice</string>
 
     <!-- main/analytics/NoSessionAssignDialogs.kt (#660 piece 2) -->
     <string name="no_session_assign_title">Deliveries without a shift</string>
@@ -499,8 +501,6 @@
     <string name="no_session_assign_session_deliveries_format">%1$s · %2$s %3$s</string>
     <string name="no_session_assign_close">Close</string>
     <string name="no_session_assign_back">Back</string>
-
-    <!-- bubble/cards/FlowCardItem.kt flow_card_* strings moved to :feature:bubble (#96) -->
 
     <!-- settings/EvidenceSettingsScreen.kt -->
     <!-- #428 Half A extracted the spoken copy to strings.xml; Half B makes it translatable —
@@ -530,6 +530,14 @@
          there is no background retry loop. -->
     <string name="tts_health_notice_title">gig.log stopped reading offers aloud</string>
     <string name="tts_health_notice_text">Your phone\'s text-to-speech voice stopped working. gig.log retries on each offer. If offers stay silent, go to Android Settings > Apps > gig.log, tap Force stop, and reopen it. Offers still show on screen.</string>
+
+    <!-- #917 recorder alarm (its own high-importance channel) and the HUD's error state. Fixed copy. -->
+    <string name="recorder_alarm_channel_name">Recording alerts</string>
+    <string name="recorder_alarm_channel_description">When gig.log stops saving your shift</string>
+    <string name="recorder_alarm_title">gig.log stopped recording</string>
+    <string name="recorder_alarm_text">Shifts and pay are not being saved. Tap to restart gig.log.</string>
+    <string name="recorder_stopped_body">Shifts and pay are not being saved.</string>
+    <string name="recorder_restart">Restart app</string>
 
     <!-- ui/bubble/BubbleManager.kt -->
     <string name="bubble_channel_stream_name">Bubble</string>
@@ -667,7 +675,8 @@
     <string name="disclosure_how_numbers_work">How these numbers work</string>
     <string name="disclosure_cash_tips">Totals include cash tips you entered.</string>
 
-    <!-- ui/main/playbook/* — #1024 section C: the next move (plan progress, when/where you earn).
+    <!-- ui/main/playbook/* — #1024 section C: the next move (plan progress, where you earn; #1513's best hours
+         are in strings_plan.xml).
          Two DISTINCT hour vocabularies, deliberately never mixed inside one sentence (§9): hours
          "worked" are measured presence from the driver's own record; hours "scheduled" are clock
          positions in the saved plan. Subtracting one from the other is meaningless, so the copy
@@ -678,17 +687,11 @@
     <string name="playbook_plan_hours_left_format">%1$d of %2$d scheduled hours left</string>
     <string name="playbook_plan_all_windows_done">All %1$d scheduled hours passed</string>
     <string name="playbook_plan_not_started_format">Not started. %1$d hours scheduled, %2$s projected.</string>
-    <string name="playbook_plan_window_done">Done</string>
-    <string name="playbook_plan_window_now">Now</string>
-    <string name="playbook_plan_window_kept_format">%1$s profit over %2$sh worked</string>
-    <string name="playbook_plan_window_projected_format">%1$s projected</string>
-    <string name="playbook_plan_window_missed">No time logged</string>
     <string name="playbook_plan_open">Open plan</string>
     <string name="playbook_plan_open_click_label">Open the weekly plan</string>
     <string name="playbook_plan_none_title">No plan saved for this week</string>
     <string name="playbook_plan_none_body">Picks your best hours from past shifts. Graded Sunday evening.</string>
     <string name="playbook_plan_none_action">Build a plan</string>
-    <string name="playbook_heatmap_plan_outline_caption">Outlined hours are this week\'s plan</string>
     <!-- #1151 — debug builds only: shown instead of the Dashboard while wide event receipt is declined. -->
     <string name="debug_event_receipt_block_title">Screen events are off</string>
     <string name="debug_event_receipt_block_body">This test build needs Screen events. While they are off, gig.log\'s Accessibility service stays off. Allow Screen events in %1$s, then turn the service on when asked.</string>
@@ -728,18 +731,16 @@
         <item quantity="one">Learned from %d delivery</item>
         <item quantity="other">Learned from %d deliveries</item>
     </plurals>
-    <string name="patterns_tab_stores_title_by_net">YOUR STORES, BY PROFIT</string>
-    <!-- #1255: simple analytics and shared detail preference. -->
-    <string name="common_more_numbers">More numbers</string>
-    <string name="common_fewer_numbers">Fewer numbers</string>
     <string name="common_loading">Loading</string>
     <!-- ui/components/RecordsStatusViews.kt: the records states the hub and the Playbook share. -->
     <string name="records_updating">Updating records</string>
     <string name="records_rebuilding_title">Rebuilding records</string>
     <string name="records_rebuilding_body">Figures return when it finishes. Your shifts and deliveries are safe.</string>
-    <!-- What CouldNotLoad names on each screen: "Couldn't load Analytics", "Couldn't load the Playbook". -->
+    <!-- What CouldNotLoad names on each screen: "Couldn't load Recap", "Couldn't load today's figures". -->
     <string name="analytics_could_not_load_what">Recap</string>
     <string name="playbook_could_not_load_what">Plan</string>
+    <string name="home_today_could_not_load_what">today\'s figures</string>
+    <string name="garage_could_not_load_what">saved vehicles</string>
     <!-- Documented duplicate: vehicle_wh_per_mile, vehicle_kwh_per_100_mi and vehicle_electricity_price
          are shared by :app and :feature:setup. The :app copy is AUTHORITATIVE. Keep both byte-identical;
          non-transitive R and the feature-to-app module boundary require local copies.
@@ -790,6 +791,7 @@
     <string name="economy_settings_vehicle_label">Vehicle</string>
     <string name="economy_settings_vehicle_description">%1$s · %2$s</string>
     <string name="economy_settings_vehicle_empty">No vehicle</string>
+    <string name="economy_settings_vehicle_costs_format">Vehicle costs: %1$s</string>
     <string name="economy_settings_vehicle_garage">Garage</string>
     <string name="bubble_chat_session_started_vehicle">%1$s started in %2$s</string>
     <string name="bubble_chat_vehicle_this_dash">This shift: %1$s</string>
@@ -844,6 +846,7 @@
     <string name="vehicle_facts_registration">Extra registration</string>
     <string name="vehicle_details_reset">Reset to estimates</string>
     <string name="vehicle_details_reset_confirmation">Reset this vehicle\'s costs to the estimates? Its name, type and fuel economy stay.</string>
+    <string name="economy_settings_reset_confirmation">Reset the gas and electricity prices, phone plan and time estimates? Each vehicle\'s costs stay.</string>
     <string name="economy_shared_gas_price">Gas price</string>
     <string name="economy_shared_auto_gas_price">Auto gas price</string>
     <!-- The Costs screen's fuel price area (Settings > Costs). The area is chosen on the phone and never sent. -->

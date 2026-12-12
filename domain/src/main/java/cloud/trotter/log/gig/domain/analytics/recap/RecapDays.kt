@@ -112,6 +112,9 @@ object RecapDays {
         }
     }
 
+    /** True when no day of [days] holds a shift or a delivery: a week off, or one whose first shift is still ahead. */
+    fun noShift(days: List<RecapDay>): Boolean = days.all { it.mark == DayMark.NO_SHIFT || it.mark == DayMark.AHEAD }
+
     fun day(date: LocalDate, today: LocalDate, facts: DayFacts): RecapDay {
         val time = DayTime.of(date, today)
         val earned = facts.shifts.sumOf { it.earned } + facts.noShiftEarned

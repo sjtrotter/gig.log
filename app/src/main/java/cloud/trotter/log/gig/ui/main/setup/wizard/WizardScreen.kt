@@ -64,6 +64,9 @@ fun WizardScreen(
     val vehicle by viewModel.vehicleDraft.state.collectAsStateWithLifecycle()
     val saveStatus by viewModel.saveStatus.collectAsStateWithLifecycle()
     val saving = saveStatus == SaveStatus.Saving
+    val activeVehicle by viewModel.activeVehicle.collectAsStateWithLifecycle()
+    // #1474: with a vehicle active, Save first asks which vehicle setup writes.
+    var askVehicle by remember { mutableStateOf(false) }
 
     val pagerState = rememberPagerState(pageCount = { steps.size })
     val coroutineScope = rememberCoroutineScope()
@@ -136,6 +139,8 @@ fun WizardScreen(
                         if (costsSession.finishAll()) {
                             if (pagerState.currentPage < steps.size - 1) {
                                 pagerState.animateScrollToPage(pagerState.currentPage + 1)
+                            } else if (activeVehicle != null) {
+                                askVehicle = true
                             } else {
                                 viewModel.save()
                             }
@@ -231,20 +236,13 @@ fun WizardScreen(
                             option1Desc = stringResource(R.string.wizard_screen_goal_option1_desc),
                             option2Title = stringResource(R.string.wizard_screen_goal_option2_title),
                             option2Desc = stringResource(R.string.wizard_screen_goal_option2_desc),
-                            option3Title = stringResource(R.string.wizard_screen_goal_option3_title),
-                            option3Desc = stringResource(R.string.wizard_screen_goal_option3_desc),
                             selectedIndex = when (state.strategy) {
                                 OfferStrategy.CHERRY_PICKER -> 0
                                 OfferStrategy.PROTECT_STATUS -> 1
-                                OfferStrategy.MANUAL -> 2
                             },
                             onOptionSelected = { index ->
                                 viewModel.updateStrategy(
-                                    when (index) {
-                                        0 -> OfferStrategy.CHERRY_PICKER
-                                        1 -> OfferStrategy.PROTECT_STATUS
-                                        else -> OfferStrategy.MANUAL
-                                    }
+                                    if (index == 1) OfferStrategy.PROTECT_STATUS else OfferStrategy.CHERRY_PICKER
                                 )
                             }
                         )
@@ -307,6 +305,18 @@ fun WizardScreen(
         }
     }
 
+    val asked = activeVehicle
+    if (askVehicle && asked != null && !saving) {
+        VehicleSaveChoiceDialog(
+            vehicle = asked,
+            onSave = { choice ->
+                askVehicle = false
+                viewModel.save(choice)
+            },
+            onDismiss = { askVehicle = false },
+        )
+    }
+
     if (outcome != null) {
         WizardCompletionSheet(
             outcome = outcome,
@@ -322,7 +332,7 @@ fun WizardScreen(
                     finish()
                 }
             },
-            onRetry = viewModel::save,
+            onRetry = { viewModel.save() },
             onBackToSetup = viewModel::dismissSaveFailure,
             // Saved: everything is written, so closing the sheet finishes. Failed: back to the last step with the
             // answers intact. Skipped: the skip has not happened yet, so back to the wizard.

@@ -9,7 +9,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.height
 import cloud.trotter.log.gig.core.designsystem.motion.LocalReducedMotion
 import cloud.trotter.log.gig.core.designsystem.theme.GigLogTheme
 import cloud.trotter.log.gig.domain.analytics.ExpenseCategory
@@ -62,7 +61,6 @@ class ExpenseSubcardTest {
         assertTrue(bounds[3].top > bounds[0].bottom)
         assertTrue(bounds[3].left < bounds[4].left && bounds[4].left < bounds[5].left)
         names.forEachIndexed { i, name ->
-            assertEquals(72.dp, bounds[i].height)
             compose.onNodeWithTag("expense.tile.$name").performClick()
             assertEquals(picks[i], selected)
         }

@@ -2,12 +2,11 @@ package cloud.trotter.log.gig.core.pipeline.rules
 
 import cloud.trotter.log.gig.domain.evaluation.EvaluationConfig
 import cloud.trotter.log.gig.domain.evaluation.OfferEvaluator
-import cloud.trotter.log.gig.domain.evaluation.UserEconomy
 import cloud.trotter.log.gig.domain.model.accessibility.UiNode
 import cloud.trotter.log.gig.domain.model.offer.ParsedOffer
 import cloud.trotter.log.gig.domain.model.order.CountUnit
 import cloud.trotter.log.gig.domain.model.order.OrderType
-import cloud.trotter.log.gig.domain.model.vehicle.VehicleClass
+import cloud.trotter.log.gig.domain.evaluation.TestEconomies
 import cloud.trotter.log.gig.domain.state.ParsedFields
 import cloud.trotter.log.gig.test.util.TestResourceLoader
 import cloud.trotter.log.gig.test.util.TestRulesetFactory
@@ -58,7 +57,7 @@ class DoorDashMultiOrderShopRowTest {
 
     @Test
     fun `the two-order shop estimate includes shopping time`() {
-        val config = EvaluationConfig(userEconomy = UserEconomy(vehicleClass = VehicleClass.E_BIKE))
+        val config = EvaluationConfig(userEconomy = TestEconomies.costFree())
         val evaluator = OfferEvaluator()
         val shop = parse(card(shopRow = "Shop for 2 orders (29 items, ~35 min)", dropRow = "Multiple dropoffs (2 stops)"))
         val pickup = parse(card(shopRow = "", dropRow = "Multiple dropoffs (2 stops)"))

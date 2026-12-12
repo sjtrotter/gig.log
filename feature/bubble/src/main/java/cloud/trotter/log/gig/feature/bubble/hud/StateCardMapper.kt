@@ -16,7 +16,8 @@ object StateCardMapper {
         flow: Flow, mode: Mode?, active: FlowCardSnapshot?, stack: CardStack,
         region: PlatformRegion?, session: SessionRecord?, flowOwned: Boolean = true,
     ): StateCardModel? {
-        if (mode == Mode.Paused) return null
+        // Paused wins over every card snapshot: a task's facts from before the pause would read as current.
+        if (mode == Mode.Paused) return region?.let { StateCardModel.Paused(it.platform.appName) }
         // The global flow describes the platform whose frame was last seen. When the display is pinned
         // to another platform (its live card suppressed), only that region's own state may speak.
         if (!flowOwned) return if (mode == Mode.Online && region?.activeTask == null) waiting(stack, region, session) else null

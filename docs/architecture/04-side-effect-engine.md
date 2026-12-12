@@ -8,7 +8,8 @@
 # Side Effect Engine (`app/.../state/effects/`)
 
 `SideEffectEngine` executes `AppEffect`s with `effects_fired` idempotency dedup (recovery-aware),
-runs the evaluation loopback (offer eval → `OfferEvaluationEvent` back into the machine), and owns
+runs the evaluation loopback (offer eval → `OfferEvaluationEvent` back into the machine; never during a recovery
+replay, #1773, see "One offer pipeline" below), and owns
 the fail-closed action gates (#417): live `PermissionTierChecker` + the capability consent gate on
 automation-triggered `RuleAction`s (grant store: `RuleCapabilityRepository` over the
 `rule_capability_grants` DataStore; **no auto-grant (#843)** — `reconcile` only publishes the
@@ -17,7 +18,29 @@ Before the grant lookup, an AUTOMATION fire of an action with no automatic trigg
 (`RuleAction.hasAutomaticTrigger` false: Accept, Decline) is refused with a WARN (#1457); a grant on
 such an action never authorizes a tap, and `AutomationTriggerGuardTest` pins the `EffectMap`
 `DeferredAction` sites (the only AUTOMATION source) to flagged actions.
-Handlers: `OdometerEffectHandler`, `ScreenShotHandler`, `TipEffectHandler`, `TtsEffectHandler`,
+
+**An automated offer tap is for the offer it was armed for (#1239).** `RuleAction.actsOnOffer` marks the controls that
+decide an offer (Accept, Decline, Confirm decline; not the receipt's expand arrow). A `PerformRuleAction` of such an
+action carries an `OfferTapBinding`: the offer's hash, its `presentationKey`, its presentation instance
+(`PendingOffer.instanceKey`) and the version of the evaluation it held (`OfferEvaluation.version()`, the sha256 of the
+serialized evaluation, since neither the evaluator nor its configuration has a version of its own; null before an
+evaluation lands). The confirm-decline arm binds the offer presented under the sheet and the binding rides the
+`DeferredAction` payload to the `SETTLE_UI` fire; a dasher's press from the bubble or the heads-up binds the offer it
+resolved. After the grant lookup, an AUTOMATION fire of an offer action is refused unless its binding names the
+platform region's presented offer in the state the engine reads AT DISPATCH (`LiveAppState`, bound to
+`StateManagerV2.state`; never the state the effect was built from): a different hash (a refreshed or replaced card), a
+different presentation key, a different instance (the same offer presented again), no presented offer, or no binding at
+all is a refusal (`OfferTapRefusal`). A refusal is a WARN under `Effects` naming the action, platform, refusal,
+offer hash and instance key, with the process's running count (`SideEffectEngine.offerTapRefusals`); the tap is not
+attempted and the throttle is not stamped, so the dasher acts by hand. A null `presentationKey` is part of the
+identity, not a missing one: a rule that declares no presentation identity gives every card a null key, and on such a
+card any hash change is already a new presentation. USER taps carry the binding and are not gated on it; tier,
+throttle, package, label and click checks are unchanged for both. The evaluation version is provenance only, never a
+gate. The `OFFER_ACCEPTED` and `OFFER_DECLINED` payloads (`OfferPayload`) already carried the identity analytics
+needs to join a tap to its outcome: `offerHash`, `parsedOffer.presentationKey`, `offerInstanceId` (the instance key)
+and the `evaluation`, whose `version()` reproduces the tap's evaluation version; the tap itself is the `Performing …
+for offer …` INFO line, not an `app_events` row, so no payload, Room schema or `PROJECTOR_VERSION` changed.
+Handlers: `ScreenShotHandler`, `TipEffectHandler`, `TtsEffectHandler`,
 `UiInteractionHandler` (package-scoped, label-verified `RuleAction` taps — the only path that ever
 clicks a third-party app, #425), `OfferActionReceiver` (notification Accept/Decline actions).
 
@@ -197,6 +220,51 @@ pending, sampling completed effects and barriers every 30 s. Two ticks without p
 after a warning emits one INFO with the approximate stall duration and drained count. The watchdog
 exits when the queue empties and restarts for new work; it never time-bounds the in-flight item.
 
+**The miles do not wait on the queue, and the dasher hears about an outage (#917).** On 2026-07-28 the
+drain worker was dead while the process lived, and the dashes after it never measured a mile: GPS start and stop
+were the `StartOdometer`/`StopOdometer`/`PauseOdometer`/`ResumeOdometer` effects and the per-session anchor rode
+`StartSession`, all behind the dead worker. Those four effects are gone (from `AppEffect`, `EffectMap`, the engine
+and recovery), and so is the anchor call in the `StartSession` branch, which now only opens the bubble session. The
+odometer's one control path is `OdometerRecorder` (`:app`, `state/odometer/`), driven by `StateManagerV2` through the
+Android-free `OdometerControl` (§3): each installed state's `OdometerArbiter.demand` goes into the recorder's own
+ordered worker in the application scope, never conflated, so a session shorter than a heartbeat still gets its
+boundaries. The worker waits for `OdometerRepository.awaitLoaded()` (the persisted total and the current session's
+anchor), anchors a new session with `anchorSession` (an anchor already in memory or saved is never replaced),
+restores a relaunch's sessions with `restoreSessionAnchor` (a session with no saved anchor stays without one and
+logs a WARN: no mileage is invented), then switches GPS through `OdometerGps` (the former effect handler: the
+notification, and a live LOCATION-permission check before each start; GPS goes off before the notification is
+withdrawn, so a notification failure cannot keep GPS on). `OdometerRepository` serializes start, stop and every
+fix, and takes a fix only from the run that collected it. `OdometerFixPolicy`, the raw cumulative
+`metadata.odometer` stamp and the frozen economics are unchanged; the event stamps still ride `LogEvent`, so an
+outage still loses attribution, and the heartbeat below is what the desk rebuilds it from. One stamp does not ride the
+queue (#1708): each admitted screen carries the odometer total `StateManagerV2` read before stepping it (`OdometerReader`,
+journaled with the frame), and a stale shift's `DASH_STOP` carries the last online screen's reading as its
+`mileageCutoff`, which the fold prefers to the stop's own execution-time `metadata.odometer` (05 § Shift miles).
+
+The recorder writes INFO readings under `Odometer` directly through Timber:
+`Odometer <start|resume|end|beat> total_m=<m> session=<id> anchor_m=<m|missing> tracking=<0|1> expected=<0|1>`, a
+`start`/`resume` and `end` at each session boundary and one `beat` a minute per live session. Numbers, the
+app-minted session id and two flags only, never a coordinate (principle 7). `tracking 0 expected 0` is a parked
+pause; `tracking 0 expected 1` is GPS that should run and does not (permission revoked, a failed start).
+
+`SerializedEffectQueue.health` (forwarded as `SideEffectEngine.health`) is `STALLED` from the stall WARN until the
+backlog has drained, and `STOPPED` for good when the worker's job ends without `close()` (one ERROR). The
+supervisor's restarts stay unlimited: a worker that keeps dying drains nothing, so it surfaces as a stall.
+`RecorderHealthMonitor`, started from the application scope, posts one `RecorderHealthNotifier` alarm per incident
+on its own HIGH-importance channel (`recorder_alarm_channel`, id 108; the app notices channel is DEFAULT and shares
+an unrelated mute) and withdraws it when health returns; a failed post logs and leaves the HUD alarm working. The
+bubble reads the same health (`RecorderHealth`) and replaces the whole HUD with "gig.log stopped recording" and
+Restart app (§6). Neither the alarm nor the HUD goes through the queue. Both restart controls
+use `AppRelauncher`, once per process: it opens `RestartActivity`, non-exported, in the private `:restart` process
+where `GigLogApplication.onCreate` returns before Hilt injection, which ends the main process, opens `MainActivity`
+in a fresh task and ends its own process; nothing in storage is touched, and the new process's crash recovery
+restores the shift. A worker wedged during a relaunch's replay still holds the restore's drain barrier
+(`awaitProcessed`), so the state machine waits; the odometer does not, because `finishRestore` hands it the folded
+state's demand before that barrier (`RestoreWithHeldDrainTest`). Every demand is queued and the worker skips only one equal to the demand
+it last applied, so the latest state always wins. It marks a demand applied only after an install succeeds, so a
+failed install (a throwing anchor read or GPS call) is retried by the next identical demand;
+anchors are never replaced on the retry.
+
 **The offer voice is the family's fifth member (#991).** `TtsEffectHandler` built its `TextToSpeech`
 once in `init` and latched `isReady` true forever, so a dropped engine binder lost every utterance
 across three dashes with nothing but a WARN. The engine now comes from a `TtsEngineFactory` seam and
@@ -224,7 +292,7 @@ the throttle: the stamp is taken before the click (#618 F3's queued-duplicate gu
 prior value when `performVerifiedClick` returns false — for AUTOMATION taps only. A USER tap keeps its
 completion stamp even when it failed: its #602 bounded retry can spend ~1.5 s, and rolling the window
 back would let a queued duplicate start another retry that could land on a REPLACEMENT offer's button
-(`PerformRuleAction` carries no offer identity). For the automated path nothing widens — every retry is
+(a USER tap carries its offer's binding but is not gated on it, #1239). For the automated path nothing widens — every retry is
 a full re-resolve behind the same package, label and consent gates, and only a newly ADMITTED frame can
 arm one. Two roads not taken, both reviewed:
 raising `expandSettleMs` (500 → 900 ms) cannot repair a ref whose bounds were frozen mid-slide — the tap
@@ -249,6 +317,22 @@ collapsed for the rest of the episode. Not covered: an expand that landed while 
 so the next collapsed frame still arms a tap. Also not covered: when every frame between two receipts is missed, the second receipt
 continues the first one's episode (a PostTask frame always continues it), so its expand is suppressed and the
 dasher expands it by hand.
+
+**One automatic confirm-decline tap per sheet opening (#1097).** The confirm sheet is admitted more than once per
+decline, more than one settle wait apart, so each frame armed its own `SETTLE_UI` and the 2026-09-08 dash logged two
+denial WARNs per decline. `PendingOffer.confirmDeclineArmedAt` latches the first frame that carries the
+`confirmDeclineButton` binding over a presented offer (`latchConfirmDeclineArm`, last in the step wrapper). One
+predicate (`confirmDeclineArmTarget`) feeds the latch and `diffConfirmDeclineAction`, which arms only when `prev` held
+no latch for that `instanceKey`. A later frame arms nothing, even inside the settle wait: a frame's timestamp cannot
+prove the first timer is still pending (a frame stamped before the deadline can reach scheduling after the timer
+emitted), and an emitted timeout cannot be retracted, so a re-arm could become a second tap. A frame without the
+binding (the `ddb1d4` render) latches nothing, so the populated re-render still arms. A card frame after the latch
+(`lastCardFrameAt` past it, the #1610 sign the dasher cancelled the sheet) clears it, so a reopened sheet arms
+again; a new presentation starts unlatched; recovery drops the latch with `declineSheetSeenAt`, because the armed
+tap died with the process. The cost: the one tap may aim at a frame captured mid-animation, and one that fails
+closed is not retried for that sheet opening (the dasher confirms by hand); #1149's fire-time re-resolution is the
+mitigation. The expand arm keeps no such latch: two arms inside one settle wait share the engine's timer slot, and a
+later arm is the #1672 retry, dropped once a frame reads the receipt expanded.
 
 **Tap target re-resolution (#1149).** From the 2026-09-21 TalkBack study
 (`~/dashbuddy/research/talkback-study/ASTRA-REPORT.md`, wins 1 + 2: refresh the actual action owner before
@@ -424,6 +508,88 @@ never coordinates, so frozen bounds never aimed a tap — they decided WHICH nod
   The WARN vocabulary: `no clickable, fresh owner … (N stale)`, `semantic re-find inconclusive (N hit(s),
   incomplete)` (the |H| ≥ 1 ∧ I abort, also used for L5/J6), `semantic twins`; the L1 fall-through is DEBUG. The
   pre-existing `Could not find any live node` WARN no longer prints `ref.text` (moved to DEBUG, review I9a).
+
+## One offer pipeline, and the store leg (#1729)
+
+`AppEffect.EvaluateOffer` runs ONE pipeline for every offer, whatever its platform: resolve the trip distance
+(`OfferDistance`), run the unchanged `OfferEvaluator` on it, emit one `EFFECT_OFFER_EVALUATED` loopback
+(`SideEffectEngine.emitEvaluation`). The basis the offer's rule declares, carried as data on the effect, is the only
+thing that decides the distance; no `Platform` is named anywhere on this path.
+
+- **`whole_trip`** (the default; every DoorDash and Uber rule): the effect carries no store leg, so the parsed miles
+  resolve in the engine's queue turn and the loopback carries no instance key. Same timing, same result, same landing
+  as before #1729. Flipping a platform's rule to `distanceBasis: "delivery_leg"` is the whole change that would give
+  it a store leg.
+- **`delivery_leg`** (`matchers/rules-unbound/instacart.json5`, the batch sheet): `StoreLegEvaluations` resolves the
+  trip off the queue, in `engineScope`, and evaluates ONCE per presentation:
+  1. A request record per `(offerHash, instanceKey)` is registered synchronously inside the queue turn, before its
+     job launches, so the address-bearing frame's effect (`addressRefresh`, later in the serial queue) always finds
+     it. A duplicate key cancels the old job (`requests.put(...)?.job?.cancel()`); cleanup is `remove(key, record)`.
+  2. The job waits up to `StoreLeg.ADDRESS_WAIT_MS` (1.2 s) for the address. The hand-over is
+     `CompletableDeferred.complete`, atomic: the timeout side completes it with null, so exactly one side wins.
+  3. With an address it asks `StoreLegLookup` (`StoreLegRepository`), which owns the `StoreLeg.LOOKUP_BUDGET_MS`
+     (2.5 s) deadline for the fix and the lookup together and returns why it gave up (`NO_FIX`, `TIMEOUT`). The
+     coordinator's own guard is `LOOKUP_GUARD_MS` (0.5 s) longer, so it never masks that outcome. The record is
+     removed by a completion handler registered before the job starts, so a shutdown before it runs removes it too.
+  4. It evaluates on `StoreLeg.withLeg(parsed, leg)` (parsed miles plus the leg), or on the parsed miles when
+     anything is missing, and the loopback carries the presentation's `instanceKey`, so `landOfferEval` lands it on
+     that exact instance (on screen or pooled) or nowhere (§3).
+  **No late correction:** an address after the wait (`LATE_ADDRESS`) or a lookup past the budget (`TIMEOUT`) only
+  fills the in-memory cache; the voice, the heads-up, the chat line and the card all show the one evaluation. The
+  next batch from that store gets its leg from the cache with only the settle wait.
+- **Gates.** `StoreLegSwitch.enabled` (the `FuelFeedSwitch` posture: closed before an off save lands, opened only
+  after an on save lands, re-checked immediately before every geocoder dispatch) and `StoreGeocoder.available`. With
+  either off, a delivery-leg offer evaluates at once on its parsed miles (unpinned) and the address hand-over is
+  dropped. Turning the switch off ends every wait at once (`unlessOff`).
+- **Fix.** `OdometerRepository.latestSensorFix`: the newest raw fix accurate to 100 m, kept apart from the mileage
+  reference (an Ignore verdict moves only the reference's timing), not cleared by `stopTracking`, and stamped with
+  its tracking run (`StoreLegFix`; the run number grows on every `startTracking`). A fix of the CURRENT run is usable
+  at any age (the request's 5 m minimum displacement: an old fix means the phone has not moved); a fix of an earlier
+  run, or any fix while not tracking, only up to 15 min old. With none usable, the lookup waits for the odometer's next
+  fix inside the same budget. No location request of its own.
+- **Lookup.** `AndroidStoreGeocoder` (`:core:location`): the API 33+ listener overload under an 8 s bound (API 33
+  has no `onError`), the API 30-32 blocking overload on one dedicated thread (`GatedSerialCalls`), awaited from its
+  own scope so a late answer is dropped. `StoreGeocoder.lookup` takes the switch as a gate and reads it immediately
+  before the request leaves the phone, on the thread that sends it, so a blocking call queued behind a slow one is
+  skipped once the switch closed. The search box depends only on the fix rounded to 0.1° (`StoreLeg.searchBox`); the exact fix
+  picks among the results (house number and normalized street must match; two matches over 0.1 mi apart are
+  ambiguous) and measures the leg (haversine × `ROAD_FACTOR` 1.3, to 0.1 mi; over 25 mi is no leg). Cache: positive
+  by address (LRU 64, used only inside the current box), negative by address and rounded cell for 6 h, failures not
+  cached; one shared request per address and cell, run to its end on the app scope.
+- **Failure containment.** Everything but cancellation is caught inside `StoreLegEvaluations` and the repository and
+  becomes an outcome (`FAILED`), so nothing reaches the engine's ERROR handler; the adapter logs an exception's class
+  name only, never the provider's text. Engine shutdown cancels a waiting evaluation (it is a child of
+  `engineScope`).
+- **Diagnostics.** ONE DEBUG line per evaluation under `StoreLeg`: `outcome= batch= leg= total= results= inBox=
+  houseMatch= streetMatch= fixAgeS= fixAccM= waitedMs=`; counts and miles only, never an address, a coordinate or
+  provider text. Outcomes: `LEG`, `CACHED`, `OFF`, `NO_GEOCODER`, `NO_ADDRESS`, `AMBIGUOUS_ADDRESS`,
+  `LATE_ADDRESS`, `NO_FIX`, `NO_MATCH`, `FAILED`, `TIMEOUT`, `NOT_CACHED` (the recovery retry's cache miss).
+- **Budget, not a platform value (P8).** `ADDRESS_WAIT_MS` is an engine budget for every rule that declares
+  `delivery_leg`: the settle time of the map pin the address rides on (fielded 250-400 ms), not a per-platform tuning.
+- **Records.** The evaluation, and so the voice, card, heads-up and chat line, carries the total. `offer_records`
+  and the historical card show `ParsedOffer.evaluatedMiles(evaluation)`: the evaluation's distance when it measured
+  one, else the parsed miles; equal for every whole-trip offer, so no refold changes and `PROJECTOR_VERSION` stays.
+  The event keeps the platform's own miles in `ParsedOffer`.
+- **Recovery (#1773).** The leg is `@Transient`, so a restored offer has none, and no request record survives a
+  process death (an evaluation in flight then is a window of about 4 s). Three rules recover it, exactly once:
+  1. **The replay runs no evaluation.** `SideEffectEngine` hands `recovering` to `OfferDistance.resolve`, which skips
+     every `EvaluateOffer` of the journal replay (one DEBUG line, a hash prefix), whatever the basis. A result the
+     journal holds still reduces as a replayed observation. Before #1773 a replayed request ran on the parsed miles
+     (the journal drops the leg) and its unpinned result could race the retry below.
+  2. **The state asks again** (03-state-machine, "The store leg in the state layer"): recovery marks a presented offer
+     with no evaluation unrequested, and its first card frame after the restore emits ONE
+     `EvaluateOffer(recoveryRetry = true)` for the same instance. No second `OFFER_RECEIVED`; presentation time,
+     expiry and speak-once marker are kept, so the landing posts the heads-up, chat line and voice once, or only
+     re-posts the heads-up when the presentation already spoke.
+  3. **The retry sends nothing.** It takes the same address wait and hand-over as any request, then reads the leg with
+     `StoreLegLookup.cachedLeg`: the repository's gates, fix rule and cache rules (`CACHED`, a remembered `NO_MATCH`,
+     `NO_FIX`, else `NOT_CACHED`) with no geocoder dispatch and no wait for a fix. The cache is in memory, so after a
+     cold process start it is empty and the retry evaluates on the parsed miles; the result is pinned to the instance.
+     An address that arrives after the retry's wait takes the ordinary `LATE_ADDRESS` warm. A restored whole-trip
+     offer with no evaluation takes the same retry and evaluates at once on its parsed miles.
+  No Room table, snapshot field or projector change: the request marker (`PendingOffer.evaluationRequested`) is
+  `@Transient` too. Pinned by `StoreLegOfferStateTest`, `StoreLegEvaluationsTest`, `StoreLegRepositoryTest` and
+  `CrashRestartE2ETest` (a crash while the lookup waits, and one before the request ran).
 
 ## Logging levels and sinks
 

@@ -230,6 +230,8 @@ internal fun PlatformRegionStepper.reconcileJobTasks(region: PlatformRegion): Pl
  * abandons open drops; a standalone accept completes arrived drops through a stepper-owned mark.
  * Active lineage wins over recent tasks, then the job mirror. Keep touched tasks uncapped until
  * same-step task processing; the close emitter can recover evicted, already-evidenced pre-step tasks.
+ * Tasks are stamped at [at]; the close (its receipt re-price and settlement) at [observedAt], the frame
+ * that commits it, as `retireActiveTask` does (#1335).
  */
 internal fun PlatformRegionStepper.abandonActiveJob(
     sink: DecisionSink,
@@ -237,6 +239,7 @@ internal fun PlatformRegionStepper.abandonActiveJob(
     at: Long,
     reason: String,
     arrivedDropsComplete: Boolean,
+    observedAt: Long = at,
 ): PlatformRegion {
     val job = region.activeJob ?: return region
     val active = region.activeTask?.takeIf { it.jobId == job.jobId }
@@ -268,12 +271,13 @@ internal fun PlatformRegionStepper.abandonActiveJob(
         recentTasks = region.recentTasks.filterNot { it.taskId in touchedIds } +
             touched.sortedBy { if (it.staleCloseCompletedAt != null) 1 else 0 },
     ))
-    Timber.tag("StateMachine").w(
+    // #1335: a milestone, not a defended invariant firing (P7). Ids, a fixed reason and counts only.
+    Timber.tag("StateMachine").i(
         "job %s abandoned (%s), %d open task(s) marked unassigned, %d arrived drop(s) completed",
         job.jobId, reason, touched.count { it.unassignedAt != null },
         touched.count { it.staleCloseCompletedAt != null },
     )
-    return completeActiveJob(sink, abandoned, at)
+    return completeActiveJob(sink, abandoned, observedAt)
 }
 
 /**

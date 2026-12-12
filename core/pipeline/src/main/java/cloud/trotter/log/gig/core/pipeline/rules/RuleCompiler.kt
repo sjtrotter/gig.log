@@ -496,15 +496,16 @@ object RuleCompiler {
             ?: throw RuleCompileException("Branch has no rule id to derive target from")
 
         // Branch-level state overrides rule-level defaults
-        val branchState = parseStateBlock(
-            obj["state"] as? JsonObject, "$targetName-branch", inheritedFlow = ruleFlow,
-        )
+        val branchState = parseStateBlock(obj["state"] as? JsonObject, "$targetName-branch")
 
+        // The ONE idleSurface/flow check (#1335): every rule reaches it, branchless rules through the
+        // whole-rule branch, and it reads the RESOLVED pair, which a single state block cannot see.
         val idleSurface = branchState.idleSurface ?: ruleIdleSurface
         validateIdleSurface(idleSurface, branchState.flow ?: ruleFlow, "$targetName-branch")
 
-        // Intent (explicit or derived)
+        // Intent (explicit or derived); a click intent is a closed vocabulary (#1322)
         val intent = obj["intent"]?.jsonPrimitive?.content ?: targetName
+        if (context == RuleContext.CLICK) validateClickIntent(intent, ruleId)
 
         // --- Bindings (screen rules only) ---
         val effectiveBindObj = if (context == RuleContext.SCREEN) {
@@ -573,7 +574,7 @@ object RuleCompiler {
         val parse: BranchParse<TInput> = when (context) {
             RuleContext.SCREEN -> {
                 if (parseBlock != null) {
-                    val compiled = ParseExpressionCompiler.compileScreenParseBlock(parseBlock)
+                    val compiled = ParseExpressionCompiler.compileScreenParseBlock(parseBlock, parseAs, ruleId)
                     BranchParse(
                         parser = { input, bindings -> compiled.parse(input as UiNode, bindings) },
                         evidenceFields = compiled.evidenceFields,
@@ -585,7 +586,7 @@ object RuleCompiler {
             }
             RuleContext.NOTIFICATION -> {
                 if (parseBlock != null) {
-                    val compiled = ParseExpressionCompiler.compileNotificationParseBlock(parseBlock)
+                    val compiled = ParseExpressionCompiler.compileNotificationParseBlock(parseBlock, parseAs, ruleId)
                     BranchParse(
                         parser = { input, _ -> compiled.parse(input as RawNotificationData) },
                         evidenceFields = compiled.evidenceFields,
@@ -793,7 +794,7 @@ object RuleCompiler {
         }
     }
 
-    fun parseStateBlock(stateObj: JsonObject?, ruleId: String, inheritedFlow: Flow? = null): ParsedStateBlock {
+    fun parseStateBlock(stateObj: JsonObject?, ruleId: String): ParsedStateBlock {
         if (stateObj == null) return ParsedStateBlock()
 
         val flowStr = stateObj["flow"]?.jsonPrimitive?.content
@@ -819,7 +820,6 @@ object RuleCompiler {
             IdleSurface.fromWire(it)
                 ?: throw RuleCompileException("Rule '$ruleId': unknown idleSurface value '$it'")
         }
-        validateIdleSurface(idleSurface, flow ?: inheritedFlow, ruleId)
         return ParsedStateBlock(flow, modeHint, offerSurface, idleSurface)
     }
 

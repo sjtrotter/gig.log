@@ -128,6 +128,8 @@ import cloud.trotter.log.gig.core.database.snapshot.AppStateSnapshotEntity
     // v27→v28 (#1601): receipt_match_rows gains origin (NOT NULL DEFAULT 'DASHER'), settlementRevision and endReason
     // (NULL). No `PROJECTOR_VERSION` bump: JOB_RECEIPT_SETTLED is a new event type that cannot exist in folded
     // history, so every existing row is a dasher's match and DASHER/NULL is right for all of it.
+    // v28→v29 (#1351): chat_messages gains kind (NOT NULL DEFAULT 'NOTE'), the producer-set line kind the bubble's
+    // log drops by. Chat is not part of the read model; existing lines read as NOTE.
     autoMigrations = [
         AutoMigration(from = 8, to = 9),
         AutoMigration(from = 9, to = 10),
@@ -149,6 +151,7 @@ import cloud.trotter.log.gig.core.database.snapshot.AppStateSnapshotEntity
         AutoMigration(from = 25, to = 26), // #1119 offer_records ambiguousJobIds; no refold
         AutoMigration(from = 26, to = 27), // #1599 receipt_match_rows (new table); no refold
         AutoMigration(from = 27, to = 28), // #1601 receipt_match_rows origin/settlementRevision/endReason; no refold
+        AutoMigration(from = 28, to = 29), // #1351 chat_messages kind; no refold
     ],
 )
 @TypeConverters(DataTypeConverters::class)
@@ -184,7 +187,7 @@ abstract class GigLogDatabase : RoomDatabase() {
          * this in lockstep with a new `schemas/**/<N>.json`, an `AutoMigration(N-1 → N)`, and its
          * `MigrationTestHelper` case — see the release checklist in CLAUDE.md.
          */
-        const val VERSION = 28
+        const val VERSION = 29
     }
 
 }

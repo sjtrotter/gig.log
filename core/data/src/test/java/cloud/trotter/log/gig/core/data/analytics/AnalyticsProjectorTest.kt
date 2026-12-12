@@ -771,7 +771,7 @@ class AnalyticsProjectorTest {
             watermarkSequenceId = analyticsDao.getWatermark()!!.watermarkSequenceId, projectorVersion = 15))
         projector().catchUp()
         assertEquals(row, analyticsDao.deliveryRecord(seq))
-        assertEquals(20, analyticsDao.getWatermark()!!.projectorVersion)
+        assertEquals(24, analyticsDao.getWatermark()!!.projectorVersion)
     }
 
     @Test
@@ -913,7 +913,7 @@ class AnalyticsProjectorTest {
         analyticsDao.upsertDelivery(initial.copy(netProfit = null))
         analyticsDao.setWatermark(AnalyticsProjectionStateEntity(watermarkSequenceId = seq, projectorVersion = 11))
         projector().catchUp()
-        assertEquals(20, analyticsDao.getWatermark()!!.projectorVersion)
+        assertEquals(24, analyticsDao.getWatermark()!!.projectorVersion)
         assertEquals(initial, analyticsDao.deliveryRecord(seq))
 
         insert(
@@ -1424,6 +1424,56 @@ class AnalyticsProjectorTest {
         assertEquals("across batches == single batch: the PA still wins", 20.0, analyticsDao.deliveryRecord(seq)!!.realizedPay!!, 1e-9)
     }
 
+    @Test
+    fun `a legacy PAY_ADJUSTMENT on a SUSPECT_FULL_RECEIPT row is blocked like a DELIVERY_ADJUSTMENT (#1428)`() = runBlocking {
+        val seq = seedSuspectFullReceiptRow()
+        projector().catchUp()
+        val suspect = analyticsDao.deliveryRecord(seq)!!
+        assertEquals("SUSPECT_FULL_RECEIPT", suspect.payBasis)
+        assertNull(suspect.realizedPay)
+
+        insert(
+            AppEventType.PAY_ADJUSTMENT, "S1", 6_000,
+            PayAdjustmentPayload(targetEventSequenceId = seq, sessionId = "S1", newPay = 10.0),
+        )
+        projector().catchUp()
+        val afterPay = analyticsDao.deliveryRecord(seq)!!
+        assertEquals("the legacy pay edit leaves the suspect row's money empty and unowned", suspect, afterPay)
+        assertNull(afterPay.driverAdjustedAt)
+
+        insert(
+            AppEventType.DELIVERY_ADJUSTMENT, "S1", 7_000,
+            DeliveryAdjustmentPayload(targetEventSequenceId = seq, sessionId = "S1", newPay = 10.0, newTip = 2.0),
+        )
+        projector().catchUp()
+        assertEquals("both correction events reach the same row", afterPay, analyticsDao.deliveryRecord(seq))
+    }
+
+    @Test
+    fun `the v21 refold repairs a suspect row a v20 fold re-priced from a legacy PAY_ADJUSTMENT (#1428)`() = runBlocking {
+        val seq = seedSuspectFullReceiptRow()
+        projector().catchUp()
+        val suspect = analyticsDao.deliveryRecord(seq)!!
+        val paSeq = insert(
+            AppEventType.PAY_ADJUSTMENT, "S1", 6_000,
+            PayAdjustmentPayload(targetEventSequenceId = seq, sessionId = "S1", newPay = 10.0),
+        )
+        // The erroneous v20 state: the legacy correction put pay back, flipped the basis and stamped ownership.
+        analyticsDao.upsertDelivery(
+            suspect.copy(realizedPay = 10.0, payBasis = "USER_CORRECTED", netProfit = 9.5, driverAdjustedAt = 6_000),
+        )
+        analyticsDao.setWatermark(AnalyticsProjectionStateEntity(watermarkSequenceId = paSeq, projectorVersion = 20))
+
+        projector().catchUp()
+
+        val repaired = analyticsDao.deliveryRecord(seq)!!
+        assertNull("the refold drops the double-counted pay", repaired.realizedPay)
+        assertEquals("SUSPECT_FULL_RECEIPT", repaired.payBasis)
+        assertNull("the blocked correction stamps no ownership", repaired.driverAdjustedAt)
+        assertEquals(suspect, repaired)
+        assertEquals(24, analyticsDao.getWatermark()!!.projectorVersion)
+    }
+
     /** A prior identity-bearing drop of J1, then an identity-less whole-receipt drop → SUSPECT_FULL_RECEIPT. */
     private suspend fun seedSuspectFullReceiptRow(): Long {
         insert(
@@ -1688,26 +1738,6 @@ class AnalyticsProjectorTest {
         assertEquals(incremental.milesToDropoff, refold.milesToDropoff)
         assertEquals(incremental.realizedMiles, refold.realizedMiles)
         assertEquals(incremental.netProfit, refold.netProfit)
-    }
-
-    @Test
-    fun `criterion 5 - a garbage legStateJson blob decodes fail-closed to legacy-delta rows, no crash (#688)`() = runBlocking {
-        val seq = seedLegSession()
-        // Fold through PICKUP_CONFIRMED, then CORRUPT the persisted leg state before the completion folds.
-        projector().processBatch(limit = 4)
-        db.openHelper.writableDatabase.execSQL(
-            "UPDATE session_records SET legStateJson = 'not valid json {{' WHERE sessionId = 'S1'",
-        )
-        // Resume: the fail-closed decode degrades to empty leg state → the completion falls back to the
-        // legacy partition delta (no store/dropoff legs), never a crash.
-        projector().catchUp()
-
-        val d = analyticsDao.deliveryRecord(seq)!!
-        assertNull("garbage blob → no store leg", d.milesToStore)
-        assertNull("garbage blob → no dropoff leg", d.milesToDropoff)
-        // Lost allocation state fails closed: only the positive deltas since the persisted 100.6
-        // reading remain available in the session budget (103.2 - 100.6), despite the larger job span.
-        assertEquals(2.6, d.realizedMiles!!, 1e-6)
     }
 
     @Test
@@ -2067,7 +2097,7 @@ class AnalyticsProjectorTest {
         projector().catchUp()
         assertEquals(rows, dao.observations(AppEventType.OFFER_ACCEPTED.name).first())
         assertEquals(learned, TimeConstantRepository(dao).learnedTimeConstants.first())
-        assertEquals(20, analyticsDao.getWatermark()!!.projectorVersion)
+        assertEquals(24, analyticsDao.getWatermark()!!.projectorVersion)
     }
 
     @Test

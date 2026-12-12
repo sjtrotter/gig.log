@@ -13,7 +13,7 @@ import org.junit.Test
 
 class DeliveryCorrectionsTest {
     @Test
-    fun `pay corrections preserve frozen economics and the legacy suspect-receipt gap`() {
+    fun `pay corrections preserve frozen economics and block a suspect receipt like DELIVERY_ADJUSTMENT (#1428)`() {
         val machine = row()
         val manual = machine.copy(payBasis = PayBasis.MANUAL, realizedMiles = null, netProfit = 10.0)
         val uncosted = machine.copy(frozenCostPerMile = null, netProfit = null)
@@ -21,6 +21,9 @@ class DeliveryCorrectionsTest {
             payBasis = PayBasis.SUSPECT_FULL_RECEIPT, originalPayBasis = PayBasis.SUSPECT_FULL_RECEIPT,
             realizedPay = null, tip = null, basePay = null, netProfit = -1.25,
         )
+        // A suspect row a store/cash edit moved off its folded basis, already driver-stamped: the lock reads
+        // originalPayBasis, and the earlier stamp survives the blocked edit.
+        val suspectEdited = suspect.copy(payBasis = PayBasis.NONE, driverAdjustedAt = 3_000)
         val fold = PayAdjustmentFold(machine.eventSequenceId, 12.0)
         val cases = listOf(
             Case("machine", machine, fold, CorrectionOutcome.Write(machine.copy(
@@ -32,10 +35,13 @@ class DeliveryCorrectionsTest {
             Case("machine without frozen cpm", uncosted, fold, CorrectionOutcome.Write(uncosted.copy(
                 realizedPay = 12.0, payBasis = PayBasis.USER_CORRECTED, netProfit = null, driverAdjustedAt = 6_000,
             ))),
-            // PAY_ADJUSTMENT intentionally has no SUSPECT_FULL_RECEIPT guard today.
-            Case("suspect receipt still accepts legacy pay", suspect, fold, CorrectionOutcome.Write(suspect.copy(
-                realizedPay = 12.0, payBasis = PayBasis.USER_CORRECTED, netProfit = 10.75, driverAdjustedAt = 6_000,
-            ))),
+            // #1428: the same #653 lock as DELIVERY_ADJUSTMENT — the row is unchanged and unstamped.
+            Case("suspect receipt refuses legacy pay", suspect, fold, CorrectionOutcome.Write(
+                suspect.copy(), listOf(CorrectionFollowUp.PayTipBlockedOnSuspectReceipt),
+            )),
+            Case("suspect origin on a moved basis keeps its stamp", suspectEdited, fold, CorrectionOutcome.Write(
+                suspectEdited.copy(), listOf(CorrectionFollowUp.PayTipBlockedOnSuspectReceipt),
+            )),
         )
         for (case in cases) {
             assertOutcome(case.name, case.expected, DeliveryCorrections.applyPay(case.input, case.fold, 6_000))

@@ -55,7 +55,7 @@ data class SessionRecordEntity(
     val startSource: String? = null,
     /** metadata.odometer of DASH_START (first non-null wins). */
     val startOdometer: Double?,
-    /** Last non-null metadata.odometer seen — miles = lastOdometer − startOdometer, DERIVED in SQL. */
+    /** The mileage endpoint (`SessionFoldContext.lastOdometer`); miles = lastOdometer − startOdometer, in SQL. */
     val lastOdometer: Double?,
     /** SessionStopPayload.totalEarnings (summary screen only) — all-pay, incl. bonuses. */
     val reportedEarnings: Double?,

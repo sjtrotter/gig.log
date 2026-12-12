@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -24,6 +25,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import cloud.trotter.log.gig.core.designsystem.component.AppChip
 import cloud.trotter.log.gig.core.designsystem.theme.AppTheme
 import cloud.trotter.log.gig.core.designsystem.time.rememberNow
 import cloud.trotter.log.gig.core.designsystem.time.rememberTimeFormatter
@@ -42,6 +44,7 @@ internal fun LogJobCard(model: JobCardModel, onNow: () -> Unit, onUndo: (UndoTar
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(model.store, Modifier.weight(1f), color = c.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            model.platform?.let { LogPlatformChip(it) }
             LogQuote(model.pay, model.miles, c.text)
         }
         model.lines.forEach { line ->
@@ -96,7 +99,7 @@ private fun LogJobLine(line: JobLine, onUndo: (UndoTarget) -> Unit) {
                 Text(stringResource(R.string.hud_log_undo), color = AppTheme.colors.accent, fontSize = 13.sp,
                     fontWeight = FontWeight.Bold, modifier = Modifier.testTag("hud.log.undo")
                         .semantics { contentDescription = description }.clickable(role = Role.Button) { onUndo(window.target) }
-                        .padding(vertical = 8.dp))
+                        .minimumInteractiveComponentSize())
             }
         }
     }
@@ -142,6 +145,11 @@ internal fun buildLogText(parts: List<LogTextPart>, numberStyle: SpanStyle): Ann
 internal fun LogText(parts: List<LogTextPart>, color: Color = AppTheme.colors.text2) {
     val numberStyle = SpanStyle(fontFamily = AppTheme.num.smNum.fontFamily, fontFeatureSettings = AppTheme.num.smNum.fontFeatureSettings, fontWeight = FontWeight.SemiBold, color = AppTheme.colors.text)
     Text(buildLogText(parts, numberStyle), color = color, fontSize = 13.sp)
+}
+
+@Composable
+internal fun LogPlatformChip(label: String) {
+    AppChip(label, Modifier.testTag("hud.log.platform"))
 }
 
 @Composable

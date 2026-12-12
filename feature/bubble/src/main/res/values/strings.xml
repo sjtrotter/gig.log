@@ -72,6 +72,8 @@
 
     <!-- S2b state cards -->
     <string name="hud_state_waiting">Waiting</string>
+    <!-- #1448: the paused shift's one line; %1$s is the delivery app's name. -->
+    <string name="hud_state_paused_resume">Resume in %1$s to get offers</string>
     <string name="hud_state_since">since</string>
     <string name="hud_state_due">due</string>
     <string name="hud_state_delivered">delivered</string>
@@ -142,7 +144,7 @@
     <string name="hud_log_cat_parking">Parking</string>
     <string name="hud_log_cat_supplies">Supplies</string>
     <string name="hud_log_cat_other">Other</string>
-    <string name="hud_log_gas_price">Gas price %1$s/gal</string>
+    <string name="hud_log_gas_price">%1$s/gal</string>
     <string name="hud_log_gas_total">Gas %1$s</string>
     <string name="hud_log_accepted">accepted</string>
     <string name="hud_log_addon">add-on accepted</string>

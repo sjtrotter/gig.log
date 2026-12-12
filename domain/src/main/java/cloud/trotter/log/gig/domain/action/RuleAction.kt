@@ -38,6 +38,12 @@ enum class RuleAction(
     val verification: TargetExpectation,
     /** True when the app has an automatic trigger for this action (#1457); see the class doc. */
     val hasAutomaticTrigger: Boolean,
+    /**
+     * True when the tap decides an offer (#1239). An AUTOMATION fire of such an action carries the [OfferTapBinding]
+     * of the offer it was armed for, and `SideEffectEngine` refuses it unless that offer is still the platform's live
+     * presented offer.
+     */
+    val actsOnOffer: Boolean,
 ) {
     /**
      * Tap the offer screen's Accept button. "Add to route" is DoorDash's
@@ -48,6 +54,7 @@ enum class RuleAction(
         targetBindName = "acceptButton",
         verification = TargetExpectation(labelPattern = Regex("(?i)\\baccept\\b|\\badd to route\\b")),
         hasAutomaticTrigger = false,
+        actsOnOffer = true,
     ),
 
     /**
@@ -60,6 +67,7 @@ enum class RuleAction(
         targetBindName = "declineButton",
         verification = TargetExpectation(labelPattern = Regex("(?i)\\bdecline\\b")),
         hasAutomaticTrigger = false,
+        actsOnOffer = true,
     ),
 
     /**
@@ -73,6 +81,7 @@ enum class RuleAction(
         targetBindName = "confirmDeclineButton",
         verification = TargetExpectation(labelPattern = Regex("(?i)\\bdecline\\b")),
         hasAutomaticTrigger = true,
+        actsOnOffer = true,
     ),
 
     /**
@@ -86,6 +95,7 @@ enum class RuleAction(
         targetBindName = "expandButton",
         verification = TargetExpectation(labelPattern = null),
         hasAutomaticTrigger = true,
+        actsOnOffer = false,
     ),
     ;
 

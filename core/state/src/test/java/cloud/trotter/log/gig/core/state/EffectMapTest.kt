@@ -1,6 +1,8 @@
 package cloud.trotter.log.gig.core.state
 
+import cloud.trotter.log.gig.domain.model.chat.ChatLineKind
 import cloud.trotter.log.gig.domain.action.ActionTrigger
+import cloud.trotter.log.gig.domain.action.OfferTapBinding
 import cloud.trotter.log.gig.domain.action.RuleAction
 import cloud.trotter.log.gig.domain.capture.ReplayMetadata
 import cloud.trotter.log.gig.domain.evaluation.OfferAction
@@ -528,7 +530,7 @@ class EffectMapTest {
 
         val effects = effectMap.diff(prev, next, clickObs(intent = "accept_offer"))
         assertTrue("the tap acks instantly", effects.any {
-            it is AppEffect.UpdateBubble && it.text == "Accepting…"
+            it is AppEffect.UpdateBubble && it.text == "Accepting…" && it.kind == ChatLineKind.ACTION_ACK
         })
         assertFalse("a click must never claim the outcome (#601)", effects.any {
             it is AppEffect.UpdateBubble && it.text == "Offer accepted"
@@ -542,7 +544,7 @@ class EffectMapTest {
 
         val effects = effectMap.diff(prev, next, clickObs(intent = "decline_offer"))
         assertTrue("the tap acks instantly", effects.any {
-            it is AppEffect.UpdateBubble && it.text == "Declining…"
+            it is AppEffect.UpdateBubble && it.text == "Declining…" && it.kind == ChatLineKind.ACTION_ACK
         })
         assertFalse("a click must never claim the outcome (#601)", effects.any {
             it is AppEffect.UpdateBubble && it.text == "Offer declined"
@@ -586,7 +588,10 @@ class EffectMapTest {
         val outcome = popEffects.logEvents().first { it.event.type == AppEventType.OFFER_ACCEPTED }.event.type
         assertTrue(
             "the pop card equals expectedOutcomeCard(loggedOutcome)",
-            popEffects.any { it is AppEffect.UpdateBubble && it.text == expectedOutcomeCard(outcome) },
+            popEffects.any {
+                it is AppEffect.UpdateBubble && it.text == expectedOutcomeCard(outcome) &&
+                    it.kind == ChatLineKind.OFFER_OUTCOME
+            },
         )
     }
 
@@ -596,7 +601,8 @@ class EffectMapTest {
         val prevAtClick = offerState(flow = Flow.OfferPresented, offer = testPendingOffer.copy(declineCommittedAt = 900L))
         val clickEffects = effectMap.diff(prevAtClick, prevAtClick, clickObs(intent = "accept_offer"))
         assertTrue("the race warning fires instead of an ack", clickEffects.any {
-            it is AppEffect.UpdateBubble && it.text == "Already declined. Accept won't go through."
+            it is AppEffect.UpdateBubble && it.text == "Already declined. Accept won't go through." &&
+                it.kind == ChatLineKind.ACTION_ACK
         })
         assertFalse("no Accepting… ack when the decline already committed", clickEffects.any {
             it is AppEffect.UpdateBubble && it.text == "Accepting…"
@@ -663,15 +669,13 @@ class EffectMapTest {
     // =========================================================================
 
     @Test
-    fun `session start emits DASH_START, StartOdometer, StartSession`() {
+    fun `session start emits DASH_START, StartSession`() {
         val (platform, _) = stateWithPlatform(mode = Mode.Offline, sessionId = null)
         val prev = AppState(regions = Regions(
             platforms = mapOf(platform to PlatformRegion(platform, mode = Mode.Offline)),
         ))
 
         val newSession = Session("sess-new", startedAt = 1000L)
-        // #438 B5: StartOdometer now fires from the cross-platform activeSessionCount 0→1 crossing —
-        // the StateMachine derives this region; the test sets it to exercise the arbitration.
         val next = AppState(regions = Regions(
             crossPlatform = CrossPlatformRegion(activeSessionCount = 1),
             platforms = mapOf(platform to PlatformRegion(platform, mode = Mode.Online, session = newSession)),
@@ -680,19 +684,17 @@ class EffectMapTest {
         val effects = effectMap.diff(prev, next, screenObs())
 
         assertTrue("Should emit DASH_START", effects.logEventTypes().contains(AppEventType.DASH_START))
-        assertTrue("Should emit StartOdometer", effects.any { it is AppEffect.StartOdometer })
         assertTrue("Should emit StartSession", effects.any { it is AppEffect.StartSession })
     }
 
     @Test
-    fun `session end emits DASH_STOP, StopOdometer, EndSession`() {
+    fun `session end emits DASH_STOP, EndSession`() {
         val (platform, onlineRegion) = stateWithPlatform(mode = Mode.Online, sessionId = "sess-1")
         val prev = AppState(regions = Regions(
             crossPlatform = CrossPlatformRegion(activeSessionCount = 1),
             platforms = mapOf(platform to onlineRegion),
         ))
 
-        // #438 B5: StopOdometer now fires from the cross-platform activeSessionCount 1→0 crossing.
         val next = AppState(regions = Regions(
             crossPlatform = CrossPlatformRegion(activeSessionCount = 0),
             platforms = mapOf(platform to PlatformRegion(platform, mode = Mode.Offline)),
@@ -704,7 +706,6 @@ class EffectMapTest {
         ))
 
         assertTrue("Should emit DASH_STOP", effects.logEventTypes().contains(AppEventType.DASH_STOP))
-        assertTrue("Should emit StopOdometer", effects.any { it is AppEffect.StopOdometer })
         assertTrue("Should emit EndSession", effects.any { it is AppEffect.EndSession })
         // #606: the dash_summary RULE effect (deduped + throttled, fires on
         // recognition) already owns the DashSummary screenshot. EffectMap's
@@ -747,7 +748,7 @@ class EffectMapTest {
             it is AppEffect.ScheduleTimeout && it.type == TimeoutType.SESSION_PAUSED_SAFETY
         })
         assertTrue("Should emit UpdateBubble", effects.any {
-            it is AppEffect.UpdateBubble && it.text.contains("paused")
+            it is AppEffect.UpdateBubble && it.text.contains("paused") && it.kind == ChatLineKind.NOTE
         })
     }
 
@@ -1438,8 +1439,6 @@ class EffectMapTest {
 
         val effects = effectMap.diff(prev, next, screenObs(flow = Flow.TaskPickupArrived, parsed = ParsedFields.TaskFields(storeName = "Chipotle", phase = TaskPhase.PICKUP, subFlow = TaskSubFlow.ARRIVED)))
 
-        // #438 B5: PauseOdometer is cross-platform arbitrated (all-live-stationary crossing) — see
-        // OdometerArbitrationTest, not this per-edge diff.
         assertTrue("Should emit PICKUP_ARRIVED", effects.logEventTypes().contains(AppEventType.PICKUP_ARRIVED))
     }
 
@@ -1461,7 +1460,6 @@ class EffectMapTest {
 
         val effects = effectMap.diff(prev, next, screenObs(flow = Flow.TaskDropoffArrived, parsed = ParsedFields.TaskFields(phase = TaskPhase.DROPOFF, subFlow = TaskSubFlow.ARRIVED)))
 
-        // #438 B5: PauseOdometer is cross-platform arbitrated — see OdometerArbitrationTest.
         assertTrue("Should emit DELIVERY_ARRIVED", effects.logEventTypes().contains(AppEventType.DELIVERY_ARRIVED))
     }
 
@@ -1848,6 +1846,11 @@ class EffectMapTest {
             .filter { it.type == cloud.trotter.log.gig.domain.pipeline.TimeoutType.SETTLE_UI }
         assertEquals(1, scheduled.size)
         assertEquals(EffectMap.EXPAND_SETTLE_MS, scheduled[0].durationMs)
+        assertEquals(
+            "#1076: the arm carries its deadline, so a queued arm does not stretch the settle wait",
+            obs.timestamp + EffectMap.EXPAND_SETTLE_MS,
+            scheduled[0].deadlineMs,
+        )
         val deferred = scheduled[0].payload as ObservationPayload.DeferredAction
         assertEquals(RuleAction.EXPAND_EARNINGS.wire, deferred.action)
         assertEquals("com.example:id/btn", deferred.target.viewIdSuffix)
@@ -1899,12 +1902,17 @@ class EffectMapTest {
     @Test
     fun `confirm-decline screen with bound target during an offer schedules a deferred CONFIRM_DECLINE (#577)`() {
         // prev already OfferPresented so no offer-presentation noise; the confirm dialog is mid-offer.
-        val effects = effectMap.diff(offerPresentedState(), offerPresentedState(), confirmDeclineObs())
+        val obs = confirmDeclineObs()
+        val effects = effectMap.diff(offerPresentedState(), offerPresentedState(), obs)
         val scheduled = effects.filterIsInstance<AppEffect.ScheduleTimeout>()
             .filter { it.type == cloud.trotter.log.gig.domain.pipeline.TimeoutType.SETTLE_UI }
         assertEquals(1, scheduled.size)
+        assertEquals("#1076: carries its deadline", obs.timestamp + EffectMap.EXPAND_SETTLE_MS, scheduled[0].deadlineMs)
         val deferred = scheduled[0].payload as ObservationPayload.DeferredAction
         assertEquals(RuleAction.CONFIRM_DECLINE.wire, deferred.action)
+        // #1239: the tap is armed for the offer presented under the sheet.
+        assertEquals(testPendingOffer.instanceKey, deferred.offer?.instanceKey)
+        assertEquals(testPendingOffer.offerHash, deferred.offer?.offerHash)
         // No direct tap — the engine's quick-declines setting gate decides at fire time.
         assertTrue(effects.filterIsInstance<AppEffect.PerformRuleAction>().isEmpty())
     }
@@ -1938,6 +1946,7 @@ class EffectMapTest {
                 platform = Platform.DoorDash.wire,
                 ruleId = "doordash.screen.offer_popup_confirm_decline",
                 target = testNodeRef("com.doordash.driverapp:id/textView_prism_button_title"),
+                offer = OfferTapBinding.of(testPendingOffer),
             ),
         )
         val actions = effectMap.diff(AppState(), AppState(), timeoutObs)
@@ -1945,6 +1954,8 @@ class EffectMapTest {
         assertEquals(1, actions.size)
         assertEquals(RuleAction.CONFIRM_DECLINE, actions[0].action)
         assertEquals(ActionTrigger.AUTOMATION, actions[0].trigger)
+        // #1239: the fire keeps the offer the arm was bound to, for the engine's dispatch-time check.
+        assertEquals(OfferTapBinding.of(testPendingOffer), actions[0].offer)
     }
 
     @Test
@@ -2197,8 +2208,6 @@ class EffectMapTest {
 
         val effects = effectMap.diff(state, state, screenObs())
 
-        assertTrue("No StartOdometer", effects.none { it is AppEffect.StartOdometer })
-        assertTrue("No StopOdometer", effects.none { it is AppEffect.StopOdometer })
         assertTrue("No StartSession", effects.none { it is AppEffect.StartSession })
         assertTrue("No EndSession", effects.none { it is AppEffect.EndSession })
     }
@@ -2257,7 +2266,6 @@ class EffectMapTest {
         assertEquals(EffectVerb.LOG, requestEffects[1].effect.verb)
 
         // Default effects should NOT be present
-        assertTrue("No StartOdometer", effects.none { it is AppEffect.StartOdometer })
         assertTrue("No StartSession", effects.none { it is AppEffect.StartSession })
     }
 
@@ -2314,7 +2322,6 @@ class EffectMapTest {
         assertEquals(EffectVerb.SESSION_END, requestEffects[0].effect.verb)
 
         // Defaults suppressed
-        assertTrue("No StopOdometer", effects.none { it is AppEffect.StopOdometer })
         assertTrue("No EndSession", effects.none { it is AppEffect.EndSession })
     }
 
@@ -2380,7 +2387,6 @@ class EffectMapTest {
         assertEquals(EffectVerb.BUBBLE, requestEffects[1].effect.verb)
 
         // Defaults suppressed
-        assertTrue("No default ResumeOdometer", effects.none { it is AppEffect.ResumeOdometer })
         assertTrue("No default UpdateBubble", effects.none { it is AppEffect.UpdateBubble })
     }
 
@@ -2414,9 +2420,6 @@ class EffectMapTest {
         val requestEffects = effects.filterIsInstance<AppEffect.RequestEffect>()
         assertEquals(1, requestEffects.size)
         assertEquals(EffectVerb.ODOMETER_PAUSE, requestEffects[0].effect.verb)
-
-        // Default PauseOdometer suppressed
-        assertTrue("No default PauseOdometer", effects.none { it is AppEffect.PauseOdometer })
     }
 
     @Test
@@ -2442,7 +2445,6 @@ class EffectMapTest {
         val effects = effectMap.diff(prev, next, screenObsWithOverrides(overrides))
 
         // Defaults should fire since MODE_TO_ONLINE has no override
-        assertTrue("Should emit StartOdometer", effects.any { it is AppEffect.StartOdometer })
         assertTrue("Should emit StartSession", effects.any { it is AppEffect.StartSession })
         assertTrue("Should emit DASH_START", effects.logEventTypes().contains(AppEventType.DASH_START))
     }

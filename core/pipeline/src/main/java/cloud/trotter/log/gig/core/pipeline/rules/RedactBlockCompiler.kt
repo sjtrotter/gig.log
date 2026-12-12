@@ -43,7 +43,7 @@ internal object RedactBlockCompiler {
             // dasher's own banking amount). It is meaningless on the regex-capture form (the
             // group mask has its own fail-closed path and no keepPrefix), so declaring both is a
             // loud reject rather than a silently ignored flag — the #795 posture.
-            val plainMask = compilePlainMask(specObj["plainMask"], "notification redact: field '$fieldName'")
+            val plainMask = compileBooleanOption(specObj["plainMask"], "notification redact: field '$fieldName'", "plainMask")
             if (plainMask && matchPattern != null) {
                 throw RuleCompileException(
                     "notification redact: field '$fieldName' declares BOTH 'plainMask' and " +
@@ -109,14 +109,36 @@ internal object RedactBlockCompiler {
             // secret (a PIN keypad node) redacts to plain `[redacted]`, not a reversible hash.
             // It is mutually exclusive with `normalize` (both shape the hash; a plain mask has
             // no hash to shape) — fail loud rather than silently ignore one.
-            val plainMask = compilePlainMask(obj["plainMask"], "redact entry")
+            val plainMask = compileBooleanOption(obj["plainMask"], "redact entry", "plainMask")
             if (plainMask && normalize != null) {
                 throw RuleCompileException(
                     "redact entry: `plainMask` and `normalize` are mutually exclusive — a plain " +
                         "mask emits `[redacted]` with no distinctness hash for `normalize` to shape.",
                 )
             }
-            CompiledRedactEntry(find, keepPrefix, normalize, plainMask)
+            val keepExact = compileKeepExact(obj["keepExact"])
+            val stripSuffix = compileStripSuffix(obj["stripSuffixRegex"])
+            if (plainMask && stripSuffix != null) {
+                throw RuleCompileException(
+                    "redact entry: `plainMask` and `stripSuffixRegex` are mutually exclusive — the suffix shapes " +
+                        "the distinctness hash, and a plain mask has none.",
+                )
+            }
+            // #1228: an owned subtree masks every field plain, so an option that keeps or shapes part of a value
+            // contradicts it. Rejected rather than ignored, the #795 posture.
+            val maskSubtree = compileBooleanOption(obj["maskSubtree"], "redact entry", "maskSubtree")
+            if (maskSubtree) {
+                if (!plainMask) {
+                    throw RuleCompileException("redact entry: `maskSubtree` requires `plainMask: true`.")
+                }
+                val shaping = listOf("keepPrefix", "keepExact", "normalize", "stripSuffixRegex").filter { it in obj }
+                if (shaping.isNotEmpty()) {
+                    throw RuleCompileException(
+                        "redact entry: `maskSubtree` masks every field of the subtree plain; drop $shaping.",
+                    )
+                }
+            }
+            CompiledRedactEntry(find, keepPrefix, normalize, plainMask, keepExact, stripSuffix, maskSubtree)
         }
         return CompiledRedact(entries)
     }
@@ -245,17 +267,45 @@ internal object RedactBlockCompiler {
     }
 
     /**
-     * `plainMask` is a privacy switch: absent means false, but a PRESENT non-boolean (`1`, `"true"`,
-     * `null`) must not quietly read as false — that would re-enable the hashed suffix over a small
-     * plaintext space, the exact inversion oracle the flag exists to remove (#987 review). The
-     * runtime loader performs no JSON-Schema validation, so the compiler is the only gate.
+     * `keepExact` (#1730) names the fixed labels a matched node may keep: a field whose WHOLE value equals one of
+     * them (case-insensitive, as `hasText`/`hasDesc` compare) stays as written, and every other field of that node
+     * masks. A label is chrome, so keeping it leaks nothing; a value that merely starts with one still masks whole.
+     * Strict like `plainMask`: an array of JSON strings, or the load fails.
      */
-    private fun compilePlainMask(element: JsonElement?, where: String): Boolean {
+    private fun compileKeepExact(element: JsonElement?): List<String> {
+        if (element == null) return emptyList()
+        val array = element as? JsonArray
+            ?: throw RuleCompileException("redact entry: 'keepExact' must be an array of strings; got '$element'")
+        return array.map { label ->
+            (label as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
+                ?: throw RuleCompileException("redact entry: 'keepExact' holds non-blank strings only; got '$label'")
+        }
+    }
+
+    /**
+     * `stripSuffixRegex` (#1217) drops a trailing match from the hash preimage before `normalize`. Strict: a
+     * non-blank JSON string compiled once through the bounded [compileRegex] seam, or the load fails.
+     */
+    private fun compileStripSuffix(element: JsonElement?): BoundedRegex? {
+        if (element == null) return null
+        val pattern = (element as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
+            ?: throw RuleCompileException("redact entry: 'stripSuffixRegex' must be a non-blank regex string; got '$element'")
+        return compileRegex(pattern)
+    }
+
+    /**
+     * `plainMask` and `maskSubtree` are privacy switches: absent means false, but a PRESENT non-boolean (`1`,
+     * `"true"`, `null`) must not quietly read as false — for `plainMask` that would re-enable the hashed suffix over
+     * a small plaintext space, the exact inversion oracle the flag exists to remove (#987 review), and for
+     * `maskSubtree` it would leave a composite input's draft raw (#1228). The runtime loader performs no JSON-Schema
+     * validation, so the compiler is the only gate.
+     */
+    private fun compileBooleanOption(element: JsonElement?, where: String, key: String): Boolean {
         if (element == null) return false
         val prim = element as? JsonPrimitive
         val value = prim?.takeIf { !it.isString }?.booleanOrNull
         return value ?: throw RuleCompileException(
-            "$where: 'plainMask' must be a JSON boolean (true/false); got '$element'",
+            "$where: '$key' must be a JSON boolean (true/false); got '$element'",
         )
     }
 }

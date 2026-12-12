@@ -56,17 +56,15 @@
     -->
     <string name="dashboard_plan_weekday_plural_format">%1$ss</string>
 
-    <!-- This week (brief §2 + #1024 D4) — net + delta + per-day sparkline + Recap, then the plan row. -->
+    <!-- This week (#1024 D4, #1521): the title over the host's figures, and the way into Recap. -->
     <string name="dashboard_week_title">THIS WEEK</string>
     <string name="dashboard_week_recap_action">Recap</string>
-    <string name="dashboard_week_delta_from_nothing">Nothing recorded last week</string>
-    <string name="dashboard_week_delta_none">No prior week</string>
+    <!-- #1448: a day with nothing recorded, in place of its figures. -->
+    <string name="dashboard_today_empty">Nothing recorded today. Figures show here once you go online.</string>
 
     <!-- components/WeekCard.kt row 2 — the pointer at the Weekly Plan (#981, brief §2 row 3) -->
     <string name="dashboard_weekly_plan_pointer_title">Weekly plan</string>
     <string name="dashboard_weekly_plan_pointer_detail_format">%1$dh, %2$s projected</string>
     <string name="dashboard_weekly_plan_pointer_action">Plan</string>
-    <!-- #1255: simple analytics and shared detail preference. -->
-    <string name="dashboard_week_last_week_format">Last week %1$s</string>
     <string name="dashboard_dashing_row">On shift. Tap to show the bubble.</string>
 </resources>

@@ -26,9 +26,9 @@ class MainShellViewModel @Inject constructor(
 
     /**
      * Deliver the parked route through [navigate]; clears it only after [navigate] returned. Returns
-     * true when a route was delivered. There is no gating flag here (review NN7): the caller is
-     * composed only once the shell is navigable, so composition order is the one gate. Validation
-     * of the route (#693 review F3) stays in the caller's [navigate].
+     * true when a route was delivered. There is no gating flag here (review NN7): the caller,
+     * [PendingRouteEffect], is composed only once the shell is navigable and calls this only while the
+     * current entry is RESUMED. Validation of the route (#693 review F3) stays in the caller's [navigate].
      */
     fun deliver(navigate: (String) -> Unit): Boolean {
         val route = handle.get<String>(KEY_PENDING_ROUTE) ?: return false

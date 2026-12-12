@@ -4,6 +4,7 @@ import cloud.trotter.log.gig.domain.model.event.SequencedAppEvent
 import cloud.trotter.log.gig.domain.model.event.payload.DeliveryPayload
 import cloud.trotter.log.gig.domain.model.event.payload.PickupPayload
 import cloud.trotter.log.gig.domain.model.event.payload.TaskUnassignedPayload
+import cloud.trotter.log.gig.domain.state.OdometerWitness
 import cloud.trotter.log.gig.domain.state.TaskPhase
 
 /**
@@ -13,7 +14,7 @@ import cloud.trotter.log.gig.domain.state.TaskPhase
  * `DELIVERY_ARRIVED` / `DELIVERY_CONFIRMED`) and the `TASK_UNASSIGNED` leg purge live here; the
  * `DELIVERY_COMPLETED` **consumption** side (which store leg a drop claims, the legacy-basis retire)
  * stays in [DeliveryFolds.foldDeliveryCompleted] (#761 split) with the rest of the record mint. Shared session
- * helpers ([resolveContext] / [advance]) are the ONE top-level definition in `RecordFolds.kt`.
+ * helpers ([resolveContext] / [advance]) are the ONE top-level definition in `SessionContextFolds.kt`.
  */
 internal object LegFolds {
 
@@ -187,7 +188,7 @@ internal fun SessionFoldContext.addDropoffLeg(
  * inbound anchor = previous drop or dash start (`prevDropOdometer ?: startOdometer`). Leg arrivals
  * and confirmations do not change this seed. If another job has not completed yet, its miles can
  * overlap this budget; the session cap bounds total allocations. Without an inbound anchor, the
- * reading itself starts measurement and `anchored` is false.
+ * reading itself starts measurement and `anchored` is false; until it measures travel, its drops fold UNKNOWN.
  * Each reading adds only a positive delta, then re-anchors even after a reset. At capacity
  * (128 live budgets in ONE dash — far beyond any fielded dash) the oldest job with a completed
  * drop makes room; if that job still had an unfinished sibling, the sibling later folds UNKNOWN
@@ -209,8 +210,34 @@ internal fun SessionFoldContext.measureJob(jobId: String, odo: Double?): Session
         (jobId to budget.copy(lastOdometer = odo, measured = measured))))
 }
 
-/** Measure before dispatch so every completion can spend only the session's remaining mileage. */
-internal fun SessionFoldContext.measureSession(odo: Double?): SessionFoldContext {
+/**
+ * Measure before dispatch so every completion can spend only the session's remaining mileage. An ended session measures
+ * nothing more (#1708): its endpoint is fixed ([endpointAfter]), and the miles a completion folded after its stop can
+ * spend are the ones measured up to it.
+ */
+internal fun SessionFoldContext.measureSession(odo: Double?): SessionFoldContext =
+    if (endedAt != null) this else measureOpen(odo)
+
+/**
+ * #1708: measure a session at its `DASH_STOP`. A confirmed end measures nothing more; a real stop measures through an
+ * inferred close. With a [cutoff], readings past it that end-time events already measured (an offer outcome stamped at
+ * the late offline frame) come back out of the session budget, never below what minted rows already allocated, so a
+ * close-out completion cannot spend the silence's miles. A cutoff with no reading cannot say how far past it the
+ * earlier readings went, so it withholds the rest of the budget ([LegState.sessionBudgetWithheld]): later completions
+ * fold UNKNOWN miles.
+ */
+internal fun SessionFoldContext.measureStop(cutoff: OdometerWitness?, odo: Double?): SessionFoldContext {
+    if (endConfirmed) return this
+    if (cutoff == null) return measureOpen(odo)
+    val total = cutoff.totalMiles?.takeIf { it.isFinite() }
+        ?: return copy(legState = legState.copy(sessionBudgetWithheld = true))
+    val anchor = lastOdometer ?: startOdometer ?: total
+    if (total >= anchor) return measureOpen(total)
+    val measured = (legState.sessionMeasured - (anchor - total)).coerceAtLeast(legState.sessionAllocated)
+    return copy(lastOdometer = total, legState = legState.copy(sessionMeasured = minOf(measured, legState.sessionMeasured)))
+}
+
+private fun SessionFoldContext.measureOpen(odo: Double?): SessionFoldContext {
     if (odo == null || !odo.isFinite()) return this
     val anchor = lastOdometer ?: startOdometer ?: odo
     return copy(lastOdometer = odo, legState = legState.copy(

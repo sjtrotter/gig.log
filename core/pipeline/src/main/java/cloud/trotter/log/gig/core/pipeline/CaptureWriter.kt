@@ -48,6 +48,9 @@ class CaptureWriter internal constructor(
      */
     val isEnabled: Boolean get() = captureBus.isEnabled
 
+    /** #1778: one WARN per run of sensitive drops, not one per frame. */
+    private val dropRun = SensitiveDropRun()
+
     /** A screen `FrameGate` admitted: captured as before #1722, census envelope hold included. */
     fun captureScreen(
         obs: Observation.Screen,
@@ -86,9 +89,15 @@ class CaptureWriter internal constructor(
         // screen classifies UNKNOWN and would be captured verbatim for triage
         // — scan its text and drop the capture on any sensitive marker. The
         // observation still flows (it dies at the UNKNOWN gate downstream);
-        // only the disk write is suppressed.
-        if (obs.target == UNKNOWN_TARGET &&
-            droppedOnSensitiveMarker(SensitiveTextMarkers.findMarker(event.tree), "UNKNOWN screen", ruleId = null)
+        // only the disk write is suppressed. A recognized frame skips the scan and passes, which ends an open drop
+        // run (#1778): the sensitive screen is gone.
+        val isUnknown = obs.target == UNKNOWN_TARGET
+        if (droppedOnSensitiveMarker(
+                if (isUnknown) SensitiveTextMarkers.findMarker(event.tree) else null,
+                "UNKNOWN screen",
+                ruleId = null,
+                timestampMs = obs.timestamp,
+            )
         ) return obs
         // #1148 (review rounds 1-2): the window TITLE is app-controlled text (`Activity.setTitle` /
         // `Dialog.setTitle` → `AccessibilityWindowInfo.title`) that sits OUTSIDE the tree, so no
@@ -99,11 +108,11 @@ class CaptureWriter internal constructor(
         // carries a sensitive marker (a title-only banking dialog) is dropped like a tree hit. A
         // RECOGNIZED frame is not dropped on its title — the rule vetted the tree, and dropping
         // every frame of a surface on a constant title would erase it from the corpus.
-        if (obs.target == UNKNOWN_TARGET &&
-            droppedOnSensitiveMarker(
-                event.snapshot.windowContext?.windowTitle?.let(SensitiveTextMarkers::findMarker),
+        if (droppedOnSensitiveMarker(
+                event.snapshot.windowContext?.windowTitle?.takeIf { isUnknown }?.let(SensitiveTextMarkers::findMarker),
                 "UNKNOWN screen's window title",
                 ruleId = null,
+                timestampMs = obs.timestamp,
             )
         ) return obs
         val platformId = Platform.fromPackage(event.packageName)
@@ -111,7 +120,6 @@ class CaptureWriter internal constructor(
         // #1722: the per-platform UNKNOWN capture limit, AFTER the sensitive vetoes (a dropped frame spends no slot)
         // and before the envelope build (a skipped frame costs no build). Only a frame FrameGate refused is decided
         // here; an admitted one is recorded after its offer (below), never refused, so its census hold is unchanged.
-        val isUnknown = obs.target == UNKNOWN_TARGET
         if (isUnknown && !gateAdmitted) {
             when (unknownLimiter.decide(platformId, event.tree.stableHash, obs.timestamp)) {
                 UnknownCaptureLimiter.Decision.SKIP_DUPLICATE -> {
@@ -162,8 +170,17 @@ class CaptureWriter internal constructor(
         // The VET V1 already-redacted skip keeps a rule's OWN redact output from
         // re-tripping. FrameGate's UNKNOWN suppressor (admitted frames) and the #1722 capture
         // limiter (refused ones) dedup UNKNOWN frames first, so the WARN is at most one per
-        // newly saved layout — no storm.
-        val payloadTree = scrubCustomerPii(redactedTree, obs.target, obs.ruleId, kind = "screen")
+        // newly saved layout — no storm. A RECOGNIZED frame then gets the #1320 belt
+        // (scrubRecognizedBelt): only the winning rule's redact ran, and an overlay it out-ranked
+        // brought its own customer slots.
+        val payloadTree = scrubCustomerPii(
+            original = event.tree,
+            tree = redactedTree,
+            target = obs.target,
+            ruleId = obs.ruleId,
+            kind = "screen",
+            belt = !isUnknown,
+        )
         val capture = EnvelopeBuilder.build(
             pipelineId = AccessibilityPipeline.SCREEN_PIPELINE_ID,
             schema = UiNodeSchema,
@@ -237,7 +254,8 @@ class CaptureWriter internal constructor(
         // observation still flows; only the disk write is suppressed. (A recognized SCREEN is still
         // not dropped on this scan — its rule vetted the whole tree; a click rule vets one label.)
         val clickKind = if (obs.target == UNKNOWN_TARGET) "UNKNOWN click" else "recognized click"
-        if (droppedOnSensitiveMarker(SensitiveTextMarkers.findMarker(event.node), clickKind, obs.ruleId)) return obs
+        val clickMarker = SensitiveTextMarkers.findMarker(event.node)
+        if (droppedOnSensitiveMarker(clickMarker, clickKind, obs.ruleId, obs.timestamp)) return obs
         // #910: the click envelope INHERITS the redact of the rule that recognized the
         // screen the tap landed on. A tapped node is serialized in ISOLATION — the
         // fielded leak was a `customer_name` row on a recognized `pickup_post_arrival_multi`
@@ -258,13 +276,21 @@ class CaptureWriter internal constructor(
         // mirroring the screen path: a Compose button's click-action label, hint or tooltip is
         // arbitrary app text (fielded shape: `accept_button` text "Accept" with a customer name in
         // its action label), so a RECOGNIZED click runs the TEXT-marker scrub too — byte-identical
-        // unless a marker hits; the `ID_MARKERS` node-id scan and the #919 text-input scan stay UNKNOWN-only. The dedup
+        // unless a marker hits; the #919 text-input scan stays UNKNOWN-only. The #1320 belt (the
+        // `ID_MARKERS` ids among it) runs on every click a rule recognized or whose screen a rule
+        // recognized: the inherited screen redact is a winning rule's redact like the screen's. The dedup
         // hash below is still on the ORIGINAL node (envelope-only).
         val payloadNode = scrubCustomerPii(
-            redactedNode, obs.target, obs.ruleId, kind = "click node",
+            original = event.node,
+            tree = redactedNode,
+            target = obs.target,
+            ruleId = obs.ruleId ?: screenRuleId,
+            kind = "click node",
+            belt = obs.target != UNKNOWN_TARGET || screenRuleId != null,
             // #919 (fable review): a click rule vets one label; with NO screen rule there is no authority
             // over the tapped node's text, so a text input on such a click is masked too.
             screenAuthority = screenRuleId != null,
+            tappedNode = true,
         )
         val platform = Platform.fromPackage(event.packageName).wire
         val capture = EnvelopeBuilder.build(
@@ -303,44 +329,75 @@ class CaptureWriter internal constructor(
     // The UNKNOWN-envelope customer scrub itself is [scrubUnknownTree] below (three scans since #919, plus the #1116 address-block backstop).
     /**
      * #1147 review Z1/Z3 — THE dasher-sensitive drop decision shared by the screen tree, the screen's
-     * window title and every click: on a [marker] hit, count it, WARN (tag `Pipeline`, the marker's
-     * log-safe id + the rule id only — #862, never the value or the marker verbatim) and return true
-     * so the caller suppresses the envelope. The observation itself always flows.
+     * window title and every click: on a [marker] hit, count it and return true so the caller
+     * suppresses the envelope. The observation itself always flows. The log goes through [dropRun]
+     * (#1778): one WARN per run of drops (tag `Pipeline`, the marker's log-safe id + the rule id only —
+     * #862, never the value or the marker verbatim), and a clean call ends the run with one INFO.
      */
-    private fun droppedOnSensitiveMarker(marker: String?, what: String, ruleId: String?): Boolean {
-        if (marker == null) return false
+    private fun droppedOnSensitiveMarker(marker: String?, what: String, ruleId: String?, timestampMs: Long): Boolean {
+        if (marker == null) {
+            dropRun.onPass(what, timestampMs)
+            return false
+        }
         stats.onScrubbedUnknownCapture()
-        Timber.tag("Pipeline").w(
-            "Capture scrubbed: %s hit sensitive marker id '%s' (ruleId=%s)",
-            what, MarkerLogId.of(marker), ruleId ?: "-",
-        )
+        dropRun.onDrop(what, MarkerLogId.of(marker), ruleId, timestampMs)
         return true
     }
 
     /**
      * #1147 review Z3 — THE customer-PII text-marker backstop over an envelope-bound tree, shared by
      * the screen and click paths (one marker SSOT, cross-platform DATA — principle 8):
-     *  - UNKNOWN → [scrubUnknownTree] (text marker AND the #910 node-id scan AND the #919 text-input scan AND the #1116 address block);
+     *  - UNKNOWN → [scrubUnknownTree] (text marker AND the #910 node-id scan AND the #919 text-input scan AND the #1116 address block,
+     *    and on a click with [tappedNode] the #1703 tapped-name scan);
      *  - recognized, no marker → returned unchanged (byte-identical envelope);
      *  - recognized, marker hit (#624 defense-in-depth: a rule that ships raw customer text with
      *    no redact, or — since #1147 — a click label / hint / tooltip) → count, WARN (tag
      *    `Pipeline`, marker log-safe id + rule id only, #862) and scrub the offending field.
-     * The VET V1 already-redacted skip keeps a rule's OWN redact output from re-tripping.
+     * The VET V1 already-redacted skip keeps a rule's OWN redact output from re-tripping. Then, when
+     * [belt] (a rule recognized the frame, or the tapped screen), the #1320 belt over the result
+     * ([scrubRecognizedBelt]), with [original] the tree recognition read.
      */
     private fun scrubCustomerPii(
+        original: UiNode,
         tree: UiNode,
         target: String?,
         ruleId: String?,
         kind: String,
+        belt: Boolean,
         screenAuthority: Boolean = true,
+        tappedNode: Boolean = false,
     ): UiNode {
         val marker = CustomerTextMarkers.firstUnredactedMarker(tree)
-        if (target == UNKNOWN_TARGET) return scrubUnknownTree(tree, marker, kind)
-        // #919 (Astra r2/r3 P1): the two recognized-path scrubs COMPOSE, INPUT FIRST — ownership is judged on
-        // the ORIGINAL tree (a marker scrub that masks an input's `text` would otherwise erase the user-text
-        // evidence the input scan keys on, leaving a draft in another field raw), then the marker scrub.
-        val inputScrubbed = if (screenAuthority) tree else scrubUnvettedInputs(tree, ruleId, kind)
-        return scrubRecognizedMarker(inputScrubbed, marker, ruleId, kind)
+        val scrubbed = if (target == UNKNOWN_TARGET) {
+            scrubUnknownTree(tree, marker, kind, tappedNode)
+        } else {
+            // #919 (Astra r2/r3 P1): the two recognized-path scrubs COMPOSE, INPUT FIRST — ownership is judged on
+            // the ORIGINAL tree (a marker scrub that masks an input's `text` would otherwise erase the user-text
+            // evidence the input scan keys on, leaving a draft in another field raw), then the marker scrub.
+            val inputScrubbed = if (screenAuthority) tree else scrubUnvettedInputs(tree, ruleId, kind)
+            scrubRecognizedMarker(inputScrubbed, marker, ruleId, kind)
+        }
+        return if (belt) scrubRecognizedBelt(original, scrubbed, ruleId, kind) else scrubbed
+    }
+
+    /**
+     * #1320 — [CustomerTextMarkers.scrubRecognized] over an envelope a winning rule's redact already ran on. A hit
+     * is counted and logged under `Pipeline` with the fixed reason tokens and the rule id only: WARN when a reason is
+     * a customer slot by construction, DEBUG when only reused ids fired (a merchant or the dasher's own greeting).
+     */
+    private fun scrubRecognizedBelt(original: UiNode, tree: UiNode, ruleId: String?, kind: String): UiNode {
+        val result = CustomerTextMarkers.scrubRecognized(original, tree)
+        if (result.reasons.isEmpty()) return tree
+        stats.onRecognizedBeltScrub()
+        val reasons = result.reasons.joinToString(",") { it.token }
+        val message = "Capture backstop: recognized %s carried customer text its rule left raw " +
+            "(reasons=%s ruleId=%s) — masking from envelope"
+        if (result.reasons.any { it.warns }) {
+            Timber.tag("Pipeline").w(message, kind, reasons, ruleId)
+        } else {
+            Timber.tag("Pipeline").d(message, kind, reasons, ruleId)
+        }
+        return result.tree
     }
 
     private fun scrubRecognizedMarker(tree: UiNode, marker: String?, ruleId: String?, kind: String): UiNode {
@@ -377,7 +434,8 @@ class CaptureWriter internal constructor(
     private fun scrubUnknownTree(
         tree: UiNode,
         textMarker: String?,
-        kind: String = "screen",
+        kind: String,
+        tappedNode: Boolean,
     ): UiNode {
         val idMarker = CustomerTextMarkers.firstUnredactedIdMarker(tree)
         val inputNode = CustomerTextMarkers.firstUnredactedInputNode(tree) // #919
@@ -386,7 +444,9 @@ class CaptureWriter internal constructor(
         val addressBlock = UnknownAddressBackstop.select(tree)
         // #1116: the gated `Return <name> to <store>` task line (name masked, store kept).
         val returnName = CustomerTextMarkers.hasUnredactedReturnName(tree)
-        if (textMarker == null && idMarker == null && inputNode == null && addressBlock.isEmpty() && !returnName) return tree
+        // #1703: a customer name in a tapped node's own text (clicks only).
+        val tappedName = tappedNode && CustomerTextMarkers.hasTappedName(tree)
+        if (textMarker == null && idMarker == null && inputNode == null && addressBlock.isEmpty() && !returnName && !tappedName) return tree
         stats.onUnknownCustomerScrub()
         // Principle 7: a text marker is named by its log-safe id (#862) — the marker
         // constants are themselves scanned by the shareable-log sink, so naming one
@@ -394,7 +454,7 @@ class CaptureWriter internal constructor(
         // constant: it is a view-id token ("user_name"), carries no PII and matches
         // no sensitive marker, so it logs verbatim and stays decodable.
         Timber.tag("Pipeline").w(
-            "Capture backstop: UNKNOWN %s carried customer PII (textMarker=%s nodeId=%s input=%s addressBlock=%d returnName=%s) — " +
+            "Capture backstop: UNKNOWN %s carried customer PII (textMarker=%s nodeId=%s input=%s addressBlock=%d returnName=%s tappedName=%s) — " +
                 "scrubbing node from envelope",
             kind,
             textMarker?.let { MarkerLogId.of(it) } ?: "-",
@@ -402,8 +462,9 @@ class CaptureWriter internal constructor(
             inputNode ?: "-",
             addressBlock.count,
             returnName,
+            tappedName,
         )
-        return CustomerTextMarkers.scrubUnknown(tree, addressBlock)
+        return CustomerTextMarkers.scrubUnknown(tree, addressBlock, tappedNode)
     }
 
     fun captureNotification(

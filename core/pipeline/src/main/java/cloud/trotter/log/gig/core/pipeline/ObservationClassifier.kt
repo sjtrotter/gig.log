@@ -18,6 +18,7 @@ import cloud.trotter.log.gig.core.pipeline.rules.ParsedFieldsFactory
 import cloud.trotter.log.gig.core.pipeline.rules.RuleGeneration
 import cloud.trotter.log.gig.core.pipeline.rules.ScreenRedactionSource
 import cloud.trotter.log.gig.core.pipeline.rules.TransformRegistry
+import kotlinx.coroutines.flow.first
 import timber.log.Timber
 import java.time.Clock
 import java.util.concurrent.ConcurrentHashMap
@@ -89,22 +90,38 @@ class ObservationClassifier @Inject constructor(
      */
     private val lastScreenContexts = ConcurrentHashMap<String, ScreenContext>()
 
-    /**
-     * A platform's last non-sensitive screen classification, the rule that produced it and
-     * the generation that rule came from, cached as ONE value (principle 5): they are written
-     * and read together, and parallel maps could drift into a click carrying one screen's
-     * target with another screen's redact block. The click envelope masks with [rules], the
-     * screen's own generation, whatever went live since (#1568).
-     */
-    private data class ScreenContext(val target: String, val ruleId: String?, val rules: RuleGeneration)
+    /** What a platform's last recognized screen leaves behind for that platform's clicks. */
+    private sealed interface ScreenContext {
+        /**
+         * A non-sensitive screen classification, the rule that produced it and the generation
+         * that rule came from, cached as ONE value (principle 5): they are written and read
+         * together, and parallel maps could drift into a click carrying one screen's target with
+         * another screen's redact block. The click envelope masks with [rules], the screen's own
+         * generation, whatever went live since (#1568).
+         */
+        data class Admitted(val target: String, val ruleId: String?, val rules: RuleGeneration) : ScreenContext
 
-    /** THIS platform's last non-sensitive screen context, or null when unattributable. */
-    private fun screenContextFor(platformWire: String?): ScreenContext? =
-        platformWire?.let { lastScreenContexts[it] }
+        /**
+         * #1693: the platform's last recognized screen was SENSITIVE. A tap on it must not be
+         * classified as if it landed on the screen the dasher opened it from, so the platform's
+         * clicks read NO context (a `screenIs` rule cannot match, the capture inherits no screen
+         * redact) until the next screen the content gate admits replaces this marker (noise does not). Clicks still flow:
+         * context-free click rules classify as before.
+         */
+        data object Blocked : ScreenContext
+    }
+
+    /** THIS platform's last admitted screen context; null when unattributable, unseen or [ScreenContext.Blocked]. */
+    private fun screenContextFor(platformWire: String?): ScreenContext.Admitted? =
+        platformWire?.let { lastScreenContexts[it] as? ScreenContext.Admitted }
 
     /** True once rulesets are published — pipelines drop frames until then (#432). */
     val isReady: Boolean get() = interpreter.isLoaded
 
+    /** Suspends until rulesets are published ([isReady]). */
+    suspend fun awaitReady() {
+        interpreter.loaded.first { it }
+    }
 
 
     // Typed entry points (#361): each event subtype returns its observation
@@ -223,11 +240,21 @@ class ObservationClassifier @Inject constructor(
             matchedShape = result.shape,
         )
 
-        // Cache last non-sensitive screen for click enrichment, keyed by THIS
-        // frame's platform (#438 item 2). An Unknown/null-platform frame (null wire)
-        // is skipped so it can't clobber a real platform's screen context.
-        if (obs.parsed !is ParsedFields.SensitiveFields && platformWire != null) {
-            obs.target?.let { lastScreenContexts[platformWire] = ScreenContext(it, obs.ruleId, generation) }
+        // Cache this screen for click enrichment, keyed by THIS frame's platform (#438 item 2). An
+        // Unknown/null-platform frame (null wire) is skipped so it can't clobber a real platform's
+        // screen context. #1693: a sensitive screen BLOCKS the platform's context rather than leaving
+        // the previous screen's in place, so a tap on it never classifies against that screen; only a
+        // frame the content gate admits writes a context, so a noise frame (a spinner over the sheet)
+        // leaves whatever was there, the block included.
+        if (platformWire != null) {
+            when {
+                obs.parsed is ParsedFields.SensitiveFields ->
+                    if (lastScreenContexts.put(platformWire, ScreenContext.Blocked) !is ScreenContext.Blocked) {
+                        Timber.tag("Classifier").d("Screen context blocked: sensitive screen (platform=%s)", platformWire)
+                    }
+                passesContentGates(obs.parsed) ->
+                    obs.target?.let { lastScreenContexts[platformWire] = ScreenContext.Admitted(it, obs.ruleId, generation) }
+            }
         }
 
         return Classified(obs, generation)

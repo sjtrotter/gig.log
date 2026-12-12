@@ -162,8 +162,6 @@ internal fun EffectMap.diffTask(
                 val storeName = nextTask.storeName ?: UNKNOWN_STORE
                 val payload = pickupPayload(nextTask, storeName)
                 add(logEffect(sessionId, AppEventType.PICKUP_NAV_STARTED, obs.timestamp, payload))
-                // #438 B5: ResumeOdometer is arbitrated by the cross-platform stationary
-                // predicate (diffCrossPlatform), no longer emitted per pickup-nav edge.
 
                 val persona = determinePickupPersona(
                     nextTask.activity,
@@ -264,10 +262,6 @@ internal fun EffectMap.diffTask(
             if (arrivedOverride != null) {
                 addAll(arrivedOverride)
             } else {
-                // #438 B5: PauseOdometer is arbitrated by the cross-platform stationary
-                // predicate (diffCrossPlatform) — it fires only when ALL live regions are
-                // parked, so one platform's arrival can't pause GPS mid-drive on another's leg.
-
                 when (nextTask.phase) {
                     TaskPhase.PICKUP -> add(
                         logEffect(
@@ -331,11 +325,6 @@ internal fun EffectMap.diffTask(
                 )
             }
         }
-
-        // #438 B5: the PostTask-entry ResumeOdometer moved to the cross-platform stationary
-        // predicate (diffCrossPlatform). Leaving an arrived drop for PostTask is a
-        // stationary→moving crossing there; entering PostTask from a non-arrived drive was a
-        // redundant no-op Resume (GPS already running) and is correctly elided.
     }
 }
 
@@ -367,9 +356,6 @@ private fun EffectMap.deliveryNavStartedEffects(
             deliveryPhasePayload(task = task, phaseStartedAt = phaseStartedAt),
         ),
     )
-    // #438 B5: ResumeOdometer arbitrated by the cross-platform stationary predicate
-    // (diffCrossPlatform) — leaving an arrived pickup/drop for the next leg is the
-    // stationary→moving crossing that resumes GPS there.
     // #1005: the store's own order, never a customer-shaped label. The old #568
     // "Heading to <store>'s customer" construction let DoorDash's own customer-name
     // PLACEHOLDER text (e.g. "H-E-B Customer" on a grocery/shop order, when the store name

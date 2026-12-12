@@ -8,8 +8,10 @@ import cloud.trotter.log.gig.core.pipeline.PlatformAppVersions
 import cloud.trotter.log.gig.core.pipeline.RecognitionHealthMonitor
 import cloud.trotter.log.gig.core.pipeline.ReplayMetadataProviderImpl
 import cloud.trotter.log.gig.core.pipeline.RotVisitConfirmations
+import cloud.trotter.log.gig.core.pipeline.accessibility.AccessibilityPipeline
 import cloud.trotter.log.gig.core.pipeline.census.MatchedSkeletonHold
 import cloud.trotter.log.gig.domain.pipeline.RecognitionIncidents
+import cloud.trotter.log.gig.domain.pipeline.ScreenReadmission
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -35,6 +37,10 @@ abstract class PipelineModule {
     // #1573: the monitor tells the matched-skeleton hold of each confirmed rot visit.
     @Binds @Singleton
     abstract fun bindRotVisitConfirmations(impl: MatchedSkeletonHold): RotVisitConfirmations
+
+    // #1056: the effect engine re-admits a platform's screen after a confirmed resume.
+    @Binds @Singleton
+    abstract fun bindScreenReadmission(impl: AccessibilityPipeline): ScreenReadmission
 
     companion object {
 

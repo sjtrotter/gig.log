@@ -36,6 +36,7 @@ import cloud.trotter.log.gig.R
 import cloud.trotter.log.gig.core.data.feed.RulesCheckOutcome
 import cloud.trotter.log.gig.core.data.feed.RulesFeedStatus
 import cloud.trotter.log.gig.core.designsystem.R as DesignR
+import cloud.trotter.log.gig.domain.analytics.PeriodEconomics
 import cloud.trotter.log.gig.domain.analytics.RecordsStatus
 import cloud.trotter.log.gig.core.data.chat.ChatRepository
 import cloud.trotter.log.gig.core.data.settings.AppPreferencesRepository
@@ -61,6 +62,9 @@ import cloud.trotter.log.gig.domain.settings.EventReceiptPreferences
 import cloud.trotter.log.gig.domain.state.AppState
 import cloud.trotter.log.gig.domain.state.Platform
 import cloud.trotter.log.gig.feature.settings.CapabilityConsentScreen
+import cloud.trotter.log.gig.feature.settings.DataExportContent
+import cloud.trotter.log.gig.feature.settings.DataExportViewModel
+import cloud.trotter.log.gig.feature.settings.ExportFailure
 import cloud.trotter.log.gig.feature.settings.CapabilityConsentViewModel
 import cloud.trotter.log.gig.feature.settings.CensusContent
 import cloud.trotter.log.gig.feature.settings.CensusDeleteDialog
@@ -99,8 +103,11 @@ import cloud.trotter.log.gig.ui.main.analytics.shifts.ShiftsUiState
 import cloud.trotter.log.gig.ui.main.dashboard.EndShiftCandidate
 import cloud.trotter.log.gig.ui.main.dashboard.EndShiftForm
 import cloud.trotter.log.gig.ui.main.dashboard.EndShiftSheet
+import cloud.trotter.log.gig.ui.main.dashboard.HomeRecordsRead
 import cloud.trotter.log.gig.ui.main.playbook.PlaybookUiState
 import cloud.trotter.log.gig.ui.main.settings.SettingsHomeContent
+import cloud.trotter.log.gig.ui.main.settings.garage.GarageList
+import cloud.trotter.log.gig.ui.main.settings.garage.GarageWriteFailure
 import cloud.trotter.log.gig.ui.main.setup.consent.ConsentPromptPage
 import cloud.trotter.log.gig.ui.main.setup.consent.ConsentPromptRow
 import cloud.trotter.log.gig.ui.main.setup.consent.DebugEventReceiptBlock
@@ -406,9 +413,13 @@ class ScreenshotsTest(private val theme: String) {
             onConfirm = { _, _ -> }, onDismiss = {})
     }
 
-    /** #1447: Home at 200 % text with the icon-only bar (§5 font scale). */
+    /** #1447: Home at 200 % text with the icon-only bar (§5 font scale); #1498: Today's figures two by two, the pill under the date. */
     @Test @Config(fontScale = 2f)
     fun homeFont200() = home("home-font-200")
+
+    /** #1521: the whole Home page at 200 % text, the week card's check row included. */
+    @Test @Config(qualifiers = FULL, fontScale = 2f)
+    fun homeFullFont200() = home("home-full-font-200")
 
     // ── Recap (#1515) ─────────────────────────────────────────────────────
 
@@ -488,20 +499,25 @@ class ScreenshotsTest(private val theme: String) {
 
     // ── The Playbook ─────────────────────────────────────────────────────
 
-    /** Simple mode: the plan summary, the Rate heatmap and the top three stores by net. */
-    @Test fun playbook() = playbook("playbook", ScreenshotData.playbook(showMore = false), "Sample Grocery")
+    /** The best hours, the plan summary and the top three stores by profit. */
+    @Test fun playbook() = playbook("playbook", ScreenshotData.playbook(), string(R.string.best_hours_title))
 
-    /** More numbers: every store, so the fifth by net shows. */
+    /** The whole tab in a tall window: the third store and See all stores show. */
     @Test @Config(qualifiers = FULL)
-    fun playbookFull() = playbook("playbook-full", ScreenshotData.playbook(showMore = true), "Sample Pharmacy")
+    fun playbookFull() = playbook("playbook-full", ScreenshotData.playbook(), "Sample Noodles")
 
     /** The one deliberate thin-data shot: no plan, no hours, no stores. */
-    @Test fun playbookEmpty() = playbook("playbook-empty", ScreenshotData.playbookEmpty, string(R.string.patterns_tab_no_stores))
+    @Test fun playbookEmpty() = playbook("playbook-empty", ScreenshotData.playbookEmpty, string(R.string.best_hours_none_title))
 
-    // ── Loading (#1524): each tab before its first data, past the loading body's 400 ms delay ──
+    // ── Loading (#1524, #1448): each tab's placeholders before its first data ──
 
     @Test fun homeLoading() = loading("home-loading") {
         HomeBody(ScreenshotData.dashboard().copy(isFirstRun = null), hasPermissions = true)
+    }
+
+    /** #1448: Home ready, its Today card still loading. */
+    @Test fun homeRecordsLoading() = loading("home/records-loading") {
+        HomeBody(ScreenshotData.dashboard().copy(todayRead = HomeRecordsRead.LOADING), hasPermissions = true)
     }
 
     @Test fun recapLoading() = loading("recap/loading") {
@@ -509,10 +525,66 @@ class ScreenshotsTest(private val theme: String) {
     }
 
     @Test fun playbookLoading() = loading("playbook/loading") {
-        PlaybookBody(ScreenshotData.playbook(showMore = false).copy(loading = true))
+        PlaybookBody(ScreenshotData.playbook().copy(loading = true))
     }
 
     // ── The records states: rebuilding holds every figure back; a failed read offers Retry ──
+
+    /** #1448: both cards rebuilding (no saved plan, whose row would show its projection). */
+    @Test fun homeRebuilding() = rebuilding("home/rebuilding") {
+        val home = ScreenshotData.dashboard()
+        HomeBody(
+            home.copy(
+                todayRecords = RecordsStatus.REBUILDING,
+                week = home.week.copy(records = RecordsStatus.REBUILDING),
+                weeklyPlan = null,
+            ),
+            hasPermissions = true,
+        )
+    }
+
+    /** #1448: the Today card's read failed; the week card stands. */
+    @Test fun homeFailed() = failed("home/failed", R.string.home_today_could_not_load_what) {
+        HomeBody(ScreenshotData.dashboard().copy(todayRead = HomeRecordsRead.FAILED), hasPermissions = true)
+    }
+
+    /** #1448: a day and a week with nothing recorded, each saying so in place of its figure. */
+    @Test fun homeEmpty() = render("home/empty", assertion = {
+        text(string(DashboardR.string.dashboard_today_empty)).assertExists()
+        text(string(R.string.home_week_no_shifts)).assertExists()
+    }) {
+        val home = ScreenshotData.dashboard()
+        HomeBody(
+            home.copy(
+                todayEconomics = PeriodEconomics.EMPTY,
+                week = home.week.copy(earned = 0.0, comparison = null, noShift = true, shiftsToCheck = emptyList()),
+            ),
+            hasPermissions = true,
+        )
+    }
+
+    /** #1448: the Garage before its vehicles are read. */
+    @Test fun garageLoading() = loading("settings/garage-loading") {
+        GarageList(null, busy = false, failure = GarageWriteFailure.NONE, onSelect = {}, onEdit = {}, onAdd = {})
+    }
+
+    @Test fun garageUnreadable() = failed("settings/garage-unreadable", R.string.garage_could_not_load_what) {
+        GarageList(Garage(emptyList(), null, readable = false), busy = false, failure = GarageWriteFailure.NONE,
+            onSelect = {}, onEdit = {}, onAdd = {})
+    }
+
+    /** #1448: both exports failed, each line in plain words with Retry. */
+    @Test fun settingsExportFailed() = render("settings/export-failed", assertion = {
+        text(string(SettingsR.string.data_export_csv_failed_write)).assertExists()
+        text(string(SettingsR.string.data_export_log_failed_read)).assertExists()
+    }) {
+        DataExportContent(
+            state = DataExportViewModel.ExportState.Error(ExportFailure.WRITE),
+            logState = DataExportViewModel.LogExportState.Error(ExportFailure.READ),
+            onExportCsv = {}, onExportLog = {}, onConfirmReplace = {}, onCancelReplace = {},
+            onConfirmLogReplace = {}, onCancelLogReplace = {}, onBack = {},
+        )
+    }
 
     @Test fun recapRebuilding() = rebuilding("recap/rebuilding") {
         RecapBody(ScreenshotData.recap().copy(records = RecordsStatus.REBUILDING))
@@ -523,7 +595,7 @@ class ScreenshotsTest(private val theme: String) {
     }
 
     @Test fun playbookRebuilding() = rebuilding("playbook/rebuilding") {
-        PlaybookBody(ScreenshotData.playbook(showMore = false).copy(records = RecordsStatus.REBUILDING))
+        PlaybookBody(ScreenshotData.playbook().copy(records = RecordsStatus.REBUILDING))
     }
 
     @Test fun playbookFailed() = failed("playbook/failed", R.string.playbook_could_not_load_what) {
@@ -533,7 +605,10 @@ class ScreenshotsTest(private val theme: String) {
     // ── The offer heads-up notification ──────────────────────────────────
 
     @Suppress("DEPRECATION") // The Notification RemoteViews fields are the only window onto what SystemUI inflates.
-    @Test fun notificationOfferCompact() = notification("notification/offer-compact", offerNotification().contentView)
+    @Test fun notificationOfferCompact() = notification("notification/offer-compact", offerNotification().headsUpContentView)
+
+    @Suppress("DEPRECATION")
+    @Test fun notificationOfferCollapsed() = notification("notification/offer-collapsed", offerNotification().contentView)
 
     @Suppress("DEPRECATION")
     @Test fun notificationOfferExpanded() = notification("notification/offer-expanded", offerNotification().bigContentView)
@@ -639,6 +714,8 @@ class ScreenshotsTest(private val theme: String) {
     private fun home(path: String) = render(path, assertion = {
         text(string(R.string.dashboard_screen_show_bubble_button)).assertExists()
         text(string(DashboardR.string.dashboard_weekly_plan_pointer_action)).assertExists()
+        text(Formats.money(ScreenshotData.week.grossEarnings)).assertExists()
+        text(context.resources.getQuantityString(R.plurals.recap_checks_title, 1, 1)).assertExists()
     }) { HomeBody(ScreenshotData.dashboard(), hasPermissions = true) }
 
     private fun recap(path: String, state: AnalyticsUiState, row: String) = render(path, assertion = {
@@ -716,7 +793,7 @@ class ScreenshotsTest(private val theme: String) {
         text(row).assertExists()
     }) { PlaybookBody(state) }
 
-    /** A tab's loading body: the spinner shows, since [render] runs two seconds of frames first. */
+    /** A screen before its first data: the placeholders, read once as "Loading". */
     private fun loading(path: String, content: @Composable () -> Unit) = render(path, assertion = {
         compose.onNodeWithContentDescription(string(R.string.common_loading)).assertExists()
     }, content = content)

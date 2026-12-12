@@ -6,20 +6,20 @@ import cloud.trotter.log.gig.core.data.event.AppEventRepo
 import cloud.trotter.log.gig.core.data.strategy.StrategyRepository
 import cloud.trotter.log.gig.core.database.effects.EffectsFiredDao
 import cloud.trotter.log.gig.core.database.effects.EffectsFiredEntity
-import cloud.trotter.log.gig.domain.action.ActionTrigger
-import cloud.trotter.log.gig.domain.action.RuleAction
 import cloud.trotter.log.gig.domain.capability.RuleCapabilityGrants
 import cloud.trotter.log.gig.domain.config.EvidenceCategory
 import cloud.trotter.log.gig.domain.model.chat.ChatPersona
+import cloud.trotter.log.gig.domain.state.AppState
 import cloud.trotter.log.gig.domain.state.Platform
 import cloud.trotter.log.gig.domain.model.state.StateEvent
 import cloud.trotter.log.gig.domain.model.state.TimeoutEvent
 import cloud.trotter.log.gig.domain.pipeline.EffectVerb
-import cloud.trotter.log.gig.domain.pipeline.PermissionTier
 import cloud.trotter.log.gig.domain.pipeline.RequestedEffect
+import cloud.trotter.log.gig.domain.pipeline.ScreenReadmission
 import cloud.trotter.log.gig.domain.pipeline.TimeoutType
 import cloud.trotter.log.gig.core.state.AppEffect
 import cloud.trotter.log.gig.core.state.EffectExecutor
+import cloud.trotter.log.gig.core.state.LiveAppState
 import cloud.trotter.log.gig.core.state.MetadataProvider
 import cloud.trotter.log.gig.domain.evaluation.ArrivalCorrection
 import cloud.trotter.log.gig.domain.di.DefaultDispatcher
@@ -36,6 +36,7 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -52,19 +53,20 @@ import cloud.trotter.log.gig.domain.pipeline.ObservationPayload
 @Singleton
 class SideEffectEngine @Inject constructor(
     private val appEventRepo: AppEventRepo,
-    private val odometerEffectHandler: OdometerEffectHandler,
     private val tipEffectHandler: TipEffectHandler,
     private val bubbleManager: BubbleManager,
     private val offerEvaluator: cloud.trotter.log.gig.domain.evaluation.OfferEvaluator,
     private val strategyRepository: StrategyRepository,
     private val screenShotHandler: ScreenShotHandler,
-    private val uiInteractionHandler: UiInteractionHandler,
+    uiInteractionHandler: UiInteractionHandler,
     private val effectsFiredDao: EffectsFiredDao,
     private val devSettingsRepository: DevSettingsRepository,
     private val ttsEffectHandler: TtsEffectHandler,
     private val permissionTierChecker: PermissionTierChecker,
-    private val capabilityGrants: RuleCapabilityGrants,
+    capabilityGrants: RuleCapabilityGrants,
     private val metadataProvider: MetadataProvider,
+    /** #1056: the accessibility pipeline's frame gate, reached only through this one call. */
+    private val screenReadmission: ScreenReadmission,
     @param:DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
     /**
      * Every instant this engine reads (#1271 seam): throttle stamps, loopback/timeout timestamps,
@@ -73,6 +75,10 @@ class SideEffectEngine @Inject constructor(
      * end-to-end harness binds a virtual one so a timer's fire time and its delay agree.
      */
     private val clock: Clock = Clock.systemUTC(),
+    /** #1729: the first step of every offer evaluation; tests that wire no lookup get parsed miles. */
+    private val offerDistance: OfferDistance = OfferDistance.PARSED_MILES_ONLY,
+    /** #1239: the state at dispatch. The default has no offer, so it refuses every automated offer tap. */
+    liveState: LiveAppState = LiveAppState { AppState() },
 ) : EffectExecutor {
 
     // 1. OUTPUT STREAM: Events going BACK to the StateMachine (The Loopback)
@@ -93,8 +99,14 @@ class SideEffectEngine @Inject constructor(
     // Internal tracker for Timers (Replaces TimeoutHandler), keyed by (type, platform).
     private val activeTimers = ConcurrentHashMap<TimerKey, Job>()
 
-    // Action throttle tracker: effectKey → last fired timestamp
-    private val actionLastFiredAt = ConcurrentHashMap<String, Long>()
+    private val throttle = ActionThrottle()
+
+    private val ruleActionTaps = RuleActionTaps(
+        permissionTierChecker, capabilityGrants, strategyRepository, uiInteractionHandler, liveState, clock, throttle,
+    )
+
+    /** #1239: automated offer taps refused this process because their offer was not the live presented one. */
+    val offerTapRefusals: Long get() = ruleActionTaps.offerTapRefusals
 
     // Offer notifications waiting out their post delay, keyed by offerHash so
     // an offer-resolved CancelOfferNotification can abort the post (#436).
@@ -114,14 +126,6 @@ class SideEffectEngine @Inject constructor(
         const val DEFAULT_ACTION_THROTTLE_MS = 500L
 
         /**
-         * Throttle between repeated firings of the same `RuleAction` per
-         * platform (#425) — an app-owned bound on automated taps that no
-         * ruleset content can loosen. Carried over from the former expand
-         * click's rule-declared `throttleMs`.
-         */
-        const val RULE_ACTION_THROTTLE_MS = 1000L
-
-        /**
          * Delay before posting the offer notification, so it lands AFTER the offer screenshot's
          * settle + capture and never covers the captured frame.
          */
@@ -129,12 +133,6 @@ class SideEffectEngine @Inject constructor(
 
         /** Keep effects_fired idempotency rows for 48h (#364). */
         private const val EFFECTS_RETENTION_MS = 48 * 60 * 60 * 1000L
-
-        /** Prune the throttle map past this size (#436) — a slow per-offer leak otherwise. */
-        private const val THROTTLE_MAP_PRUNE_THRESHOLD = 256
-
-        /** Entries older than this can never gate again (≥ any declared throttle window). */
-        private const val THROTTLE_ENTRY_TTL_MS = 10 * 60 * 1000L
     }
 
     /**
@@ -144,7 +142,7 @@ class SideEffectEngine @Inject constructor(
      * @param recovering When true (crash-recovery replay):
      *   - External effects (UI, sound, clicks) are suppressed.
      *   - Keyed effects are checked against `effects_fired` for idempotency.
-     *   - Loopback effects (timers, evaluations) replay deterministically.
+     *   - Loopback timers replay deterministically; an offer evaluation does not run (#1773, `OfferDistance`).
      */
     /**
      * Backstop for the **detached** coroutines this engine spawns (timers, delayed notification
@@ -180,6 +178,9 @@ class SideEffectEngine @Inject constructor(
 
     /** The serialized drain (#351/#909) and its barriers (#1271 scenario 4) — [SerializedEffectQueue]. */
     private val queue = SerializedEffectQueue(engineScope, ::execute)
+
+    /** #917: whether the drain is keeping up — the recorder alarm's input. Never routed through the queue. */
+    val health: StateFlow<EngineHealth> get() = queue.health
 
     init {
         // Startup prune (#364): effects_fired gained a row per logged event and
@@ -250,8 +251,10 @@ class SideEffectEngine @Inject constructor(
         // replayed stamp happens to exceed. Round 4 tried to cancel these after the fact, which
         // cannot work: by the time the reconcile runs the coroutine has already fired.
         //
-        // `OFFER_EXPIRY` and `SETTLE_UI` are deliberately NOT in the set — nothing re-arms them
-        // after a restore, so suppressing them would strand an offer (#1076).
+        // `OFFER_EXPIRY` is in the set since #1076: the recovery re-arms a restored offer's expiry
+        // at the card's own deadline. `SETTLE_UI` is not, and is not recovered at all: a deferred tap
+        // lives only in its timer's payload, and the journal stores no screen targets, so the replay
+        // never re-emits one. A tap pending at the crash is lost; the dasher taps it by hand.
         val regionTimerType = when (effect) {
             is AppEffect.ScheduleTimeout -> effect.type
             is AppEffect.CancelTimeout -> effect.type
@@ -280,124 +283,24 @@ class SideEffectEngine @Inject constructor(
 
             is AppEffect.UpdateBubble -> {
                 // #867: the effect's OWN originating session, not the active-at-save-time one.
-                bubbleManager.postMessage(effect.text, effect.persona, effect.expand, effect.sessionId)
+                bubbleManager.postMessage(effect.text, effect.persona, effect.expand, effect.sessionId, effect.kind)
             }
 
             is AppEffect.CaptureScreenshot -> captureEvidence(effect)
 
-            is AppEffect.PerformRuleAction -> {
-                // The ONLY path that taps a third-party app (#425). The target
-                // is ruleset data; everything that decides whether/where the
-                // tap lands is app-owned: this throttle, the live tier check,
-                // the consent gate (#417 — an AUTOMATION fire must be covered
-                // by a granted, content-pinned capability looked up by
-                // (sourceRuleId, action); a USER fire is its own consent),
-                // and the package + label verification in the handler.
-                val throttleKey = "action:${effect.action.wire}:${effect.platform.wire}"
-                val now = clock.millis()
-                if ((actionLastFiredAt[throttleKey] ?: 0L) + RULE_ACTION_THROTTLE_MS > now) {
-                    // .i not .v (#457): a throttled USER offer tap would otherwise be
-                    // invisible under release log filtering — one of the silent drop
-                    // points a shade Accept/Decline could die at.
-                    Timber.tag("Effects").i(
-                        "Throttled action %s (%s) — within %dms of the last fire",
-                        throttleKey, effect.trigger, RULE_ACTION_THROTTLE_MS,
-                    )
-                    return
-                }
-                if (!permissionTierChecker.isGranted(PermissionTier.ACCESSIBILITY)) {
-                    Timber.tag("Effects").w("Denied %s — ACCESSIBILITY tier not granted (fail closed)", effect.action.wire)
-                    return
-                }
-                // #1457: an automatic tap exists only for an action the app has an automatic
-                // trigger for. Accept and Decline fire only from the dasher's press, so a grant on
-                // them never authorizes an AUTOMATION fire (fail closed, before the grant lookup).
-                if (effect.trigger == ActionTrigger.AUTOMATION && !effect.action.hasAutomaticTrigger) {
-                    Timber.tag("Effects").w(
-                        "Denied %s — the action has no automatic trigger (fail closed)",
-                        effect.action.wire,
-                    )
-                    return
-                }
-                if (effect.trigger == ActionTrigger.AUTOMATION &&
-                    !capabilityGrants.isActionGranted(effect.sourceRuleId, effect.action)
-                ) {
-                    Timber.tag("Effects").w(
-                        "Denied %s — no granted capability for rule '%s' (fail closed)",
-                        effect.action.wire, effect.sourceRuleId,
-                    )
-                    return
-                }
-                // #577 quick-decline: the auto-confirm of DoorDash's 2nd ("are you sure?") decline
-                // button fires ONLY when the dasher enabled quick-declines. The setting is the consent;
-                // gating here (not in the pure reducer) keeps EffectMap config-free. Off → no-op, the
-                // dasher confirms manually.
-                if (effect.action == RuleAction.CONFIRM_DECLINE &&
-                    !strategyRepository.automationConfig.first().quickDeclinesEnabled
-                ) {
-                    Timber.tag("Effects").i("Skipped %s — quick declines off (dasher confirms manually)", effect.action.wire)
-                    return
-                }
-                // #1102: remember what the throttle held BEFORE this attempt. A tap that never
-                // lands must not start (or extend) the window — see the restore below.
-                val priorStamp = actionLastFiredAt[throttleKey]
-                stampThrottle(throttleKey, now)
-                Timber.tag("Effects").i("Performing %s on %s", effect.action.wire, effect.platform.wire)
-                // #602: performVerifiedClick is suspend because it bounded-retries a
-                // transient "no live windows" read (a SystemUI shade/lock takeover
-                // between a notification tap and the re-resolve). We're already inside
-                // this engine's suspend serialized worker, so the inline delay (<=1.5s,
-                // only on that one branch) just stalls the effect queue rather than
-                // reordering effects vs. subsequent state — the simpler choice over
-                // detaching, which the engine's "detach long waits" guidance means for
-                // genuinely multi-second waits, not this. Retry is USER-taps only
-                // (#618 F2): an AUTOMATION fire follows a live recognition ms earlier,
-                // so an empty enumeration there is a real departure, not a race.
-                val clicked = uiInteractionHandler.performVerifiedClick(
-                    ref = effect.targetRef,
-                    expectedPackage = effect.platform.packageName,
-                    expectation = effect.action.verification,
-                    description = "${effect.action.wire} on ${effect.platform.wire} [${effect.sourceRuleId}]",
-                    allowRetry = effect.trigger == ActionTrigger.USER,
-                )
-                if (clicked || effect.trigger == ActionTrigger.USER) {
-                    // #618 F3: the retry can stretch stamp→dispatch to ~1.5s, which would
-                    // let a queued duplicate fire ~100ms after a late-landing tap. Re-stamp
-                    // at completion so the 1000ms spacing anchors to the actual dispatch.
-                    // A USER tap keeps this stamp even when it FAILED (#1102 review): its
-                    // bounded #602 retry can exhaust ~1.5 s, and rolling the window back would
-                    // let a queued duplicate start another retry that could land on a
-                    // REPLACEMENT offer's button — PerformRuleAction carries no offer identity.
-                    stampThrottle(throttleKey, clock.millis())
-                } else {
-                    // #1102: a tap that did NOT land is not a fire. The fielded receipt failures
-                    // were all the same shape — the bind's bounds were captured while the sheet
-                    // was still sliding, the settled re-render was admitted ~600 ms later and
-                    // re-armed a fresh SETTLE_UI with live bounds, and THAT retry was swallowed
-                    // here as "within 1000ms of the last fire" (7 of 7 across the 09-13 and 09-15
-                    // pulls). Restore the throttle to what it held before this attempt, so the
-                    // re-armed tap is judged against the last tap that actually landed. Scoped to
-                    // AUTOMATION taps (a deferred SETTLE_UI action, armed only by a newly ADMITTED
-                    // frame, no in-handler retry): nothing widens — every retry is still a full
-                    // re-resolve behind the same package, label and consent gates.
-                    if (priorStamp == null) actionLastFiredAt.remove(throttleKey) else actionLastFiredAt[throttleKey] = priorStamp
-                    Timber.tag("Effects").w(
-                        "%s did not fire — target failed resolution/verification (fail closed, user acts manually)",
-                        effect.action.wire,
-                    )
-                }
-            }
+            // The ONLY path that taps a third-party app (#425): its gates and the tap are [RuleActionTaps].
+            is AppEffect.PerformRuleAction -> if (!ruleActionTaps.perform(effect)) return
 
             is AppEffect.RequestEffect -> {
                 val effectKey = effect.effectKey
                 val now = clock.millis()
-                val throttle = effect.effect.throttleMs ?: DEFAULT_ACTION_THROTTLE_MS
-                val lastFired = actionLastFiredAt[effectKey] ?: 0L
-                if (lastFired + throttle > now) {
+                val window = effect.effect.throttleMs ?: DEFAULT_ACTION_THROTTLE_MS
+                val lastFired = throttle[effectKey] ?: 0L
+                if (lastFired + window > now) {
                     Timber.tag("Effects").v("Throttled effect: %s", effectKey)
                     return
                 }
-                stampThrottle(effectKey, now)
+                throttle.stamp(effectKey, now)
                 // A DENIED effect (tier or evidence gate) must not be marked
                 // fired (#436): once gates are real (#417/#426), marking a
                 // denial would make the effect "already fired" after the user
@@ -416,18 +319,10 @@ class SideEffectEngine @Inject constructor(
             is AppEffect.SpeakOffer -> ttsEffectHandler.speakOffer(OfferStories.build(effect.pending, effect.job,
                 strategyRepository.evaluationConfig.value, effect.platform).forPresentation(devSettingsRepository.addOnSpeech.value))
 
-            is AppEffect.StartSession -> {
-                bubbleManager.startSession(effect.sessionId, effect.platformName)
-                // #438 B5: anchor THIS session's odometer miles (per-session anchor). External
-                // effect → suppressed on recovery, which is correct: the anchor persisted across
-                // the crash, so recovery reconciliation re-establishes tracking without re-anchoring.
-                odometerEffectHandler.onSessionStarted(effect.sessionId)
-            }
+            // #917: the session's odometer anchor is not an effect; `OdometerRecorder` sets it from the state.
+            is AppEffect.StartSession -> bubbleManager.startSession(effect.sessionId, effect.platformName)
             is AppEffect.EndSession -> bubbleManager.endSession(effect.platformName, effect.sessionId)
-            is AppEffect.StartOdometer -> odometerEffectHandler.startUp()
-            is AppEffect.StopOdometer -> odometerEffectHandler.shutDown()
-            is AppEffect.PauseOdometer -> odometerEffectHandler.pause()
-            is AppEffect.ResumeOdometer -> odometerEffectHandler.resume()
+            is AppEffect.ReadmitScreen -> screenReadmission.readmit(effect.platform, effect.after)
 
             is AppEffect.RecordShopRate -> {
                 // #556/#588: learn the dasher's shopping pace for THIS platform.
@@ -495,37 +390,9 @@ class SideEffectEngine @Inject constructor(
                 }
             }
 
-            is AppEffect.EvaluateOffer -> {
-                // Loopback only: evaluate, then emit the decision back to the state machine. The
-                // notification is posted by the PostOfferNotification effect EffectMap emits once
-                // the evaluation lands on the pending offer — keeps this handler thin.
-                // Eagerly-materialized config (#436): a value read after first
-                // load instead of a cold DataStore combine blocking the worker
-                // per offer; filterNotNull means an offer arriving before the
-                // first load WAITS for real economics rather than scoring
-                // against a guessed default.
-                val config = strategyRepository.evaluationConfig.filterNotNull().first()
-                // #588: resolve the offer's own platform's learned shop rate + seed into the economy
-                // before scoring — a DoorDash-learned pace never prices an Instacart/Uber shop.
-                val result = offerEvaluator.evaluate(effect.parsedOffer, config.forPlatform(effect.platform))
-                // Emit the loopback observation directly (#402): the old
-                // OfferEvaluationEvent was a 1:1 shim the bridge re-typed.
-                _events.emit(
-                    Observation.Loopback(
-                        timestamp = clock.millis(),
-                        effect = Observation.Loopback.EFFECT_OFFER_EVALUATED,
-                        // #438 item 8a: stamp the offer's platform (carried on the effect) so the
-                        // loopback lands on the owning region — an Unknown-platform loopback steps
-                        // no region post-#682, silently killing the offer's notification/TTS.
-                        targetPlatform = effect.platform,
-                        payload = ObservationPayload.EvaluationResult(
-                            action = result.action.name,
-                            offerHash = effect.offerHash,
-                            evaluation = result,
-                        ),
-                    )
-                )
-            }
+            // #1729: ONE pipeline for every offer. The trip distance resolves by the basis its rule declared (parsed
+            // miles now, or after the store leg's bounded wait), then [emitEvaluation] runs the unchanged evaluator.
+            is AppEffect.EvaluateOffer -> offerDistance.resolve(engineScope, effect, recovering) { trip -> emitEvaluation(effect, trip) }
 
             is AppEffect.PostOfferNotification -> {
                 // The bubble can't auto-expand from the background (#110 field test), so surface the
@@ -596,6 +463,22 @@ class SideEffectEngine @Inject constructor(
                 )
             )
         }
+    }
+
+    /**
+     * The evaluate-and-emit every offer ends in (#1729): the config read after the first load (#436; an offer arriving
+     * before it WAITS for real economics), the offer's own platform's economy (#588), the unchanged evaluator, then the
+     * loopback stamped with the offer's platform (#438 8a: an Unknown-platform loopback steps no region) and its hash.
+     */
+    private suspend fun emitEvaluation(effect: AppEffect.EvaluateOffer, trip: ResolvedTrip) {
+        val config = strategyRepository.evaluationConfig.filterNotNull().first()
+        val result = offerEvaluator.evaluate(trip.offer, config.forPlatform(effect.platform))
+        _events.emit(
+            Observation.Loopback(
+                timestamp = clock.millis(), effect = Observation.Loopback.EFFECT_OFFER_EVALUATED, targetPlatform = effect.platform,
+                payload = ObservationPayload.EvaluationResult(result.action.name, effect.offerHash, result, trip.instanceKey),
+            ),
+        )
     }
 
     // =========================================================================
@@ -693,21 +576,6 @@ class SideEffectEngine @Inject constructor(
             stillAllowed = { strategyRepository.evidenceConfig.value.allows(effect.category) },
         )
         return true
-    }
-
-    /**
-     * Record a throttle stamp, pruning stale entries first (#436): the map
-     * gains a key per offer/action and previously grew unboundedly over a
-     * long session. Entries older than [THROTTLE_ENTRY_TTL_MS] (≥ any
-     * declared throttle window) can never gate again — drop them once the
-     * map is past [THROTTLE_MAP_PRUNE_THRESHOLD].
-     */
-    private fun stampThrottle(key: String, now: Long) {
-        if (actionLastFiredAt.size > THROTTLE_MAP_PRUNE_THRESHOLD) {
-            val cutoff = now - THROTTLE_ENTRY_TTL_MS
-            actionLastFiredAt.entries.removeIf { it.value < cutoff }
-        }
-        actionLastFiredAt[key] = now
     }
 
     private fun bubbleFromArgs(args: Map<String, String>) {
@@ -857,10 +725,6 @@ class SideEffectEngine @Inject constructor(
         is AppEffect.CaptureScreenshot,
         is AppEffect.PerformRuleAction,
         is AppEffect.RequestEffect,
-        is AppEffect.StartOdometer,
-        is AppEffect.StopOdometer,
-        is AppEffect.PauseOdometer,
-        is AppEffect.ResumeOdometer,
         is AppEffect.RecordShopRate,
         is AppEffect.RecordItemsPerUnitRatio,
         is AppEffect.StartSession,
@@ -869,6 +733,8 @@ class SideEffectEngine @Inject constructor(
         is AppEffect.SpeakOffer,
         is AppEffect.PostOfferChat,
         is AppEffect.PostOfferNotification,
+        // #1056: a restarted process has an empty frame gate, so a replayed resume has nothing to re-admit.
+        is AppEffect.ReadmitScreen,
         -> true
         else -> false
     }

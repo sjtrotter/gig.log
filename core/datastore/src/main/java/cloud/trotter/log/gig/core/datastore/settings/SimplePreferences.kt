@@ -24,7 +24,6 @@ fun <S : Any> optional(): Codec<S?, S> = Codec({ it }, { it })
 
 object SimplePrefs {
     val odometerPrompts = Pref(booleanPreferencesKey("odometer_prompts"), true, scalar<Boolean>())
-    val analyticsShowMore = Pref(booleanPreferencesKey("analytics_show_more"), false, scalar<Boolean>())
 
     // Driving / glance mode (#318) — bumps the HUD's LocalGlance multiplier.
     val glanceMode = Pref(booleanPreferencesKey("glance_mode"), false, scalar<Boolean>())
@@ -38,4 +37,10 @@ object SimplePrefs {
     // Absent/null ⇒ follow the system locale; present ⇒ force that language for both the
     // engine voice and the spoken word resolution.
     val ttsLanguageTag = Pref(stringPreferencesKey("tts_language_tag"), null, optional<String>())
+
+    /**
+     * #1729: "Store distance lookup". Off on a new install and on an update. Read and written only through
+     * `StoreLegSwitch` (`:core:data`), which closes before a write that turns it off lands.
+     */
+    val storeLegLookup = Pref(booleanPreferencesKey("store_leg_lookup"), false, scalar<Boolean>())
 }

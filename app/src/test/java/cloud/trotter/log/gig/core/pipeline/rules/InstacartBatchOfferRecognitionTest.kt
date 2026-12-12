@@ -34,7 +34,8 @@ import java.io.File
 /**
  * #1712 — Instacart's batch offer, recognized and parsed from the batch detail sheet (`instacart.screen.batch_offer`,
  * `matchers/rules-unbound/instacart.json5`, debug build only), pinned against the five fielded batches
- * (`snapshots/batch_offer/`: no tip, whole-dollar tip, cents tip, deliver-only, and first and settled frames).
+ * (`snapshots/batch_offer/`: no tip, whole-dollar tip, cents tip, deliver-only, and first and settled frames), plus
+ * #1732's sixth, whose total renders whole-dollar ("$15").
  *
  * - The sheet's id alone never matches: the empty `batch_acceptance_sheet` outlives the visit on list and offline
  *   frames. It takes "Accept" inside that sheet.
@@ -198,6 +199,32 @@ class InstacartBatchOfferRecognitionTest {
     }
 
     @Test
+    fun `a whole-dollar total reads as that many dollars and hashes like the same total with cents`() {
+        // #1732: the sheet drew the total as "$15". The cents-only pattern read no pay, the card and voice said "Pay
+        // unknown", and the hash was built around a null.
+        val node = batch(WHOLE_DOLLAR)
+        assertEquals(BATCH_ID, match(node)?.ruleId)
+        val whole = offer(node)
+        assertEquals(15.0, whole.payAmount!!, 0.0)
+        assertNotNull(whole.offerHash)
+        fun text(to: String) = node.rewrite { if (it.text == "\$15") it.copy(text = to) else it }
+        assertEquals("\$15 and \$15.00 are one total", whole.offerHash, offer(text("\$15.00")).offerHash)
+        assertNotEquals("\$15 and \$16 are two", whole.offerHash, offer(text("\$16")).offerHash)
+        assertNotEquals("\$15 and \$15.01 are two", whole.offerHash, offer(text("\$15.01")).offerHash)
+    }
+
+    @Test
+    fun `the earnings and tip line never becomes pay, with or without cents in the total`() {
+        // "$11.23 batch earnings + $3.77 tip" sits under the total; the pattern is anchored to the whole node, so with the
+        // total gone pay is null rather than a figure lifted from that line.
+        val node = batch(WHOLE_DOLLAR)
+        assertTrue("precondition: the split line is on the frame",
+            node.findAll { it.text?.contains("batch earnings") == true }.isNotEmpty())
+        val noTotal = node.rewrite { if (it.text == "\$15") it.copy(text = "Total") else it }
+        assertNull(offer(noTotal).payAmount)
+    }
+
+    @Test
     fun `every batch evaluates from the evaluator's own minutes`() {
         val evaluator = OfferEvaluator()
         val config = EvaluationConfig().forPlatform(Platform.Instacart)
@@ -213,6 +240,88 @@ class InstacartBatchOfferRecognitionTest {
                     evaluation.pricedBasePickupMinutes!!, evaluation.handlingMinutes!!, 1e-9)
             }
         }
+    }
+
+    private fun leg(node: UiNode) = (observe(node).parsed as ParsedFields.OfferFields).pickupLeg
+
+    @Test
+    fun `the batch declares a delivery-leg basis and reads the store's address from the titled pin (#1729)`() {
+        val expected = mapOf(
+            BATCH1_SETTLED to "300 Sample St", BATCH2_SETTLED to "700 Sample St", BATCH3 to "600 Sample St",
+            BATCH4 to "1000 Sample St", BATCH5_SETTLED to "700 Sample St",
+        )
+        for ((hash, address) in expected) {
+            assertEquals(hash, address, leg(batch(hash))?.address?.value)
+        }
+        for (hash in listOf(BATCH1_FIRST, BATCH2_FIRST, BATCH5_FIRST)) {
+            val first = leg(batch(hash))
+            assertNotNull("$hash: a delivery-leg offer has a leg before its pin draws", first)
+            assertNull("$hash: the first frame draws no address", first?.address)
+        }
+        assertNull("a masked description is not an address", leg(batch(WHOLE_DOLLAR))?.address)
+        assertNotNull(leg(batch(WHOLE_DOLLAR)))
+    }
+
+    @Test
+    fun `two titled pins send nothing, and the address never moves the hash (#1729)`() {
+        val node = batch(BATCH2_SETTLED)
+        val second = node.rewrite { n ->
+            if (n.contentDescription == "Map Marker") n.copy(contentDescription = "900 Sample St") else n
+        }
+        assertTrue("precondition: two titled pins", second.findAll { it.contentDescription?.endsWith("Sample St") == true }.size == 2)
+        val ambiguous = leg(second)
+        assertNull(ambiguous?.address)
+        assertTrue(ambiguous!!.ambiguous)
+        assertEquals(offer(node).offerHash, offer(second).offerHash)
+    }
+
+    @Test
+    fun `the address is read only inside the map, and a frame without the map reads none (#1729)`() {
+        val node = batch(BATCH2_SETTLED)
+        // An address-shaped pin outside the map, and none inside it: nothing is read.
+        val noPinInMap = node.rewrite { n ->
+            if (n.contentDescription?.endsWith("Sample St") == true) n.copy(contentDescription = "Map Marker") else n
+        }
+        val decoy = noPinInMap.copy(
+            children = listOf(UiNode(className = "android.view.View", isClickable = true, contentDescription = "900 Sample St")) +
+                noPinInMap.children,
+        ).restoreParents()
+        assertEquals(BATCH_ID, match(decoy)?.ruleId)
+        assertNull("a pin outside the map is never the store", leg(decoy)?.address)
+
+        // No map at all, the decoy still on screen: the optional bind is absent, so the address is dropped.
+        val noMap = decoy.rewrite { n ->
+            if (n.viewIdResourceName?.endsWith("lfw_map") == true) n.copy(viewIdResourceName = null) else n
+        }
+        assertTrue("precondition: no map", noMap.findAll { it.viewIdResourceName?.endsWith("lfw_map") == true }.isEmpty())
+        assertEquals("the offer is still recognized", BATCH_ID, match(noMap)?.ruleId)
+        assertNotNull(leg(noMap))
+        assertNull("no scope, no address", leg(noMap)?.address)
+        assertEquals(offer(node).offerHash, offer(noMap).offerHash)
+
+        // The real pin, back inside the map, beside the decoy: only the map's is read.
+        val withDecoy = node.copy(
+            children = listOf(UiNode(className = "android.view.View", isClickable = true, contentDescription = "900 Sample St")) +
+                node.children,
+        ).restoreParents()
+        assertEquals("700 Sample St", leg(withDecoy)?.address?.value)
+    }
+
+    @Test
+    fun `no other platform's offer carries a store leg (#1729)`() {
+        var offers = 0
+        val base = File("src/test/resources/snapshots")
+        val dirs = base.listFiles { f -> f.isDirectory && f.name !in setOf("INBOX", "UNKNOWN", "SENSITIVE") }.orEmpty()
+        for (dir in dirs) {
+            for ((name, node, _) in TestResourceLoader.loadSnapshots("snapshots/${dir.name}")) {
+                val result = TestRulesetFactory.screenRuleset.matchFirst(node) ?: continue
+                if (result.shape != "offer" || result.ruleId.startsWith("instacart.")) continue
+                val fields = ParsedFieldsFactory.create(result.shape, result.fields) as? ParsedFields.OfferFields ?: continue
+                offers++
+                assertNull("${dir.name}/$name (${result.ruleId})", fields.pickupLeg)
+            }
+        }
+        assertTrue("vacuity: DoorDash and Uber offers were checked ($offers)", offers >= 10)
     }
 
     @Test
@@ -307,6 +416,7 @@ class InstacartBatchOfferRecognitionTest {
         const val BATCH4 = "ae6580"
         const val BATCH5_FIRST = "ecf93d"
         const val BATCH5_SETTLED = "1d06bd"
+        const val WHOLE_DOLLAR = "5381ba"
         const val ACCOUNT_MENU = "03af8e"
 
         val BATCH_FRAMES = listOf(BATCH1_FIRST, BATCH1_SETTLED, BATCH2_FIRST, BATCH2_SETTLED, BATCH3, BATCH4, BATCH5_FIRST, BATCH5_SETTLED)
@@ -321,6 +431,7 @@ class InstacartBatchOfferRecognitionTest {
             BATCH4 to Expected(14.10, 1.9, OrderType.SHOP_FOR_ITEMS, items = 3),
             BATCH5_FIRST to Expected(18.73, 13.9, OrderType.PICKUP),
             BATCH5_SETTLED to Expected(18.73, 13.9, OrderType.PICKUP),
+            WHOLE_DOLLAR to Expected(15.0, 16.8, OrderType.SHOP_FOR_ITEMS, items = 2),
         )
 
         val ONLINE_FRAMES = listOf("f09216", "3e1dd9", "06ea19", "70174b", "0c64a6", "e9281c", "d3280f", "5ec89b", "fc63ec", "e508d7")

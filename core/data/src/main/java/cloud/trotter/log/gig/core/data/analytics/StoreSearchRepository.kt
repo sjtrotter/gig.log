@@ -56,7 +56,7 @@ class StoreSearchRepository @Inject constructor(
             storeSearchDao.pickupsForSessions(ids),
             storeSearchDao.deliveriesForSessions(ids),
         ) { offerRows, pickupRows, deliveryRows ->
-            val offers = offerRows.groupBy({ it.sessionId }, { it.toTimeline() })
+            val offers = offerRows.groupBy({ it.offer.sessionId }, { it.toTimeline() })
             val pickups = pickupRows.groupBy({ it.sessionId }, { it.toTimeline() })
             val deliveries = deliveryRows.groupBy({ it.sessionId }, { it.toTimeline() })
             shifts.mapNotNull { shift ->

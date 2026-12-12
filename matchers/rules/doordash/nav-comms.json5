@@ -186,6 +186,30 @@
       "comment": "#1160 review XX2: the chat LIST renders one row per conversation — `tvTitle` is the customer's name and `tvLastMessage` their own last message — and this rule shipped with no redact, so on a RECOGNIZED frame both reached the debug envelope raw (the runtime id backstop is UNKNOWN-only by design). `tvTitle` masks through `normalize: customerName` so its hex matches the persisted customerNameHash and the conversation title (`chat_conversation`); the preview is free customer text, masked plain. Recognize-only rule: redact without parse is legal and the parse goldens are untouched.",
       "redact": [
         {
+          "comment": "#1228: any node with the live editable flag is a text input, including a Compose field that reports a generic class. The input entries come first and own their subtree (`maskSubtree`): an input that draws its draft in a child node masks whole, and no later entry is evaluated inside it.",
+          "find": { "isEditable": true },
+          "plainMask": true,
+          "maskSubtree": true
+        },
+        {
+          "comment": "#919: the compose box's draft is the dasher's own free text — masked plain on the recognized surface (the UNKNOWN path has the runtime id + class scrub).",
+          "find": { "hasIdSuffix": "message_input" },
+          "plainMask": true,
+          "maskSubtree": true
+        },
+        {
+          "comment": "#919 (Astra P2): the same box when it renders id-less — any EditText-class node on this recognized surface is user-authored text, masked plain. Mirrors the UNKNOWN path's class rule so a recognized chat frame is never the weaker one.",
+          "find": { "hasClassNameEndsWith": "EditText" },
+          "plainMask": true,
+          "maskSubtree": true
+        },
+        {
+          "comment": "#919 (Astra r2): the other framework input class the runtime `isTextInput` accepts.",
+          "find": { "hasClassNameEndsWith": "AutoCompleteTextView" },
+          "plainMask": true,
+          "maskSubtree": true
+        },
+        {
           "find": {
             "hasIdSuffix": "tvTitle"
           },
@@ -195,21 +219,6 @@
           "find": {
             "hasIdSuffix": "tvLastMessage"
           },
-          "plainMask": true
-        },
-        {
-          "comment": "#919: the compose box's draft is the dasher's own free text — masked plain on the recognized surface (the UNKNOWN path has the runtime id + class scrub).",
-          "find": { "hasIdSuffix": "message_input" },
-          "plainMask": true
-        },
-        {
-          "comment": "#919 (Astra P2): the same box when it renders id-less — any EditText-class node on this recognized surface is user-authored text, masked plain. Mirrors the UNKNOWN path's class rule so a recognized chat frame is never the weaker one.",
-          "find": { "hasClassNameEndsWith": "EditText" },
-          "plainMask": true
-        },
-        {
-          "comment": "#919 (Astra r2): the other framework input class the runtime `isTextInput` accepts.",
-          "find": { "hasClassNameEndsWith": "AutoCompleteTextView" },
           "plainMask": true
         }
       ],
@@ -230,6 +239,30 @@
       "priority": 89,
       "comment": "#745: the chat nav-bar title IS the customer name → normalize so its mask hex matches the canonical-key customerNameHash the delivery surfaces persist (one customer masks identically across chat + dropoff). The message bodies are free customer text, not a name to join on — masked whole, un-normalized (canonicalizing a sentence would be meaningless).",
       "redact": [
+        {
+          "comment": "#1228: any node with the live editable flag is a text input, including a Compose field that reports a generic class. The input entries come first and own their subtree (`maskSubtree`): an input that draws its draft in a child node masks whole, and no later entry is evaluated inside it.",
+          "find": { "isEditable": true },
+          "plainMask": true,
+          "maskSubtree": true
+        },
+        {
+          "comment": "#919: the compose box's draft is the dasher's own free text — masked plain on the recognized surface (the UNKNOWN path has the runtime id + class scrub).",
+          "find": { "hasIdSuffix": "message_input" },
+          "plainMask": true,
+          "maskSubtree": true
+        },
+        {
+          "comment": "#919 (Astra P2): the same box when it renders id-less — any EditText-class node on this recognized surface is user-authored text, masked plain. Mirrors the UNKNOWN path's class rule so a recognized chat frame is never the weaker one.",
+          "find": { "hasClassNameEndsWith": "EditText" },
+          "plainMask": true,
+          "maskSubtree": true
+        },
+        {
+          "comment": "#919 (Astra r2): the other framework input class the runtime `isTextInput` accepts.",
+          "find": { "hasClassNameEndsWith": "AutoCompleteTextView" },
+          "plainMask": true,
+          "maskSubtree": true
+        },
         {
           "find": {
             "hasIdSuffix": "textView_navBar_title"
@@ -262,21 +295,6 @@
           "find": {
             "hasIdSuffix": "tvLastMessage"
           },
-          "plainMask": true
-        },
-        {
-          "comment": "#919: the compose box's draft is the dasher's own free text — masked plain on the recognized surface (the UNKNOWN path has the runtime id + class scrub).",
-          "find": { "hasIdSuffix": "message_input" },
-          "plainMask": true
-        },
-        {
-          "comment": "#919 (Astra P2): the same box when it renders id-less — any EditText-class node on this recognized surface is user-authored text, masked plain. Mirrors the UNKNOWN path's class rule so a recognized chat frame is never the weaker one.",
-          "find": { "hasClassNameEndsWith": "EditText" },
-          "plainMask": true
-        },
-        {
-          "comment": "#919 (Astra r2): the other framework input class the runtime `isTextInput` accepts.",
-          "find": { "hasClassNameEndsWith": "AutoCompleteTextView" },
           "plainMask": true
         }
       ],

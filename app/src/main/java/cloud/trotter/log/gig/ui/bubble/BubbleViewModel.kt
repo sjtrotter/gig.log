@@ -34,9 +34,7 @@ import cloud.trotter.log.gig.domain.model.bubble.BubbleSessionMode
 import cloud.trotter.log.gig.domain.model.event.AppEvent
 import cloud.trotter.log.gig.domain.model.event.AppEventType
 import cloud.trotter.log.gig.domain.model.event.payload.SessionStartPayload
-import cloud.trotter.log.gig.domain.model.vehicle.DashVehicles
 import cloud.trotter.log.gig.domain.model.vehicle.FuelType
-import cloud.trotter.log.gig.domain.model.vehicle.Vehicle
 import cloud.trotter.log.gig.domain.model.vehicle.VehicleOdometerReading
 import cloud.trotter.log.gig.domain.state.AppState
 import cloud.trotter.log.gig.domain.state.OfferIntent
@@ -78,6 +76,8 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import cloud.trotter.log.gig.state.vehicle.VehicleSwapLock
+import cloud.trotter.log.gig.state.effects.EngineHealth
+import cloud.trotter.log.gig.state.health.RecorderHealth
 import cloud.trotter.log.gig.feature.bubble.hud.vehicle.*
 import javax.inject.Inject
 
@@ -101,14 +101,23 @@ class BubbleViewModel @Inject constructor(
     dashVehicleRepository: DashVehicleRepository,
     private val clock: Clock,
     private val vehicleSwapLock: VehicleSwapLock,
+    private val recorderHealth: RecorderHealth = RecorderHealth.RECORDING,
 ) : ViewModel() {
+
+    /** #917: true while the effect engine is stalled or stopped; read straight from the engine, never via its queue. */
+    val recorderStopped: StateFlow<Boolean> = recorderHealth.health
+        .map { it != EngineHealth.HEALTHY }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), recorderHealth.health.value != EngineHealth.HEALTHY)
+
+    /** #917: the HUD's Restart app. */
+    fun restartApp() = recorderHealth.restart()
 
     internal val expenseActions = ExpenseActions(viewModelScope, ledgerRepository, clock)
     internal val goalActions = GoalActions(viewModelScope, appPreferencesRepository)
     internal fun recentLabels(category: cloud.trotter.log.gig.domain.analytics.ExpenseCategory) =
         ledgerRepository.recentLabels(category)
-    /** The one expense owner rule: the active dash, else none. */
-    internal fun expenseOwner() = focusedRegion.value?.session?.sessionId
+    /** The shown shift owns an entry ([entryOwner]), else none. */
+    internal fun expenseOwner() = entryOwner(focusedRegion.value)
 
     internal val cashTipActions = CashTipActions(viewModelScope, correctionRepository, analyticsRepository, clock)
     internal val projectionWatermark get() = analyticsRepository.projectionWatermark
@@ -209,7 +218,7 @@ class BubbleViewModel @Inject constructor(
 
     // Which platform the bubble is currently showing — the switcher's pick when one is in effect,
     // otherwise the last-active platform (the pre-#867 behavior). Everything platform-scoped
-    // (status badge, mode cards, session earnings, chat, cards) hangs off this ONE value.
+    // (the HUD head, session earnings, chat, cards) hangs off this ONE value.
     val focusedPlatform = presentation
         .map { it.displayedPlatform }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
@@ -218,16 +227,6 @@ class BubbleViewModel @Inject constructor(
     val switchablePlatforms = presentation
         .map { it.switchablePlatforms }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    /**
-     * The displayed platform's badge for the chat header — non-null only while ≥2 dashes are live,
-     * which is when the identity is ambiguous. Same gate as the per-card chips.
-     */
-    val displayedPlatformLabel = presentation
-        .map { pres ->
-            pres.displayedPlatform?.shortName?.takeIf { pres.labelsVisible && it.isNotBlank() }
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     /**
      * The switcher intent (UDF: the UI dispatches, the ViewModel owns the state). Re-picking the
@@ -259,17 +258,9 @@ class BubbleViewModel @Inject constructor(
         platform?.let { state.regions.platforms[it] }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    private val dashVehicle: StateFlow<Vehicle?> = combine(focusedRegion, stamps, garage) { region, stamps, garage ->
-        val id = DashVehicles.perDash(stamps).firstOrNull { it.sessionId == region?.session?.sessionId }?.vehicleId
-            ?: return@combine null
-        garage?.takeIf { it.readable }?.vehicles?.firstOrNull { it.id == id }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
-
-    val vehicleChip: StateFlow<VehicleChipModel?> = combine(garage, dashVehicle, focusedRegion) { garage, vehicle, region ->
-        VehicleChipMapper.map(garage?.let {
-            VehicleChipInput(it.active, vehicle, region?.session != null, it.vehicles, it.readable)
-        })
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    /** The shown shift's vehicle chip; the rule is [expenseVehicleChip], which Spending's entry reads too. */
+    val vehicleChip: StateFlow<VehicleChipModel?> = combine(garage, stamps, focusedRegion) { g, s, r -> expenseVehicleChip(g, s, r) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     /**
      * Messages scoped to the DISPLAYED dash session (#867 — it was the *active* one).

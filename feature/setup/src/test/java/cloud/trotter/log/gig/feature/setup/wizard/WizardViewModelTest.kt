@@ -16,8 +16,11 @@ import cloud.trotter.log.gig.core.data.fuel.FuelPriceRepository
 import cloud.trotter.log.gig.domain.evaluation.EconomyField
 import cloud.trotter.log.gig.feature.setup.wizard.model.SaveFailure
 import cloud.trotter.log.gig.feature.setup.wizard.model.SaveStatus
+import cloud.trotter.log.gig.feature.setup.wizard.model.VehicleSaveChoice
+import cloud.trotter.log.gig.domain.config.OfferStrategy
+import cloud.trotter.log.gig.domain.evaluation.MetricType
+import cloud.trotter.log.gig.domain.evaluation.ScoringRule
 import cloud.trotter.log.gig.feature.setup.wizard.model.WizardStep
-import cloud.trotter.log.gig.domain.evaluation.VehicleEconomyInputs
 import cloud.trotter.log.gig.domain.evaluation.UserEconomy
 import cloud.trotter.log.gig.domain.model.vehicle.FuelType
 import cloud.trotter.log.gig.domain.model.vehicle.VehicleClass
@@ -207,7 +210,7 @@ class WizardViewModelTest {
         stubRepositories()
         whenever(appPreferencesRepository.vehicleLookupAllowed).thenReturn(flowOf(true))
         whenever(appPreferencesRepository.userEconomy)
-            .thenReturn(flowOf(UserEconomy(vehicleClass = VehicleClass.E_BIKE)))
+            .thenReturn(flowOf(UserEconomy(vehicleProfile = EBike())))
         val viewModel = WizardViewModel(
             strategyRepository, appPreferencesRepository, appStateRepository,
             vehicleRepository, gasPriceRepository, garageRepository, rulesFeedSwitch,
@@ -737,8 +740,7 @@ class WizardViewModelTest {
             wear = WearProfile(tireSetCost = 950.0), fixed = FixedCosts(false, insuranceDeltaPerMonth = 35.0)))
         whenever(garageRepository.garage).thenReturn(flowOf(Garage(listOf(active), active.id, true)))
         val shared = cloud.trotter.log.gig.domain.evaluation.SharedEconomy()
-        whenever(appPreferencesRepository.userEconomy).thenReturn(flowOf(UserEconomy.from(
-            VehicleEconomyInputs.from(active.profile, shared), shared)))
+        whenever(appPreferencesRepository.userEconomy).thenReturn(flowOf(UserEconomy.from(active.profile, shared)))
         val vm = WizardViewModel(strategyRepository, appPreferencesRepository, appStateRepository,
             vehicleRepository, gasPriceRepository, garageRepository, rulesFeedSwitch)
         testScheduler.advanceUntilIdle()
@@ -747,7 +749,7 @@ class WizardViewModelTest {
         vm.vehicleDraft.updateVehicleType(VehicleType.CAR)
         assertEquals(before, vm.state.value)
         assertEquals(vehicleBefore, vm.vehicleDraft.state.value)
-        vm.save()
+        vm.save(VehicleSaveChoice.Update(active.id))
         testScheduler.advanceUntilIdle()
         val saved = argumentCaptor<VehicleProfile>()
         verify(garageRepository).updateProfile(eq(active.id), saved.capture())
@@ -765,8 +767,7 @@ class WizardViewModelTest {
             wear = WearProfile(tireSetCost = 900.0)))
         whenever(garageRepository.garage).thenReturn(flowOf(Garage(listOf(active), active.id, true)))
         val shared = cloud.trotter.log.gig.domain.evaluation.SharedEconomy()
-        whenever(appPreferencesRepository.userEconomy).thenReturn(flowOf(UserEconomy.from(
-            VehicleEconomyInputs.from(active.profile, shared), shared)))
+        whenever(appPreferencesRepository.userEconomy).thenReturn(flowOf(UserEconomy.from(active.profile, shared)))
         val vm = WizardViewModel(strategyRepository, appPreferencesRepository, appStateRepository,
             vehicleRepository, gasPriceRepository, garageRepository, rulesFeedSwitch)
         testScheduler.advanceUntilIdle()
@@ -778,7 +779,7 @@ class WizardViewModelTest {
         assertNull(state.toVehicleProfile(vehicle).wear.tireLifetimeMi)
         assertEquals(900.0, state.toVehicleProfile(vehicle).wear.tireSetCost)
         assertEquals(VehiclePresets.cars.getValue(GasCarClass.SUV).wear.tireLifetimeMi!!,
-            state.toUserEconomy(vehicle).tireLifetimeMi, 0.0)
+            state.toUserEconomy(vehicle).wear.tireLifetimeMi!!, 0.0)
     }
 
     @Test
@@ -804,8 +805,10 @@ class WizardViewModelTest {
         vm.vehicleDraft.updateVehicleType(VehicleType.BICYCLE)
         vm.save()
         testScheduler.advanceUntilIdle()
+        // A second save of the same setup writes the vehicle the first one added (#1474).
         val bicycle = argumentCaptor<VehicleProfile>()
-        verify(garageRepository).addVehicle(isNull(), any(), bicycle.capture(), any())
+        verify(garageRepository).updateProfile(eq("new-id"), bicycle.capture())
+        verify(garageRepository, org.mockito.kotlin.never()).addVehicle(anyOrNull(), any(), any(), any())
         assertTrue(bicycle.firstValue is Bicycle)
         assertNull(bicycle.firstValue.gasMpg)
     }
@@ -834,7 +837,7 @@ class WizardViewModelTest {
         viewModel.vehicleDraft.updateVehicleClass(VehicleClass.SUV)
         viewModel.vehicleDraft.updateEstimatedMpg(28f)
         viewModel.updateFuelType(FuelType.PREMIUM)
-        viewModel.save()
+        viewModel.save(VehicleSaveChoice.Update(active.id))
         testScheduler.advanceUntilIdle()
 
         val profile = argumentCaptor<VehicleProfile>()
@@ -878,7 +881,7 @@ class WizardViewModelTest {
         viewModel.vehicleDraft.updateEstimatedMpg(28f)
         viewModel.updateFuelType(FuelType.PREMIUM)
         viewModel.updateTireCost(720.0); viewModel.updateTireLifetime(48_000.0)
-        viewModel.save()
+        viewModel.save(VehicleSaveChoice.Update(first.id))
         saving.await()
         garage.value = garage.value.copy(activeId = second.id)
         resume.complete(Unit)
@@ -947,27 +950,51 @@ class WizardViewModelTest {
         verify(appStateRepository).setFirstRunComplete()
     }
 
+    /** #1474: a re-run never writes a vehicle, or switches the active one, before the dasher picks which. */
     @Test
-    fun `save targets the vehicle active when save starts`() = runTest {
+    fun `a re-run with an active vehicle saves nothing without a vehicle choice`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         stubRepositories()
         val first = Vehicle("first-id", "First", 1L)
-        val second = Vehicle("second-id", "Second", 2L)
-        whenever(garageRepository.garage).thenReturn(flowOf(Garage(listOf(first, second), first.id, true)))
+        whenever(garageRepository.garage).thenReturn(flowOf(Garage(listOf(first), first.id, true)))
         val viewModel = WizardViewModel(
             strategyRepository, appPreferencesRepository, appStateRepository,
             vehicleRepository, gasPriceRepository, garageRepository, rulesFeedSwitch,
         )
         testScheduler.advanceUntilIdle()
-        whenever(garageRepository.garage).thenReturn(flowOf(Garage(listOf(first, second), second.id, true)))
+        assertEquals(first, viewModel.activeVehicle.value)
 
         viewModel.save()
         testScheduler.advanceUntilIdle()
 
-        verify(garageRepository).updateProfile(eq(second.id), any<VehicleProfile>())
-        verify(garageRepository, org.mockito.kotlin.never()).updateProfile(eq(first.id), any<VehicleProfile>())
-        verify(garageRepository, org.mockito.kotlin.never()).addVehicle(isNull(), any(), any(), any())
-        verify(appStateRepository).setFirstRunComplete()
+        assertEquals(SaveStatus.Idle, viewModel.saveStatus.value)
+        verify(garageRepository, org.mockito.kotlin.never()).addVehicle(anyOrNull(), any(), any(), any())
+        verify(garageRepository, org.mockito.kotlin.never()).updateProfile(any(), any<VehicleProfile>())
+        verify(strategyRepository, org.mockito.kotlin.never()).updateRules(any())
+        verify(appStateRepository, org.mockito.kotlin.never()).setFirstRunComplete()
+    }
+
+    /** #1474: "Update" writes the vehicle the dasher picked and adds nothing, whatever the identity in the draft. */
+    @Test
+    fun `Update writes the chosen vehicle even with a different identity`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        stubRepositories()
+        val old = Vehicle("old", "Original", 1, GasCar(year = "2020", make = "Honda", model = "Civic"))
+        whenever(garageRepository.garage).thenReturn(flowOf(Garage(listOf(old), old.id, true)))
+        val vm = WizardViewModel(strategyRepository, appPreferencesRepository, appStateRepository,
+            vehicleRepository, gasPriceRepository, garageRepository, rulesFeedSwitch)
+        testScheduler.advanceUntilIdle()
+        vm.vehicleDraft.load(vm.vehicleDraft.state.value.copy(year = "2021", make = "Toyota", model = "Corolla"))
+
+        vm.save(VehicleSaveChoice.Update(old.id))
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(SaveStatus.Saved, vm.saveStatus.value)
+        val profile = argumentCaptor<VehicleProfile>()
+        verify(garageRepository).updateProfile(eq(old.id), profile.capture())
+        assertEquals("Toyota", profile.firstValue.make)
+        verify(garageRepository, org.mockito.kotlin.never()).addVehicle(anyOrNull(), any(), any(), any())
+        verify(garageRepository, org.mockito.kotlin.never()).selectVehicle(any())
     }
 
     @Test
@@ -1006,7 +1033,7 @@ class WizardViewModelTest {
             vehicleRepository, gasPriceRepository, garageRepository, rulesFeedSwitch,
         )
         testScheduler.advanceUntilIdle()
-        viewModel.save()
+        viewModel.save(VehicleSaveChoice.Update(active.id))
         testScheduler.advanceUntilIdle()
         verify(appPreferencesRepository).mirrorUserSetEconomy(any())
         verify(appStateRepository).setFirstRunComplete()
@@ -1045,7 +1072,7 @@ class WizardViewModelTest {
         stubRepositories()
         val active = Vehicle("active", null, 1L, LegacyProfile(mpg = 0.0).toTyped())
         whenever(garageRepository.garage).thenReturn(flowOf(Garage(listOf(active), active.id, true)))
-        whenever(appPreferencesRepository.userEconomy).thenReturn(flowOf(UserEconomy(vehicleMpg = 32.0)))
+        whenever(appPreferencesRepository.userEconomy).thenReturn(flowOf(UserEconomy(vehicleProfile = GasCar(mpg = 32.0))))
         val viewModel = WizardViewModel(
             strategyRepository, appPreferencesRepository, appStateRepository,
             vehicleRepository, gasPriceRepository, garageRepository, rulesFeedSwitch,
@@ -1053,7 +1080,8 @@ class WizardViewModelTest {
         testScheduler.advanceUntilIdle()
         assertEquals(32f, viewModel.vehicleDraft.state.value.mpg, 0f)
     }
-    @Test fun `rerunning setup with a different type adds a new active vehicle and preserves the old identity`() = runTest {
+    /** #1474: "Add a new vehicle" adds and activates it, even with the same identity, and leaves the old one alone. */
+    @Test fun `Add new adds and activates a vehicle and leaves the old one as it was`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         stubRepositories()
         val old = Vehicle("old", "Original", 1, GasCar(year = "2020", make = "Honda", model = "Civic"))
@@ -1061,36 +1089,72 @@ class WizardViewModelTest {
         val vm = WizardViewModel(strategyRepository, appPreferencesRepository, appStateRepository,
             vehicleRepository, gasPriceRepository, garageRepository, rulesFeedSwitch)
         testScheduler.advanceUntilIdle()
-        vm.vehicleDraft.updateVehicleType(VehicleType.BICYCLE)
-        vm.save()
-        testScheduler.advanceUntilIdle()
-        verify(garageRepository).addVehicle(isNull(), any(), eq(Bicycle()),
-            eq(cloud.trotter.log.gig.core.data.vehicle.ActivateOn.ALWAYS))
-        verify(garageRepository, org.mockito.kotlin.never()).updateProfile(any(), any<VehicleProfile>())
-        assertEquals("2020", old.profile.year)
-        assertEquals("Honda", old.profile.make)
-        assertEquals("Civic", old.profile.model)
-    }
 
-    @Test fun `rerun with a different year make model adds instead of replacing identity`() = runTest {
-        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        stubRepositories()
-        val old = Vehicle("old", "Original", 1, GasCar(year = "2020", make = "Honda", model = "Civic"))
-        whenever(garageRepository.garage).thenReturn(flowOf(Garage(listOf(old), old.id, true)))
-        val vm = WizardViewModel(strategyRepository, appPreferencesRepository, appStateRepository,
-            vehicleRepository, gasPriceRepository, garageRepository, rulesFeedSwitch)
+        vm.save(VehicleSaveChoice.AddNew)
         testScheduler.advanceUntilIdle()
-        // The draft can select a different identity after opting into lookup.
-        vm.vehicleDraft.load(vm.vehicleDraft.state.value.copy(year = "2021", make = "Toyota", model = "Corolla"))
-        vm.save()
-        testScheduler.advanceUntilIdle()
+
+        assertEquals(SaveStatus.Saved, vm.saveStatus.value)
         val profile = argumentCaptor<VehicleProfile>()
         verify(garageRepository).addVehicle(isNull(), any(), profile.capture(),
             eq(cloud.trotter.log.gig.core.data.vehicle.ActivateOn.ALWAYS))
-        assertEquals("2021", profile.firstValue.year)
-        assertEquals("Toyota", profile.firstValue.make)
-        assertEquals("Corolla", profile.firstValue.model)
+        assertEquals("Honda", profile.firstValue.make)
+        assertEquals("Civic", profile.firstValue.model)
         verify(garageRepository, org.mockito.kotlin.never()).updateProfile(any(), any<VehicleProfile>())
+    }
+
+    /** #1474: a first run with an empty Garage asks nothing; the save adds a vehicle and makes it active. */
+    @Test fun `a first run with an empty garage adds and activates without a choice`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        stubRepositories()
+        val vm = WizardViewModel(strategyRepository, appPreferencesRepository, appStateRepository,
+            vehicleRepository, gasPriceRepository, garageRepository, rulesFeedSwitch)
+        testScheduler.advanceUntilIdle()
+        assertNull(vm.activeVehicle.value)
+
+        vm.save()
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(SaveStatus.Saved, vm.saveStatus.value)
+        verify(garageRepository).addVehicle(isNull(), any(), any(),
+            eq(cloud.trotter.log.gig.core.data.vehicle.ActivateOn.ALWAYS))
+        verify(garageRepository, org.mockito.kotlin.never()).updateProfile(any(), any<VehicleProfile>())
+    }
+
+    /** #1479: a re-run shows the choice the dasher saved, for both choices. */
+    @Test fun `the goal step loads the saved choice`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        stubRepositories()
+        val off = WizardViewModel(strategyRepository, appPreferencesRepository, appStateRepository,
+            vehicleRepository, gasPriceRepository, garageRepository, rulesFeedSwitch)
+        testScheduler.advanceUntilIdle()
+        assertEquals(OfferStrategy.CHERRY_PICKER, off.state.value.strategy)
+
+        whenever(strategyRepository.protectStatsMode).thenReturn(flowOf(true))
+        val on = WizardViewModel(strategyRepository, appPreferencesRepository, appStateRepository,
+            vehicleRepository, gasPriceRepository, garageRepository, rulesFeedSwitch)
+        testScheduler.advanceUntilIdle()
+        assertEquals(OfferStrategy.PROTECT_STATUS, on.state.value.strategy)
+    }
+
+    /** #1479: each goal choice saves something different, and both keep the targets on. */
+    @Test fun `each goal choice saves its own protect mode`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        stubRepositories()
+        val payout = ScoringRule.MetricRule(id = "payout", isEnabled = false, metricType = MetricType.PAYOUT, targetValue = 4f)
+        whenever(strategyRepository.scoringRules).thenReturn(flowOf(listOf(payout)))
+        for ((choice, protect) in listOf(OfferStrategy.CHERRY_PICKER to false, OfferStrategy.PROTECT_STATUS to true)) {
+            clearInvocations(strategyRepository)
+            val vm = WizardViewModel(strategyRepository, appPreferencesRepository, appStateRepository,
+                vehicleRepository, gasPriceRepository, garageRepository, rulesFeedSwitch)
+            testScheduler.advanceUntilIdle()
+            vm.updateStrategy(choice)
+            vm.save()
+            testScheduler.advanceUntilIdle()
+            verify(strategyRepository).setProtectStatsMode(protect)
+            val rules = argumentCaptor<List<ScoringRule>>()
+            verify(strategyRepository).updateRules(rules.capture())
+            assertTrue((rules.firstValue.single() as ScoringRule.MetricRule).isEnabled)
+        }
     }
 
 }

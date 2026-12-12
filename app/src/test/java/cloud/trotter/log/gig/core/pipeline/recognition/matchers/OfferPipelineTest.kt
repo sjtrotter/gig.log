@@ -15,8 +15,7 @@ import cloud.trotter.log.gig.domain.evaluation.OfferEvaluation
 import cloud.trotter.log.gig.domain.evaluation.OfferEvaluator
 import cloud.trotter.log.gig.domain.evaluation.OfferQuality
 import cloud.trotter.log.gig.domain.evaluation.ScoringRule
-import cloud.trotter.log.gig.domain.evaluation.UserEconomy
-import cloud.trotter.log.gig.domain.model.vehicle.VehicleClass
+import cloud.trotter.log.gig.domain.evaluation.TestEconomies
 import cloud.trotter.log.gig.domain.state.ParsedFields
 import cloud.trotter.log.gig.domain.state.Platform
 import cloud.trotter.log.gig.test.util.TestResourceLoader
@@ -70,28 +69,21 @@ class OfferPipelineTest(private val case: PipelineTestCase) {
 
         /** Zero-cost economy — isolates the recognition/parse wiring from fuel-cost arithmetic
          *  (already exhaustively covered by Layer 1's fuel-cost test section). */
-        private val zeroCostEconomy = UserEconomy(vehicleClass = VehicleClass.E_BIKE)
+        private val zeroCostEconomy = TestEconomies.costFree()
 
         /**
-         * A SEDAN economy with ONLY fuel cost non-zero (35 mpg @ $3.50/gal → $0.10/mi; every other
-         * maintenance/depreciation/fixed-cost field defaults to 0.0 per [UserEconomy]'s own
-         * domain-construction defaults — see its KDoc: "production paths populate these from the
-         * VehicleClass preset via the repository", so a bare `UserEconomy(vehicleClass = SEDAN, ...)`
-         * stays cost-free except what's set here). Used by cases that want to prove the pipeline
-         * carries real per-mile cost through to `netPayAmount`/`dollarsPerMile`.
+         * A sedan economy with ONLY fuel cost non-zero (35 mpg @ $3.50/gal → $0.10/mi; the vehicle's
+         * parts are set to cost nothing, see [TestEconomies.partFreeCar]). Used by cases that want to
+         * prove the pipeline carries real per-mile cost through to `netPayAmount`/`dollarsPerMile`.
          */
-        private val fuelOnlyEconomy = UserEconomy(
-            vehicleClass = VehicleClass.SEDAN,
-            vehicleMpg = 35.0,
-            gasPricePerGallon = 3.50,
-        )
+        private val fuelOnlyEconomy = TestEconomies.fuelOnly(mpg = 35.0, gasPricePerGallon = 3.50)
 
         /**
          * Case 1 — plain single PICKUP delivery (Peter Piper Pizza). Golden parse output:
          * payAmount=9.78, distanceMiles=9.6, itemCount=0, orders=[PICKUP "Peter Piper Pizza"].
          *
          * Hand-check (zero-cost economy, single PAYOUT rule @ $6.00):
-         *   netPay = grossPay - dist * 0 = 9.78 (E_BIKE burns no fuel)
+         *   netPay = grossPay - dist * 0 = 9.78 (the zero-cost economy has no running cost)
          *   dpm = 9.78 / 9.6 = 1.01875
          *   handling = basePickupMinutes = 7.0 (not a shop leg → flat base)
          *   estMinutes = dist*2.5 + 7.0 = 24.0 + 7.0 = 31.0 → estHours = 31/60

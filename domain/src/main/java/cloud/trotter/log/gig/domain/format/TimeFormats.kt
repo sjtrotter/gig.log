@@ -156,6 +156,13 @@ fun hourRangeLabel(
     }
 }
 
+/**
+ * "5 PM" — one hour-of-day as display copy (#1513: the By weekday screen's hour rows). The same locale and 12-hour
+ * policy as [hourRangeLabel], so a row and the range that covers it read alike.
+ */
+fun hourLabel(hour: Int, locale: Locale = Locale.getDefault()): String =
+    DateTimeFormatter.ofPattern("h a", locale).format(LocalTime.of(((hour % 24) + 24) % 24, 0))
+
 /** En dash — a range separator, not a hyphen (matches the analytics pager's range copy). */
 private const val HOUR_RANGE_SEPARATOR = "–"
 

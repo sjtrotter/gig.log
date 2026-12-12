@@ -1,19 +1,23 @@
 package cloud.trotter.log.gig.feature.bubble.hud
 
+import cloud.trotter.log.gig.domain.model.chat.ChatLineKind
 import cloud.trotter.log.gig.domain.model.chat.ChatPersona
 import cloud.trotter.log.gig.domain.privacy.PiiShapes
 import org.junit.Assert.*
 import org.junit.Test
 
 class LogChatFilterTest {
-    @Test fun `offer outcome lines are dropped as redundant`() {
-        listOf("Offer accepted", "Offer declined", "Offer expired").forEach { text ->
-            assertFalse(LogChatFilter.keep(logChat(text)))
-            assertFalse(LogChatFilter.keep(logChat("$text, replaced by a new offer")))
+    @Test fun `every kind but a note is dropped, whatever its text`() {
+        // #1351: the producer's kind decides; the text is never matched, so a copy edit can't change the result.
+        ChatLineKind.entries.filter { it != ChatLineKind.NOTE }.forEach { kind ->
+            listOf("Offer accepted", "Shift paused", "New dispatch status").forEach { text ->
+                assertFalse("$kind: $text", LogChatFilter.keep(logChat(text, kind = kind)))
+                assertFalse("$kind: $text", LogChatFilter.keep(logChat(text, ChatPersona.System, kind = kind)))
+            }
         }
     }
-    @Test fun `accept and decline acknowledgements are dropped`() {
-        listOf("Accepting…", "Declining…", "Already declined", "Already declined. Accept won't go through.").forEach { assertFalse(LogChatFilter.keep(logChat(it))) }
+    @Test fun `a note is kept even when its text reads like a dropped kind`() {
+        listOf("Offer accepted", "Accepting…", "Shift ended.").forEach { assertTrue(LogChatFilter.keep(logChat(it))) }
     }
     @Test fun `pickup dropoff and earnings personas are dropped`() {
         listOf(ChatPersona.Navigator, ChatPersona.Dropoff, ChatPersona.Shopper, ChatPersona.Earnings,
@@ -32,10 +36,9 @@ class LogChatFilterTest {
     @Test fun `pause and resume lines are kept`() {
         listOf("Shift paused", "Shift resumed").forEach { assertTrue(LogChatFilter.keep(logChat(it))) }
     }
-    @Test fun `session start and done lines are kept`() {
+    @Test fun `session start and done lines are kept, the shift summary is dropped`() {
         listOf("DoorDash shift started", "DoorDash shift ended").forEach { assertTrue(LogChatFilter.keep(logChat(it))) }
-        assertFalse(LogChatFilter.keep(logChat("Shift ended. Earned $20.00")))
-        assertFalse(LogChatFilter.keep(logChat("Shift ended.")))
+        assertFalse(LogChatFilter.keep(logChat("Shift ended. Earned $20.00", kind = ChatLineKind.SESSION_SUMMARY)))
     }
     @Test fun `unknown dispatcher text is kept`() {
         assertTrue(LogChatFilter.keep(logChat("New dispatch status")))

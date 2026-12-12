@@ -93,13 +93,15 @@ class OfferHeadsUpViewsTest {
         assertNotNull(expanded.findViewById<ImageView>(R.id.notif_offer_bar).drawable)
         assertNotNull(expanded.findViewById<TextView>(R.id.notif_offer_note))
         assertRemoved(expanded)
-        for (remote in listOf(notification.contentView, notification.headsUpContentView)) {
-            val compact = remote.apply(context, FrameLayout(context))
-            assertEquals(offerNotificationHero(model.pay, false, darkAppColors()).toString(), compact.findViewById<TextView>(R.id.notif_offer_hero).text.toString())
-            assertNotNull(compact.findViewById<TextView>(R.id.notif_offer_note))
-            assertEquals(View.VISIBLE, compact.findViewById<TextView>(R.id.notif_offer_profit).visibility)
-            assertRemoved(compact)
-        }
+        val compact = notification.headsUpContentView.apply(context, FrameLayout(context))
+        assertEquals(offerNotificationHero(model.pay, false, darkAppColors()).toString(), compact.findViewById<TextView>(R.id.notif_offer_hero).text.toString())
+        assertNotNull(compact.findViewById<TextView>(R.id.notif_offer_note))
+        assertEquals(View.VISIBLE, compact.findViewById<TextView>(R.id.notif_offer_profit).visibility)
+        assertRemoved(compact)
+        val collapsed = notification.contentView.apply(context, FrameLayout(context))
+        assertEquals(offerNotificationHero(model.pay, false, darkAppColors()).toString(), collapsed.findViewById<TextView>(R.id.notif_offer_hero).text.toString())
+        assertEquals(model.store, collapsed.findViewById<TextView>(R.id.notif_offer_store).text.toString())
+        assertRemoved(collapsed, actions = false)
     }
 
     /** Review r1 (Sol): an add-on over an open job is the bubble's COMBINED card, not the raw delta. */
@@ -155,7 +157,7 @@ class OfferHeadsUpViewsTest {
         assertEquals("Distance unknown", expanded.findViewById<TextView>(R.id.notif_offer_note).text.toString())
         assertEquals(model.rates[0].value + model.rates[0].unit,
             expanded.findViewById<TextView>(R.id.notif_offer_rate_0).text.toString())
-        val compact = notification.contentView.apply(context, FrameLayout(context))
+        val compact = notification.headsUpContentView.apply(context, FrameLayout(context))
         assertEquals(View.GONE, compact.findViewById<View>(R.id.notif_offer_profit).visibility)
     }
 
@@ -168,7 +170,7 @@ class OfferHeadsUpViewsTest {
             val view = remote.apply(context, FrameLayout(context))
             assertEquals("Blocked store", view.findViewById<TextView>(R.id.notif_offer_note).text.toString())
             assertEquals(View.VISIBLE, view.findViewById<View>(R.id.notif_offer_note).visibility)
-            assertRemoved(view)
+            assertRemoved(view, actions = remote !== notification.contentView)
         }
     }
 
@@ -183,15 +185,16 @@ class OfferHeadsUpViewsTest {
         assertRemoved(view)
     }
 
-    private fun assertRemoved(view: View) {
+    private fun assertRemoved(view: View, actions: Boolean = true) {
         val removed = listOf("notif_offer_gauge", "notif_offer_verdict", "notif_offer_metrics", "notif_offer_badges",
             "notif_offer_rate", "notif_offer_sub") + (0..4).map { "notif_badge_$it" }
         for (name in removed) {
             val id = context.resources.getIdentifier(name, "id", context.packageName)
             assertNull("$name must not be in the custom view", view.findViewById<View>(id))
         }
-        assertNotNull(view.findViewById<TextView>(R.id.notif_btn_accept))
-        assertNotNull(view.findViewById<TextView>(R.id.notif_btn_decline))
+        for (id in listOf(R.id.notif_btn_accept, R.id.notif_btn_decline)) {
+            if (actions) assertNotNull(view.findViewById<TextView>(id)) else assertNull(view.findViewById<TextView>(id))
+        }
     }
 }
 

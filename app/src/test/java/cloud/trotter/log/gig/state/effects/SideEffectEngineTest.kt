@@ -1,5 +1,6 @@
 package cloud.trotter.log.gig.state.effects
 
+import cloud.trotter.log.gig.domain.model.chat.ChatLineKind
 import cloud.trotter.log.gig.domain.offer.story.*
 import cloud.trotter.log.gig.core.data.settings.DevSettingsRepository
 import android.util.Log
@@ -8,8 +9,11 @@ import cloud.trotter.log.gig.core.data.strategy.StrategyRepository
 import cloud.trotter.log.gig.core.database.effects.EffectsFiredDao
 import cloud.trotter.log.gig.core.database.effects.EffectsFiredEntity
 import cloud.trotter.log.gig.core.state.AppEffect
+import cloud.trotter.log.gig.core.state.LiveAppState
 import cloud.trotter.log.gig.core.state.MetadataProvider
 import cloud.trotter.log.gig.domain.action.ActionTrigger
+import cloud.trotter.log.gig.domain.action.OfferTapBinding
+import cloud.trotter.log.gig.domain.action.OfferTapRefusal
 import cloud.trotter.log.gig.domain.action.RuleAction
 import cloud.trotter.log.gig.domain.capability.RuleCapabilityGrants
 import cloud.trotter.log.gig.domain.config.EvidenceCategory
@@ -31,15 +35,21 @@ import cloud.trotter.log.gig.domain.model.state.TimeoutEvent
 import cloud.trotter.log.gig.domain.pipeline.EffectVerb
 import cloud.trotter.log.gig.domain.pipeline.NodeRef
 import cloud.trotter.log.gig.domain.pipeline.RequestedEffect
+import cloud.trotter.log.gig.domain.pipeline.ScreenReadmission
 import cloud.trotter.log.gig.domain.pipeline.TimeoutType
 import cloud.trotter.log.gig.domain.model.accessibility.BoundingBox
+import cloud.trotter.log.gig.domain.state.AppState
+import cloud.trotter.log.gig.domain.state.PendingOffer
 import cloud.trotter.log.gig.domain.state.Platform
+import cloud.trotter.log.gig.domain.state.PlatformRegion
+import cloud.trotter.log.gig.domain.state.Regions
 import cloud.trotter.log.gig.test.util.RecordingTree
 import cloud.trotter.log.gig.ui.bubble.BubbleManager
 import timber.log.Timber
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -92,7 +102,6 @@ class SideEffectEngineTest {
     )
 
     private val appEventRepo: AppEventRepo = mock()
-    private val odometerEffectHandler: OdometerEffectHandler = mock()
     private val tipEffectHandler: TipEffectHandler = mock()
     private val bubbleManager: BubbleManager = mock()
     private val offerEvaluator: OfferEvaluator = mock()
@@ -114,6 +123,10 @@ class SideEffectEngineTest {
         on { hasBeenFired(any()) } doReturn false
     }
     private val ttsEffectHandler: TtsEffectHandler = mock()
+
+    /** #1056: every platform the engine asked the frame gate to re-admit, in order. */
+    private val readmitted = mutableListOf<Pair<Platform, Long>>()
+    private val screenReadmission = ScreenReadmission { platform, after -> readmitted += platform to after }
     private val addOnSpeech = MutableStateFlow(AddOnSpeech.JOB_TOTALS)
 
     /** Default: every tier granted — individual tests stub denial. */
@@ -126,9 +139,11 @@ class SideEffectEngineTest {
         on { isActionGranted(anyOrNull(), any()) } doReturn true
     }
 
+    /** #1239: what the engine reads as the current state at dispatch. Default: no offer anywhere. */
+    private var liveAppState = AppState()
+
     private fun buildEngine(defaultDispatcher: CoroutineDispatcher) = SideEffectEngine(
         appEventRepo = appEventRepo,
-        odometerEffectHandler = odometerEffectHandler,
         tipEffectHandler = tipEffectHandler,
         bubbleManager = bubbleManager,
         offerEvaluator = offerEvaluator,
@@ -143,7 +158,9 @@ class SideEffectEngineTest {
         permissionTierChecker = permissionTierChecker,
         capabilityGrants = capabilityGrants,
         metadataProvider = MetadataProvider { "{}" },
+        screenReadmission = screenReadmission,
         defaultDispatcher = defaultDispatcher,
+        liveState = LiveAppState { liveAppState },
     )
 
     private fun logEvent(type: AppEventType, occurredAt: Long) = AppEffect.LogEvent(
@@ -202,7 +219,7 @@ class SideEffectEngineTest {
             engine.process(logEvent(AppEventType.DELIVERY_COMPLETED, occurredAt = 1_000L))
             runCurrent()
 
-            verify(bubbleManager).postMessage(eq("after the poison"), any(), any(), anyOrNull())
+            verify(bubbleManager).postMessage(eq("after the poison"), any(), any(), anyOrNull(), any())
             verifyBlocking(appEventRepo) { insertAndMark(any(), any(), anyOrNull(), any()) }
         }
 
@@ -211,15 +228,15 @@ class SideEffectEngineTest {
         // Generalizes the above past the specific #859 regression: ANY class-init/linkage failure
         // introduced by a future effect handler must cost that one effect, never the engine.
         val engine = buildEngine(StandardTestDispatcher(testScheduler))
-        doThrow(LinkageError("boom")).whenever(odometerEffectHandler).startUp()
+        doThrow(LinkageError("boom")).whenever(bubbleManager).startSession(any(), any())
 
-        engine.process(AppEffect.StartOdometer)
+        engine.process(AppEffect.StartSession("sess-1", "DoorDash"))
         runCurrent()
-        engine.process(AppEffect.StopOdometer)
+        engine.process(AppEffect.EndSession("DoorDash", sessionId = "sess-1"))
         runCurrent()
 
-        verify(odometerEffectHandler, times(1)).startUp()
-        verify(odometerEffectHandler, times(1)).shutDown()
+        verify(bubbleManager, times(1)).startSession("sess-1", "DoorDash")
+        verify(bubbleManager, times(1)).endSession("DoorDash", "sess-1")
     }
 
     @Test
@@ -367,7 +384,10 @@ class SideEffectEngineTest {
     // #577 — quick-decline: the setting is the consent (engine-edge gate)
     // =========================================================================
 
-    private fun confirmDeclineEffect() = AppEffect.PerformRuleAction(
+    /** The offer on screen while the confirm sheet is up; the confirm tap is armed for it. */
+    private val armedOffer = OfferFixtures.pending()
+
+    private fun confirmDeclineEffect(offer: OfferTapBinding? = OfferTapBinding.of(armedOffer)) = AppEffect.PerformRuleAction(
         action = RuleAction.CONFIRM_DECLINE,
         platform = Platform.DoorDash,
         targetRef = NodeRef(
@@ -377,10 +397,21 @@ class SideEffectEngineTest {
         ),
         sourceRuleId = "doordash.screen.offer_popup_confirm_decline",
         trigger = ActionTrigger.AUTOMATION,
+        offer = offer,
+    )
+
+    /** The live state with [offer] as DoorDash's presented offer. */
+    private fun presenting(offer: PendingOffer) = AppState(
+        regions = Regions(
+            platforms = mapOf(
+                Platform.DoorDash to PlatformRegion(platform = Platform.DoorDash, pendingOffers = listOf(offer)),
+            ),
+        ),
     )
 
     @Test
     fun `CONFIRM_DECLINE fires when quick declines is ON (#577)`() = runTest {
+        liveAppState = presenting(armedOffer)
         val engine = buildEngine(StandardTestDispatcher(testScheduler))
         whenever { strategyRepository.automationConfig }
             .thenReturn(flowOf(OfferAutomationConfig(quickDeclinesEnabled = true)))
@@ -397,6 +428,135 @@ class SideEffectEngineTest {
         engine.process(confirmDeclineEffect())
         runCurrent()
         verify(uiInteractionHandler, never()).performVerifiedClick(any(), any(), any(), any(), any())
+    }
+
+    // =========================================================================
+    // #1239 — an automated offer tap is for the offer it was armed for
+    // =========================================================================
+
+    private fun quickDeclinesOn() {
+        whenever { strategyRepository.automationConfig }
+            .thenReturn(flowOf(OfferAutomationConfig(quickDeclinesEnabled = true)))
+    }
+
+    private fun refusalWarns(tree: RecordingTree) =
+        tree.records.filter { it.priority == Log.WARN && it.message.contains("not the live presented offer") }
+
+    @Test
+    fun `an automated offer tap is refused after the card refreshed to another offer`() = runTest {
+        quickDeclinesOn()
+        val refreshed = OfferFixtures.pending(OfferFixtures.offer().copy(offerHash = "refreshed", payAmount = 13.0))
+        liveAppState = presenting(refreshed)
+        val tree = RecordingTree().also { Timber.plant(it) }
+        try {
+            val engine = buildEngine(StandardTestDispatcher(testScheduler))
+            engine.process(confirmDeclineEffect())
+            runCurrent()
+
+            verify(uiInteractionHandler, never()).performVerifiedClick(any(), any(), any(), any(), any())
+            assertEquals(1L, engine.offerTapRefusals)
+            assertTrue(refusalWarns(tree).single().message.contains(OfferTapRefusal.OFFER_HASH.name))
+        } finally {
+            Timber.uproot(tree)
+        }
+    }
+
+    @Test
+    fun `an automated offer tap is refused when the presentation key differs`() = runTest {
+        quickDeclinesOn()
+        val other = armedOffer.copy(
+            offerFields = armedOffer.offerFields.copy(
+                parsedOffer = armedOffer.offerFields.parsedOffer.copy(presentationKey = "another-presentation"),
+            ),
+        )
+        liveAppState = presenting(other)
+        val engine = buildEngine(StandardTestDispatcher(testScheduler))
+
+        engine.process(confirmDeclineEffect())
+        runCurrent()
+
+        verify(uiInteractionHandler, never()).performVerifiedClick(any(), any(), any(), any(), any())
+        assertEquals(1L, engine.offerTapRefusals)
+    }
+
+    @Test
+    fun `an automated offer tap with no offer binding is refused`() = runTest {
+        quickDeclinesOn()
+        liveAppState = presenting(armedOffer)
+        val engine = buildEngine(StandardTestDispatcher(testScheduler))
+
+        engine.process(confirmDeclineEffect(offer = null))
+        runCurrent()
+
+        verify(uiInteractionHandler, never()).performVerifiedClick(any(), any(), any(), any(), any())
+        assertEquals(1L, engine.offerTapRefusals)
+    }
+
+    @Test
+    fun `an automated offer tap is refused once the offer left the screen`() = runTest {
+        quickDeclinesOn()
+        val engine = buildEngine(StandardTestDispatcher(testScheduler))
+
+        engine.process(confirmDeclineEffect())
+        runCurrent()
+
+        verify(uiInteractionHandler, never()).performVerifiedClick(any(), any(), any(), any(), any())
+        assertEquals(1L, engine.offerTapRefusals)
+    }
+
+    @Test
+    fun `an automated offer tap is refused when the card refreshes during the settings read`() = runTest {
+        val refreshed = OfferFixtures.pending(OfferFixtures.offer().copy(offerHash = "refreshed", payAmount = 13.0))
+        liveAppState = presenting(armedOffer)
+        whenever { strategyRepository.automationConfig }.thenReturn(
+            flow {
+                liveAppState = presenting(refreshed)
+                emit(OfferAutomationConfig(quickDeclinesEnabled = true))
+            },
+        )
+        val engine = buildEngine(StandardTestDispatcher(testScheduler))
+
+        engine.process(confirmDeclineEffect())
+        runCurrent()
+
+        verify(uiInteractionHandler, never()).performVerifiedClick(any(), any(), any(), any(), any())
+        assertEquals(1L, engine.offerTapRefusals)
+    }
+
+    @Test
+    fun `an automated offer tap whose offer is still presented fires`() = runTest {
+        quickDeclinesOn()
+        liveAppState = presenting(armedOffer)
+        val engine = buildEngine(StandardTestDispatcher(testScheduler))
+
+        engine.process(confirmDeclineEffect())
+        runCurrent()
+
+        verify(uiInteractionHandler, times(1)).performVerifiedClick(any(), any(), any(), any(), any())
+        assertEquals(0L, engine.offerTapRefusals)
+    }
+
+    @Test
+    fun `a dasher's offer tap is not gated on its offer binding`() = runTest {
+        // No offer on screen in the live state, and the press carries no binding: a USER tap still fires.
+        val engine = buildEngine(StandardTestDispatcher(testScheduler))
+
+        engine.process(acceptActionEffect(trigger = ActionTrigger.USER))
+        runCurrent()
+
+        verify(uiInteractionHandler, times(1)).performVerifiedClick(any(), any(), any(), any(), any())
+        assertEquals(0L, engine.offerTapRefusals)
+    }
+
+    @Test
+    fun `the automated expand tap acts on no offer and is not gated on one`() = runTest {
+        val engine = buildEngine(StandardTestDispatcher(testScheduler))
+
+        engine.process(expandActionEffect())
+        runCurrent()
+
+        verify(uiInteractionHandler, times(1)).performVerifiedClick(any(), any(), any(), any(), any())
+        assertEquals(0L, engine.offerTapRefusals)
     }
 
     // =========================================================================
@@ -883,6 +1043,34 @@ class SideEffectEngineTest {
     }
 
     @Test
+    fun `a whole-trip offer evaluates in the queue turn on its parsed miles and lands unpinned (#1729)`() = runTest {
+        val engine = buildEngine(StandardTestDispatcher(testScheduler))
+        whenever(offerEvaluator.evaluate(any(), any())).thenReturn(testEvaluation())
+        val collected = mutableListOf<cloud.trotter.log.gig.domain.model.state.StateEvent>()
+        val job = launch { engine.events.collect { collected += it } }
+        runCurrent()
+
+        val parsed = cloud.trotter.log.gig.domain.model.offer.ParsedOffer(offerHash = "hash-D", payAmount = 7.5, distanceMiles = 3.1)
+        engine.process(AppEffect.EvaluateOffer(parsed, "hash-D", Platform.DoorDash, instanceKey = "doordash:1"))
+        runCurrent()
+
+        verify(offerEvaluator).evaluate(eq(parsed), any())
+        val result = collected.filterIsInstance<Observation.Loopback>().single().payload as ObservationPayload.EvaluationResult
+        assertEquals("hash-D", result.offerHash)
+        assertNull("a result computed in the queue turn lands exactly as before", result.instanceKey)
+
+        // A store-leg address hand-over is never evaluated on its own; with no lookup wired it is dropped.
+        val leg = cloud.trotter.log.gig.domain.model.offer.PickupLeg(
+            cloud.trotter.log.gig.domain.model.offer.PickupAddress.parse("300 Sample St"),
+        )
+        engine.process(AppEffect.EvaluateOffer(parsed, "hash-D", Platform.DoorDash, leg, "doordash:1", addressRefresh = true))
+        runCurrent()
+        job.cancel()
+        assertEquals(1, collected.filterIsInstance<Observation.Loopback>().size)
+        verify(offerEvaluator, times(1)).evaluate(any(), any())
+    }
+
+    @Test
     fun `keyed effects dedupe on the live path - not just during recovery`() = runTest {
         val engine = buildEngine(StandardTestDispatcher(testScheduler))
         val effect = AppEffect.StartSession("sess-7", "DoorDash")
@@ -912,7 +1100,7 @@ class SideEffectEngineTest {
         engine.process(bubble, recovering = false)
         runCurrent()
 
-        verify(bubbleManager, times(1)).postMessage(eq("Pickup: Petsmart"), any(), any(), anyOrNull())
+        verify(bubbleManager, times(1)).postMessage(eq("Pickup: Petsmart"), any(), any(), anyOrNull(), any())
         verifyBlocking(effectsFiredDao, times(1)) { markFired(any()) }
     }
 
@@ -928,7 +1116,7 @@ class SideEffectEngineTest {
         engine.process(bubble, recovering = false)
         runCurrent()
 
-        verify(bubbleManager, times(2)).postMessage(eq("Offer Accepted"), any(), any(), anyOrNull())
+        verify(bubbleManager, times(2)).postMessage(eq("Offer Accepted"), any(), any(), anyOrNull(), any())
     }
 
     @Test
@@ -938,13 +1126,19 @@ class SideEffectEngineTest {
         // for the provenance the effect carries — nothing here may re-derive it.
         val engine = buildEngine(StandardTestDispatcher(testScheduler))
 
-        engine.process(AppEffect.UpdateBubble("Offer Declined", sessionId = "uber-sess"), recovering = false)
+        engine.process(
+            AppEffect.UpdateBubble("Offer Declined", sessionId = "uber-sess", kind = ChatLineKind.OFFER_OUTCOME),
+            recovering = false,
+        )
         engine.process(AppEffect.UpdateBubble("Welcome"), recovering = false)
         runCurrent()
 
-        verify(bubbleManager).postMessage(eq("Offer Declined"), any(), any(), eq("uber-sess"))
+        // #1351: the producer's kind travels with the line too, so the log never matches its text.
+        verify(bubbleManager).postMessage(
+            eq("Offer Declined"), any(), any(), eq("uber-sess"), eq(ChatLineKind.OFFER_OUTCOME),
+        )
         // A genuinely session-less effect still hands null down (BubbleManager falls back).
-        verify(bubbleManager).postMessage(eq("Welcome"), any(), any(), eq(null))
+        verify(bubbleManager).postMessage(eq("Welcome"), any(), any(), eq(null), eq(ChatLineKind.NOTE))
     }
 
     @Test
@@ -1004,9 +1198,9 @@ class SideEffectEngineTest {
         runCurrent()
 
         inOrder(bubbleManager) {
-            verify(bubbleManager).postMessage(eq("first"), any(), any(), anyOrNull())
-            verify(bubbleManager).postMessage(eq("second"), any(), any(), anyOrNull())
-            verify(bubbleManager).postMessage(eq("third"), any(), any(), anyOrNull())
+            verify(bubbleManager).postMessage(eq("first"), any(), any(), anyOrNull(), any())
+            verify(bubbleManager).postMessage(eq("second"), any(), any(), anyOrNull(), any())
+            verify(bubbleManager).postMessage(eq("third"), any(), any(), anyOrNull(), any())
         }
     }
 
@@ -1052,7 +1246,7 @@ class SideEffectEngineTest {
         engine.process(AppEffect.UpdateBubble("after-timer"))
         runCurrent() // no time advanced — the timer is still pending
 
-        verify(bubbleManager).postMessage(eq("after-timer"), any(), any(), anyOrNull())
+        verify(bubbleManager).postMessage(eq("after-timer"), any(), any(), anyOrNull(), any())
     }
 
     // =========================================================================
@@ -1163,14 +1357,20 @@ class SideEffectEngineTest {
         }
         runCurrent()
 
-        // `SETTLE_UI` and `OFFER_EXPIRY` are deliberately NOT in `REGION_TIMERS`: nothing re-arms
-        // them after a restore, so suppressing them would strand a deferred action or an offer
-        // (#1076). They keep replaying exactly as they always did.
+        // `SETTLE_UI` is deliberately NOT in `REGION_TIMERS`, so a recovering-mode arm still runs.
+        // (The production replay never emits one — the journal stores no screen targets — but the
+        // engine does not rely on that.) Since #1076 the arm carries its deadline: one already past
+        // fires at the 1 ms floor, not after the stale 10 s duration.
         engine.process(
-            AppEffect.ScheduleTimeout(durationMs = 10, type = TimeoutType.SETTLE_UI),
+            AppEffect.ScheduleTimeout(
+                durationMs = 10_000,
+                type = TimeoutType.SETTLE_UI,
+                deadlineMs = System.currentTimeMillis() - 1L,
+            ),
             recovering = true,
         )
-        advanceTimeBy(11)
+        runCurrent()
+        advanceTimeBy(5)
         runCurrent()
         assertEquals(1, fired.size)
     }
@@ -1402,7 +1602,7 @@ class SideEffectEngineTest {
     }
 
     @Test
-    fun `EvaluateArrival follows EvaluateOffer recovery gating`() = runTest {
+    fun `EvaluateArrival runs during a recovery replay`() = runTest {
         val engine = buildEngine(StandardTestDispatcher(testScheduler))
         val collected = mutableListOf<StateEvent>()
         backgroundScope.launch { engine.events.collect { collected += it } }
@@ -1415,4 +1615,28 @@ class SideEffectEngineTest {
         assertEquals(Observation.Loopback.EFFECT_ARRIVAL_ESTIMATED, (collected.single() as Observation.Loopback).effect)
     }
 
+
+    // =========================================================================
+    // #1056 — a confirmed resume re-admits the platform's screen
+    // =========================================================================
+
+    @Test
+    fun `ReadmitScreen reaches the frame gate for its platform`() = runTest {
+        val engine = buildEngine(StandardTestDispatcher(testScheduler))
+
+        engine.process(AppEffect.ReadmitScreen(Platform.DoorDash, after = 19_001L))
+        runCurrent()
+
+        assertEquals(listOf(Platform.DoorDash to 19_001L), readmitted)
+    }
+
+    @Test
+    fun `ReadmitScreen is skipped on a recovery replay - the restarted gate is empty`() = runTest {
+        val engine = buildEngine(StandardTestDispatcher(testScheduler))
+
+        engine.process(AppEffect.ReadmitScreen(Platform.DoorDash, after = 19_001L), recovering = true)
+        runCurrent()
+
+        assertTrue(readmitted.isEmpty())
+    }
 }

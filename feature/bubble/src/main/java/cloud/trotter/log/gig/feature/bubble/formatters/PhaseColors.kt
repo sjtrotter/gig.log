@@ -9,7 +9,7 @@ import cloud.trotter.log.gig.domain.state.PhaseColor
  *
  * The phase-presentation SSOT lives in pure-Kotlin `:domain` and names color
  * families as tokens; this is the single UI-side place that binds each token to
- * an `AppColors` field. The background (`*Bg`) variant is [phaseBg].
+ * an `AppColors` field.
  */
 fun PhaseColor.color(c: AppColors): Color = when (this) {
     PhaseColor.GOOD -> c.good
@@ -17,13 +17,4 @@ fun PhaseColor.color(c: AppColors): Color = when (this) {
     PhaseColor.OFFER -> c.stOffer
     PhaseColor.PICKUP -> c.stPickup
     PhaseColor.DROPOFF -> c.stDropoff
-}
-
-/** The `*Bg` (tinted background) variant of a [PhaseColor] family. */
-fun PhaseColor.phaseBg(c: AppColors): Color = when (this) {
-    PhaseColor.GOOD -> c.goodBg
-    PhaseColor.NEUTRAL -> c.neutralBg
-    PhaseColor.OFFER -> c.stOfferBg
-    PhaseColor.PICKUP -> c.stPickupBg
-    PhaseColor.DROPOFF -> c.stDropoffBg
 }

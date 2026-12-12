@@ -2,18 +2,19 @@ package cloud.trotter.log.gig.ui.main.dashboard
 
 import androidx.annotation.StringRes
 import cloud.trotter.log.gig.R
-import cloud.trotter.log.gig.domain.analytics.DailyEarnings
 import cloud.trotter.log.gig.domain.analytics.EarningsHeatmap
-import cloud.trotter.log.gig.domain.analytics.OrphanOfferGroup
 import cloud.trotter.log.gig.domain.analytics.PeriodEconomics
+import cloud.trotter.log.gig.domain.analytics.RecordsStatus
 import cloud.trotter.log.gig.domain.analytics.SavedWeeklyPlan
+import cloud.trotter.log.gig.domain.analytics.recap.RecapComparison
 import cloud.trotter.log.gig.domain.pipeline.RecognitionIncident
+import cloud.trotter.log.gig.ui.main.analytics.ShiftToCheck
 import java.time.LocalDate
 
 /**
  * Immutable state for the home screen (Principle 1 — UDF), which #977 (redesign stage 4 of #969,
  * brief §2) turned into **"Today"**: a forward-looking glance — today's numbers and today's plan,
- * the week's recap with its plan pointer and review items, then the entry tiles.
+ * the week's Earned with its plan pointer and any shift to check, then the entry tiles.
  *
  * **#1024 section D changed only the containers, never this state.** Seven blocks became four (one
  * `Today` card, one `This week` card of hairline rows, one tile row, one disclosure footer) by
@@ -57,6 +58,14 @@ data class DashboardUiState(
      * strip's weekday row, and the week window all roll over without a restart.
      */
     val today: LocalDate = LocalDate.now(),
+    /**
+     * #1448: where the Today card's reads ([todayEconomics], [heatmap]) stand. Both hold their empty defaults until
+     * [HomeRecordsRead.LOADED], so the card draws placeholders, never `$0.00`, before then, and the failure line with
+     * Retry after a failed read. The week card has its own ([HomeWeek]).
+     */
+    val todayRead: HomeRecordsRead = HomeRecordsRead.LOADING,
+    /** #1448: the records against the event log for the Today card; REBUILDING holds its figures back. */
+    val todayRecords: RecordsStatus = RecordsStatus.UP_TO_DATE,
     /** Frozen-net economics for the rolling `TODAY` window — the Today card's kept figure + figures. */
     val todayEconomics: PeriodEconomics = PeriodEconomics.EMPTY,
     /**
@@ -65,19 +74,8 @@ data class DashboardUiState(
      * accrues, in which case the strip states the thin data rather than projecting.
      */
     val heatmap: EarningsHeatmap = EarningsHeatmap.EMPTY,
-    /** Frozen-net economics for the current Monday-anchored pay week — the "This week" block. */
-    val weekEconomics: PeriodEconomics = PeriodEconomics.EMPTY,
-    /** Last week's economics — the delta chip's comparison (null only before the read lands). */
-    val previousWeekEconomics: PeriodEconomics? = null,
-    /** This week's per-day kept money — the week block's 7-point sparkline (#970 §7.3). */
-    val weekDailyEarnings: List<DailyEarnings> = emptyList(),
-    /**
-     * The week's still-open orphan-offer mismatches (#810 B2) — one input to the review-items row.
-     * The other inputs ride on [weekEconomics] (unattributed / over-attributed / "(No session)"),
-     * which is why the row is scoped to the same week the block above it describes: a data-quality
-     * chore from yesterday must not vanish just because Home's headline is "today".
-     */
-    val orphanOfferGroups: List<OrphanOfferGroup> = emptyList(),
+    /** The "This week" card: Recap's figures for this week. */
+    val week: HomeWeek = HomeWeek(),
     /**
      * The plan the driver saved for the week they are currently in (#981), or null when there is
      * none — the pointer row renders only when this is non-null (and carries real windows), per
@@ -103,3 +101,27 @@ data class DashboardUiState(
      */
     val recognitionIncidents: List<RecognitionIncident> = emptyList(),
 )
+
+/**
+ * Home's "This week" card: this week as Recap shows it on its Earned switch. The comparison and the shifts to check come
+ * from the reader Recap uses, so the two screens give the same figures for the same week.
+ */
+data class HomeWeek(
+    /** False until the week's reads first emit, and while Retry re-reads: the card shows its placeholder. */
+    val loaded: Boolean = false,
+    /** A read failed: the card shows "Couldn't load" and Retry. */
+    val failed: Boolean = false,
+    /** REBUILDING holds the figures back. */
+    val records: RecordsStatus = RecordsStatus.UP_TO_DATE,
+    /** The week's Earned, Recap's total on its default switch. */
+    val earned: Double = 0.0,
+    /** Completed days against the same days of last week; null on a Monday and while a shift runs. */
+    val comparison: RecapComparison? = null,
+    /** No shift and no delivery on any day this week. */
+    val noShift: Boolean = false,
+    /** The week's ended shifts that need a check. */
+    val shiftsToCheck: List<ShiftToCheck> = emptyList(),
+)
+
+/** The Today card's reads (#1448): before the first read, read, or failed (Retry re-subscribes). */
+enum class HomeRecordsRead { LOADING, LOADED, FAILED }

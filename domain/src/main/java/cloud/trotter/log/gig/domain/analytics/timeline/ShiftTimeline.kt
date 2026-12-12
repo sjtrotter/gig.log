@@ -78,8 +78,14 @@ object ShiftTimeline {
         return coalesceRuns(placed)
     }
 
-    /** By hash when exactly one job names the offer; else its `linkedJobId` when the hash join does not contradict it. */
+    /**
+     * By hash when exactly one job names the offer; else its `linkedJobId` when the hash join does not contradict it.
+     * #1606: a dasher's tie answer ([OfferTie.answers]: accepted, linked to a job it tied on) joins its linked job
+     * first, since a content hash can name another job's offer instance. [OfferTie.answers] reads the row's source
+     * event, so only an applied answer takes this branch and no other join changes.
+     */
     private fun joinedJob(offer: TimelineOffer, jobsByHash: Map<String, Set<String>>): String? {
+        offer.linkedJobId?.takeIf { OfferTie.answers(it, offer) }?.let { return it }
         val byHash = jobsByHash[offer.offerHash].orEmpty()
         if (byHash.size == 1) return byHash.single()
         val linked = offer.linkedJobId ?: return null
@@ -135,11 +141,13 @@ object ShiftTimeline {
             markedOfferSeqs = offers.filter { it.outcomeResolved == OfferOutcomeResolution.UNASSIGNED_ATTESTED }
                 .map { it.eventSequenceId },
             tiedOffers = offers.filter { it.ambiguousJobIds.isNotEmpty() }.associate { it.eventSequenceId to it.ambiguousJobIds },
+            tieAnswerOfferSeq = jobId?.let { job -> offers.firstOrNull { OfferTie.answers(job, it) }?.eventSequenceId },
             milestones = milestones(offers, base, offerLine, addOns, pickups, drops, lines),
         )
     }
 
-    private fun isAddOnQuote(offer: TimelineOffer): Boolean =
+    /** An add-on's quote: what the offer adds, or a new total over another job; never a job's own pay alone. */
+    internal fun isAddOnQuote(offer: TimelineOffer): Boolean =
         offer.offerScope == OfferScope.ADD_ON || offer.quoteBasis == OfferQuoteBasis.INCREMENTAL
 
     private fun addOnLine(offer: TimelineOffer): AddOnLine = when {

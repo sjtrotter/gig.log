@@ -97,14 +97,56 @@ FROM session_records s WHERE sessionId = :sid;
 -- one-time refold on first post-install launch: grep 'projector version' shareable.log
 
 -- #1598 per-receipt reconciliation (each saved receipt vs the pay it placed)
+-- Placement is read from the log by evidence id, not from delivery_records. A driver edit (USER_CORRECTED,
+-- RECEIPT_MATCHED) rewrites the row but not what the receipt placed, so an edited row neither drops out of the sum
+-- nor reads as a break. Per drop: the latest re-price naming the receipt, else its FIRST completion naming it that
+-- carries money; a later completion of the same drop (null totalPay, no receipt) is never a placement.
+WITH named AS (
+  SELECT e.sequenceId, e.eventType,
+         json_extract(e.eventPayload, '$.receiptEvidenceId') AS evidenceId,
+         json_extract(e.eventPayload, '$.jobId') AS jobId,
+         json_extract(e.eventPayload, '$.taskId') AS taskId,
+         COALESCE(json_extract(e.eventPayload, '$.dropRealizedPay'),
+                  json_extract(e.eventPayload, '$.totalPay')) AS pay
+  FROM app_events e
+  WHERE e.eventType IN ('DELIVERY_COMPLETED', 'DELIVERY_RECEIPT_REPRICE')
+),
+placed AS (
+  SELECT evidenceId, jobId, taskId, pay, sequenceId,
+         ROW_NUMBER() OVER (PARTITION BY evidenceId, taskId
+           ORDER BY eventType = 'DELIVERY_RECEIPT_REPRICE' DESC,
+                    CASE WHEN eventType = 'DELIVERY_RECEIPT_REPRICE' THEN -sequenceId ELSE sequenceId END) AS rn
+  FROM named WHERE evidenceId IS NOT NULL AND pay IS NOT NULL
+),
+-- the receipt that pays each drop NOW: the one whose placement is latest in the log; any earlier one is superseded
+latest AS (
+  SELECT jobId, taskId, evidenceId,
+         ROW_NUMBER() OVER (PARTITION BY jobId, taskId ORDER BY sequenceId DESC) AS rk
+  FROM placed WHERE rn = 1
+)
 SELECT r.evidenceId, r.jobId, r.scope, r.proofGap, r.totalCents,
-       ROUND(COALESCE(SUM(d.realizedPay), 0) * 100) AS placedCents
+       COUNT(p.taskId) AS drops,
+       ROUND(COALESCE(SUM(p.pay), 0) * 100) AS placedCents,
+       SUM(l.evidenceId IS NOT NULL AND l.evidenceId <> r.evidenceId) AS supersededDrops,
+       ROUND(SUM(CASE WHEN l.evidenceId = r.evidenceId AND d.driverAdjustedAt IS NULL
+                      THEN d.realizedPay END) * 100) AS machineRowCents,
+       SUM(l.evidenceId = r.evidenceId AND d.driverAdjustedAt IS NOT NULL) AS driverOwnedRows
 FROM receipt_records r
-LEFT JOIN delivery_records d ON d.jobId = r.jobId AND d.taskId = r.subjectTaskId
-     AND d.payBasis IN ('DROP_SHARE','RECEIPT_TOTAL')
+LEFT JOIN placed p ON p.evidenceId = r.evidenceId AND p.rn = 1
+LEFT JOIN latest l ON l.jobId = p.jobId AND l.taskId = p.taskId AND l.rk = 1
+LEFT JOIN delivery_records d ON d.jobId = p.jobId AND d.taskId = p.taskId
 WHERE r.sessionId = :sid GROUP BY r.evidenceId ORDER BY r.firstSeenAt;
--- expect: PROVEN_SINGLE → placedCents = totalCents; UNPROVEN → placedCents = 0 and no row of that job is
--- DROP_SHARE/RECEIPT_TOTAL (its drops show OFFER_PAY or NONE). Gap counts: GROUP BY proofGap.
+-- expect: PROVEN_SINGLE → drops = 1 and placedCents = totalCents (placedCents is what this receipt placed when it
+-- was read, kept per receipt for the record). Only the drop's latest paying receipt is compared with the row today:
+-- there machineRowCents = placedCents unless the row is driver-owned (driverOwnedRows = 1: the dasher's own figure,
+-- not a break). supersededDrops = 1 means a later receipt of the same drop re-priced it (a collapsed read, then a new
+-- expanded episode); machineRowCents is then null for this one, and the later receipt carries the comparison.
+-- UNPROVEN → drops = 0 and placedCents = 0; whatever its job's rows hold came from a match or a whole-job settlement
+-- (#1599/#1601), which the matched-receipts query below reconciles from receipt_match_rows, so a later driver edit
+-- cannot skew that either.
+-- Not a break: a drop the machine never saw arrive, whose shift ended inside the retire grace, keeps its first
+-- pricing (#1084); a proven receipt that expanded after its job closed, with an offer shown in between, keeps the
+-- collapsed total (#1598). Both read placedCents below the expanded total. Gap counts: GROUP BY proofGap.
 -- grep '#1598 receipt' app.log → evidence, placement and late-frame lines (DEBUG).
 
 -- #1599 matched receipts (each active match against its receipt)
@@ -174,6 +216,30 @@ SELECT taskId, realizedMiles FROM delivery_records;
 | #731 | `grep -i 'notification listener'` | the per-event lines are the PRIMARY record: first disconnect per process at WARN, the rest (and all connects) at INFO, each with a running count. `grep -c` them for the flap rate; per process, `connects − disconnects ≈ process deaths` (itself a diagnostic — a kill never logs its disconnect). The `PipelineStats` summary fields (`notifListenerConnects=`/`Disconnects=`) are corroboration ONLY — the summary emits per 50 forwarded observations, i.e. only while actively sensing, so it is blind exactly when the idle-time flap is worst |
 | #159 | `grep 'downgrade averted'` / `grep 'store-chain resolved'` | monotonic backstop held / shadow resolution milestones |
 | #862 | `grep -e 'Capture scrubbed:' -e 'Capture backstop:'` | the privacy layer firing, now readable IN `shareable.log` (pre-#862 these lines redacted themselves to `[scrubbed:<marker>]`). Each names the marker by **id** — first two alphanumerics + length (`Tr12` = `Transfer out`, `Tr11` = `Transfer in`, `De11` = `Deliver to `); decode against `SensitiveTextMarkers.KEYWORDS` / `CustomerTextMarkers.MARKERS` (ids are pinned collision-free). A `[scrubbed:…]` line remaining in the export is now a REAL upstream leak, not our own diagnostic |
+
+### Odometer reconstruction from the log alone (#917)
+
+The recorder writes its readings straight to the shareable log, whether or not the effect engine is draining:
+
+```bash
+grep -h 'Odometer \(start\|resume\|end\|beat\) ' shareable.log*
+# Odometer start total_m=812345 session=session-doordash-…-0 anchor_m=812345 tracking=1 expected=1
+```
+
+- **A shift's miles** = its last reading's `total_m` minus its `anchor_m`, in meters (÷ 1609.344 for miles). Use the
+  `end` line when there is one; without it (the process died, or the log rotated), the last `beat` is a lower bound.
+- **Never add up overlapping shifts.** Two live shifts share one GPS total; each one's span already contains the
+  miles driven while both were on. The physical miles of an overlap window are the change in `total_m` across it,
+  once.
+- **Flags.** `tracking=0 expected=0` is a parked pause (every live shift at an arrived task). `tracking=0 expected=1`
+  is GPS that should run and does not (location permission revoked, a refused start): miles in that window were
+  not measured.
+- **Missing evidence is missing, not zero.** `anchor_m=missing` (a relaunched shift whose start total was never
+  saved), a shift with no `start`/`resume` line, or a gap of more than a minute between `beat`s while the shift was
+  live means the record is incomplete. Report the span the lines do cover and name the gap; do not fill it.
+- **Engine outage.** `Effect worker stalled` WARN, `Recorder alarm raised` WARN and `Effect drain worker stopped`
+  ERROR (tag `Effects`) mark the window in which `app_events` lost its writer; the readings in that window are the
+  only mileage evidence the shift has (its events, and their `metadata.odometer` stamps, were not written).
 
 ## Census checks (device + server) — #1182 / #1185 / #1197 / #1200 / #1188
 

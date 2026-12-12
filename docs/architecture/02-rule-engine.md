@@ -10,7 +10,8 @@
 `state.offerSurface` and `state.idleSurface` carry rule-declared surface evidence through compilation,
 branch overrides, match results, classification, and the observation journal. `idleSurface: no_orders`
 is a load-validated vocabulary (`StateMachineContract.IDLE_SURFACES`) and requires resolved `flow: idle`;
-unknown values and incompatible flows reject the whole file. Only DoorDash's `waiting_for_offer`
+unknown values and incompatible flows reject the whole file. The flow check runs once, per compiled branch,
+on the resolved surface and flow (#1335); `parseStateBlock` only rejects an unknown value. Only DoorDash's `waiting_for_offer`
 Finding-offers screen declares it. Navigation and offline idle screens do not prove that no order
 survives. The abandon edge also requires `modeHint: online` (#1312). Both editor schemas share the
 main schema's `stateBlock` definition via references, and census drafts use the same vocabulary.
@@ -123,9 +124,10 @@ initial_decline / decline_offer click rules carry label-only arms (exact `Accept
 shape is unobserved, so no clickable/no-id assumption is made; the confirm sheet's `confirmDeclineButton`
 binds the Compose `Decline offer` View directly and deliberately NOT the Gold `Decline & pause store`
 variant (it pauses the store — a side effect quick-decline consent never covered). Partial inflation frames
-(no Accept / no disclaimer / no merchant row) stay UNKNOWN by design (two negatives committed). The same rollout moved the offer PUSH to a new channel
+(no Accept / no disclaimer / no merchant row) stay UNKNOWN by design (two negatives committed). The merchant-row anchor is a named holder by the same EXCLUSION as the `orders` walk, never an address: until #1734 it
+required a ZIP-bearing address sibling, and a 2026-11-30 card (8.109.11) whose store line had no address fell to UNKNOWN. The same rollout moved the offer PUSH to a new channel
 (`dasher-notification-channel-nexus-new-offer-no-sound-haptics`), added to `new_order`. Residuals
-on #1114: badges resolve at OFFER level, a card whose every merchant address lacks a ZIP fails the recognition anchor, and — the field finding that matters most — Compose taps produced NO click envelopes, so an
+on #1114: badges resolve at OFFER level, and — the field finding that matters most — Compose taps produced NO click envelopes, so an
 accept was inferred from the pickup-phase exit and a decline resolved as `OFFER_TIMEOUT`; since #1119 S2 the
 Compose accept is linked by the offer pool (a pickup frame naming the card's store) and the confirm sheet only
 demotes a pool entry.
@@ -138,12 +140,32 @@ The delta-route holder is excluded from merchants. Repeated stores remain separa
 from the Accept footer. Missing/blank merchants and incomplete cards never mint offers; the drawer
 rejects the paired delta signature even before Accept/disclaimer/merchant inflation completes.
 `side_nav_drawer`'s give-up is ComposeView + `Decline` + ANY of the four card signatures (two total, two delta); the delta pair is byte-pinned to branch 1's reject by `DrawerOfferSignaturePinTest`.
+**The drawer needs its open scrim (#1342).** `side_nav_content_container` and the ratings / promos / preferences
+words are in the DoorDash main window with the drawer closed (the 10-18 pull: every `offer_popup`, `idle_map`,
+`waiting_for_offer` and `on_dash_map` capture satisfied the old require), so the priority-200 drawer claimed every
+main-window frame no earlier rule took and `FrameGate` deduped the rest as one parse-less screen (`01-sensor-pipelines.md`).
+The require now needs that same node to take a click, `isClickable` or `hasClickAction`: an open drawer makes the
+content container its tap-to-close scrim. A clickable node elsewhere does not count. Bounds were rejected as the
+signal (a layout artifact). The Compose-offer give-up and the menu words are unchanged. A closed or mid-slide frame is
+now UNKNOWN; so is the online zone-switch sheet (`Avg. offer wait`, below) unless the drawer is open over it. Residual:
+the scrim signal also shows on frames earlier rules win (idle_map, ratings, offer_popup in the 10-18 pull), so it is
+not a general "drawer open" test, and the shopping list over a Compose offer card (a separate report, unreproduced,
+suspected `offer_popup` claim) is not addressed here. `SideNavDrawerRecognitionTest` pins the open and closed
+shapes with synthetic trees.
 A `+$N.NN` whose immediately preceding sibling is a "Very busy" label is a boost badge, not an add-on delta (#1343):
 the `+$` arm of both rejects carries `not hasPrecedingSiblingText "Very busy"`, so a boosted TOTAL card parses its
 own pay and never the badge (`DoorDashBoostBadgeOfferTest`).
 A total card can show its pay as one node with a trailing plus, `$27.35+` above `incl. tips` (#1604, 8.106.9): branch
 1's pay anchor and both pay reads, and the drawer's total-pay give-up twin, take `^\$\d+(?:,\d{3})*\.\d{2}\+?$`, and
 `parseCurrency` already drops the plus. The leading-plus `+$N.NN` stays the add-on delta (`DoorDashTrailingPlusPayTest`).
+Uber's offer card (`uber.screen.offer`) can draw round pay without cents, `$10` (#1701, Uber 4.606): the require's pay
+arm is `\$\d+\.\d{2}|^\$[1-9]\d{0,3}$`, the second branch anchored to the whole node so a figure inside a line never
+satisfies it, and `parseCurrency` reads `$10` as 10.0. The arm is rule-local; `CurrencyShape` keeps its two decimals. A
+sparse frame of that card (pay and chips, no Accept, no trip line, no store) stays UNKNOWN by the Accept/Match arm and
+sits in the negative corpus. The card's chips above the store line ("Must verify ID", the Trip Radar board audit's
+other chip texts, the `N-N bags` count) are skipped by both lockstep `storeName` lists, anchored `^…$` (#1700): the
+chip had been the display store and, through `orders[].storeName`, the `presentationKey`
+(`UberOfferChipAndWholeDollarTest`).
 Branch 2 also parses `stopCount` from the delta route (optional, not a hash input, #1304).
 `quoteBasis: incremental` is a load-validated declaration, mirrored in census authoring.
 It requires `offerScope: add_on` in the same resolved parse block; a violation isolates the rule at compile time.
@@ -170,7 +192,7 @@ inert on 8.106.9; adding `Earn by time` there would reject the online home.
   A third alternative is the hero stat `Avg. offer wait` inside `offline_screen`, as one node (the host whose own
   subtree carries the label). That is positive offline evidence (#857): in that slot the online home draws `You're
   dashing now` / `Return to Dash`. It must stay scoped to `offline_screen`, because the online zone-switch sheet
-  (`side_nav_drawer`) also reads `Avg. offer wait`. A rule-level reject on `legacy_lfo_screen` keeps the
+  (filed as `side_nav_drawer` until #1342, UNKNOWN since) also reads `Avg. offer wait`. A rule-level reject on `legacy_lfo_screen` keeps the
   start-of-shift frame that draws both hosts UNKNOWN (negative corpus). `sessionType` stays null on 8.107.10: no
   replacement for the `Time mode on/off` descriptions exists. **Not fixed:** the frames right after End dash carry
   only chrome the online home shares (no stat, no button), so they stay UNKNOWN and the shift end can still land
@@ -204,7 +226,9 @@ were placed by hand (the PR #1038 precedent).
 `hasRoleDescription`, `hasClickActionLabel`/`hasClickActionLabelContaining`,
 `hasHintText`/`hasHintTextContaining` (exact forms case-insensitive, like `hasText`; NO regex forms,
 so the RE2J surface is unchanged) and the boolean flags `isVisibleToUser`, `isSelected`,
-`isCheckable`, `isHeading`, `hasClickAction` (both values honoured). They are enumerated in
+`isCheckable`, `isHeading`, `hasClickAction` (both values honoured), plus `isScreenReaderFocusable` (#1730, first used by
+`instacart.screen.order_chat_thread`'s redact on post-#1147 corpus) and `isEditable` (#1228, the DoorDash chat rules'
+input entry). They are enumerated in
 `PredicateCompiler.compileNodePred` and `docs/rules.schema.json` `$defs/nodePredicate`; the fields
 are NOT in `allText`, so `hasAnyText*` never sees them — a rule opts in through these keys only. There
 is deliberately NO predicate for `uniqueId`, tooltip, error, live region or collection indices
@@ -349,8 +373,13 @@ package (no `java.util.regex` — neither the package name nor `Pattern.compile(
 every `Regex(…)`/`.toRegex()`/`Regex.fromLiteral(…)` takes a string LITERAL, never a value from rule
 JSON — a literal with no `$` interpolation and no non-constant concatenation, since `Regex("$pat")`
 opens with a quote too; the app-authored constants sit in a frozen count ledger that only burns
-down), and `RuleCorpusCompileBudgetTest` compiles every shipped pattern under a 50 ms load budget and
-under `MAX_PROGRAM_SIZE`, printing both corpus maxima. Known semantic
+down), and `RuleCorpusCompileBudgetTest` compiles every shipped pattern under `MAX_PROGRAM_SIZE`,
+printing both corpus maxima. Its 50 ms load budget, like every millisecond budget in the regex and
+`each` tests (`RegexReDoSTest`, `RegexBudgetPropertyTest`, `EachAmplificationBoundedTest`), is measured
+on every run but enforced only in the nightly `-Dgiglog.propExplore=true` run (`NightlyTiming`, #1783):
+`RegexReDoSTest` once turned master red on a slow runner with no code change. PR CI asserts the
+deterministic half: the pattern compiles through the rule seam, its measured program is under the
+cap, the match returns with the expected answer, and the `each` leaf count holds. Known semantic
 deltas, all toward one consistent behaviour and none exercised by the corpus: RE2's `$` is
 end-of-text (it does not match before a final newline — a tightening `CurrencyShape` wants), `\b` is
 ASCII (the layer already assumes an English device), `\p{L}` and `(?i)` follow Unicode simple rules.
@@ -454,8 +483,9 @@ inside the go-offline sequence). The sensitive rules are conservative text ancho
 **The Instacart batch offer (#1712).** `instacart.screen.batch_offer` (`offer:presented`, `modeHint: online`,
 `offerSurface: card`) is a batch's detail sheet: `batch_acceptance_sheet` with "Accept" inside it, because the empty
 sheet container outlives the visit on later list and offline frames. Every parse field reads from the bound sheet:
-pay is the first id-less TextView in `CurrencyShape.RULE_PATTERN` (the total; the "Extra Earnings: +$N" badge is
-inside it and is never parsed), distance is `N mi`, and each type row is one order (`Shop & deliver` →
+pay is the first id-less TextView in `CurrencyShape.RULE_PATTERN`'s figure with the cents optional (the total; a
+round total renders `$15`, #1732, and the hash joins the parsed value so `$15` and `$15.00` hash alike; the "Extra
+Earnings: +$N" badge is inside it and is never parsed), distance is `N mi`, and each type row is one order (`Shop & deliver` →
 `SHOP_FOR_ITEMS` with the leading items number of `7 items (13 units)`, `Deliver only` → `PICKUP` with no count).
 It parses no time, no store and no customer field, binds no target and enables nothing (Accept emits no click), so
 an accepted batch still ends the shift `OFFER_NOT_TAKEN` until a work-edge rule exists. Identity is the economics
@@ -465,6 +495,52 @@ size text, so a visit's first and settled frames are one offer and a pay rise re
 id-only `sensitive.known` branches block the payment card page (`payment_cards_page_topBar`) and the Transaction
 History payout ledger (`transaction_history_nav` / `transaction_history_recyclerView`); id-only branches are exempt
 from the marker-keyword rule. `InstacartBatchOfferRecognitionTest`, `InstacartBatchOfferReplayTest`.
+
+**Instacart order screens (#1730).** Three more `sensitive.known` branches block an order's checkout payment step and
+its receipt camera, OCR review and barcode scanner (the shopper's own card purchase; Instacart's receipt camera is
+blocked where DoorDash's receipt scan is recognize-and-redact, `01-sensor-pipelines.md`). Seven recognize-only rules,
+`instacart.screen.order_*` at priority 40-46 (after the batch sheet, ahead of the online/offline rules so a combined
+frame lands on a masking rule), recognize head to store, the Messages list, a chat thread, the chat camera, the
+delivery intro, the delivery page and gather bags on fixed chrome only (the gather title by its `Gather ` prefix,
+never the name's shape). Each declares no `state`, no parse and a two-entry
+blanket redact, both `plainMask`: first the rule's anchor nodes with `keepExact: [<anchor labels>]`, then every node
+(`{any: [{isLeaf: true}, {isLeaf: false}]}`). `keepExact` keeps a FIELD, not a node: a field whose whole value is one
+of the labels stays, every other field of that node masks, so a customer value riding a companion field (a `state`
+beside the anchor's `desc`) cannot pass with the anchor, and the masked envelope still re-classifies. The chat thread
+keeps its picker labels only on a TextView that is not screen-reader focusable (`isScreenReaderFocusable: false`, the
+label merged into its clickable row), so a message whose text equals a picker label still masks. Before `keepExact` an
+anchor exemption kept the whole node (Sol round 1 on PR #1765). The negative-corpus frame `…__c1778e.json` (the checkout's sparse first
+frame) is the documented unblocked residual. `InstacartOrderPrivacyTest`, `InstacartOrderScreensReplayTest`.
+
+**Redact suffix strip (#1217, contract 4 re-pinned).** A screen redact entry's `stripSuffixRegex` is a non-blank
+string compiled once through `RegexSafety` (a malformed, oversized or non-string value fails the load) and
+compile-rejected beside `plainMask`. `CompiledRedact.mask` removes a trailing match from the token after the
+`keepPrefix` strip and trim and before `normalize`; a match that does not reach the end is ignored. Only the hash
+preimage changes: the whole remainder still masks. A `RegexEvaluationFailed` or an empty result masks to plain
+`[redacted]`. `pickup_order_picker` declares the ` by <h:mm>` due time, so a first-name-only row keys on the name
+(`PickerCustomerMaskTest`, `RedactStripSuffixTest`). An older compiler ignores the key and hashes the whole
+remainder (the pre-#1217 key, still a mask), so the contract stays 4. `RuleCorpusCompileBudgetTest` counts the key
+as a regex.
+
+**Rules contract 5 (#1228): redact subtree ownership and `isEditable`.** A screen redact entry's `maskSubtree` is a
+strict boolean, default false, compiled only beside `plainMask: true` and without `keepPrefix`, `keepExact`,
+`normalize` or `stripSuffixRegex` (each combination fails the load). A node it selects owns its subtree in
+`CompiledRedact.maskNode`: the node and every descendant mask every present field plain, no entry is evaluated below
+it, and a selector that cannot be evaluated at or before the last `maskSubtree` entry masks the whole subtree. Entries
+stay first-match-wins, so an input entry sits ahead of any entry that could claim the input. `isEditable` is a strict
+boolean node predicate beside the #1147 flags. A rule using the predicate fails to load on a contract-4 compiler, which
+would also ignore `maskSubtree` and mask only the selected node, so `RuleEngineConstants.RULES_CONTRACT` is 5.
+`01-sensor-pipelines.md` #1228 has the rules that use them.
+
+**Rules contract 4 (#1049).** A named parse field may carry `optional: true` (a strict boolean, never on a nested
+expression or a shape-required field; `01-sensor-pipelines.md` #1036/#1049 has the shortfall semantics). A contract-3
+compiler ignores the key, but a contract-3 `RemoteRuleAdmission` refuses a hashed notification customer field that
+carries it (the key is outside its `NOTIFICATION_KEYS`), so `RuleEngineConstants.RULES_CONTRACT` is 4.
+
+**Rules contract 3 (#1730).** The `isScreenReaderFocusable` node predicate and the redact entry's `keepExact` list
+joined the vocabulary. A rule using the predicate fails to load on a contract-2 compiler, so
+`RuleEngineConstants.RULES_CONTRACT` is 3. An older compiler ignores `keepExact` and masks the labels too (fail
+closed).
 
 **An offer's platform time is optional (rules contract 2, #1712).** The `offer` shape required one of
 `deliveryTimeText` / `timeToCompleteMinutes` (`ParsedFieldsFactory.REQUIRED_ONE_OF_BY_SHAPE`, the authoring
@@ -477,6 +553,59 @@ fields, which can drop a deadline and the time input of the default offer hash; 
 selector that never resolves (the compiler checks names, not extraction), and the sensitive, customer-hash and
 action gates are unchanged. `OfferTimeDeclarationGuardTest` keeps the bundled baseline rules declaring a time on every
 effective offer parse and extracting it on every corpus offer frame.
+
+**Click intents are a closed vocabulary (#1322).** A click rule's resolved `intent` (its own, or the name derived
+from its id) must be in `StateMachineContract.CLICK_INTENTS`, or `RuleCompiler` rejects the whole file; the error is
+not isolable. A bundled platform then loads nothing behind the #432 gate, and a remote generation is refused while the
+live one stays (`RulesFeedTest`). Five intents are read by the state layer (`STATE_CLICK_INTENTS`:
+`OfferIntent.ACCEPT` / `DECLINE`, `TaskIntent.COMPLETE_DELIVERY`, `SessionIntent.END_SHIFT_CONFIRM` / `GO_OFFLINE`);
+the other 14 are informational literals. Before this, a rename such as `complete_delivery_steps` compiled clean and the
+stepper stopped reacting to the tap. The editor schema enumerates the set on both click `intent` properties
+(`ClickIntentSchemaEnumPinTest`), and `RulesContractPinTest` fingerprints it. The check only narrows what loads, and
+every baseline and unbound rule already used a listed intent, so the fingerprint was re-pinned under contract 2: a
+rule valid here loads on every contract-2 app. A contract-2 generation that uses an unlisted click intent is refused
+by this build. Adding an intent later bumps the contract, because a rule that uses it fails on an app built before.
+Screen and notification intents stay open; an unlisted notification intent is informational (`EFFECT_INTENTS`).
+`ClickIntentContractTest` holds the shipped corpus to the set and prints, without failing, the state-consumed intents
+each platform has no click rule for.
+
+## Distance basis and the store address (#1729)
+
+- **`distanceBasis`** is a declaration literal on the `offer` shape (`StateMachineContract.SUPPORTED_DISTANCE_BASES`,
+  one entry in `PARSE_DECLARATION_LITERALS`): `whole_trip` (also the undeclared default) or `delivery_leg`, which
+  says the platform's miles leave out the drive to the store. `RuleCompiler` validates it at load with no new hook;
+  the census draft tool offers it as an enum (`RuleAuthoringVocabulary.DISTANCE_BASES`, pinned equal).
+- **`pickupAddress`** is a `findAll` of the titled map pins, read as `contentDescription`, scoped to the map by an
+  OPTIONAL bind (`storeMap`, `lfw_map`; optional so a frame whose map has not drawn is still the offer). An absent
+  optional bind makes a `findAll`'s `from` fall back to the whole tree (`ParseExpressionCompiler.compileFindAll`), so
+  `from` alone is not fail-closed: the rule also parses `pickupMapPresent` (a `presence` of the same map node), and
+  the factory keeps the address only when it is true (the declared scope was found). The factory
+  (`ParsedFieldsFactory.buildOffer`, `PickupLeg.fromCandidates`) builds a leg only when the basis is `delivery_leg`,
+  and gives it an address only when exactly one distinct value has an address's shape (`PickupAddress.parse`: 5-80
+  chars, a house number first); none or two-plus is null (`AMBIGUOUS_ADDRESS` for two), so the lookup fails closed.
+  The batch rule's `redact` masks every description, the pin included; redaction is envelope-only, so parse still
+  reads the original.
+- **Kept out of storage.** The leg rides `ParsedFields.OfferFields.pickupLeg` (`@Transient`), never `ParsedOffer` and
+  never `toFieldMap()`: `offerHash`, the parse golden and the census golden are byte-identical. `dedupeHash()` adds
+  one bit once the address is present, so the frame that first draws the pin passes `FrameGate`.
+- **Bundled only.** `RemoteRuleAdmission` refuses a downloaded rule that declares `pickupAddress` in any shape or
+  nesting (`BUNDLED_ONLY_FIELDS`): the field is sent off the phone, so only reviewed bundled rules may point it.
+  `pickupAddress` and `pickupMapPresent` are not in the census authoring vocabulary (neither is an `f.*` scalar read),
+  so the draft tool cannot author them.
+- **Contract.** Rules contract stays 3: a rule declaring `distanceBasis` and a `findAll` address loads on an older
+  app, which ignores both. `RulesContractPinTest` was re-pinned under 3.
+
+## Uber Trip Details: recognized, not parsed (#1726)
+
+`uber.screen.trip_details` shows a trip's real pay (total, fare, tip), its distance and duration and the offer's
+estimate, but declares no `parse`. The receipt shape, `post_task`, is not inert without a `state` block: a flow-less
+observation keeps the region's flow, and `updateSessionFields` still turns its `PostTaskFields` into receipt evidence
+and the cached receipt for the region's receipt subject (`receiptSubjectTaskId`, the active drop or the last
+completed one). A Trip Details page opened after a later trip would place one trip's pay on another. `PostTaskFields`
+also has no distance, duration or start time to match on. Wiring it needs a design decision, issue #1726's second
+step: a trip-receipt shape (or fields) carrying total, tip, distance, duration and start time through
+`REQUIRED_FIELDS_BY_SHAPE`, a proof rule that matches the page to one recorded Uber delivery (`ReceiptCoverage`),
+and #826 so an Uber delivery exists to match. Until then the rule only recognizes the page and masks it.
 
 ## Drafting from the census (#1188)
 
@@ -644,7 +773,8 @@ feed channel and goes through `prepareGeneration` and `activate`.
   kept bundled rule, is dropped with a WARN and the rest of its file loads. The coverage check follows: a platform
   whose screens include remote rules and no sensitive rule rejects the generation (#419); a bundled-only platform
   without one has its screen rules excluded (#432). The #432 frame gate is unchanged: nothing classifies until a
-  generation is live. Capabilities are enumerated from the live rules, stamped with their file's source, and land
+  generation is live. `isLoaded` reads `JsonRuleInterpreter.loaded`, a `StateFlow` set after `publish` makes the
+  generation live, so a reader can wait for readiness instead of polling (the notification intake, #1714). Capabilities are enumerated from the live rules, stamped with their file's source, and land
   undecided (#843).
 - **Contract.** `RuleEngineConstants.RULES_CONTRACT` is the rules feed's `contract` number, the version of the
   vocabulary the compiler accepts. `RulesContractPinTest` fingerprints that vocabulary (both editor schemas without

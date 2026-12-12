@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cloud.trotter.log.gig.feature.bubble.hud.*
@@ -49,6 +50,12 @@ fun BubbleScreen(viewModel: BubbleViewModel = hiltViewModel()) {
     val odometerShown = odometerShownFor(garage?.takeIf { it.readable }?.active)
     val odometerLoaded by viewModel.odometerLoaded.collectAsStateWithLifecycle()
     val vehicleChip by viewModel.vehicleChip.collectAsStateWithLifecycle()
+    val recorderStopped by viewModel.recorderStopped.collectAsStateWithLifecycle()
+    val recorderAlarm = if (recorderStopped) RecorderAlarm(
+        title = stringResource(R.string.recorder_alarm_title),
+        body = stringResource(R.string.recorder_stopped_body),
+        action = stringResource(R.string.recorder_restart),
+    ) else null
     val logOpenState = rememberSaveable { mutableStateOf(false) }
     var logOpen by logOpenState
     val closeLog = remember(logOpenState) { { logOpenState.value = false } }
@@ -172,6 +179,8 @@ fun BubbleScreen(viewModel: BubbleViewModel = hiltViewModel()) {
             onDismissVehicleMenu = dismissVehicleMenus,
             onSelectVehicle = selectVehicle,
             onAddVehicle = addVehicle,
+            recorderAlarm = recorderAlarm,
+            onRestart = viewModel::restartApp,
             // Matches Material 3 ScaffoldDefaults: system bars plus display cutouts.
             modifier = Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)),
             onSelectPlatform = viewModel::selectPlatform,
@@ -209,8 +218,9 @@ fun BubbleScreen(viewModel: BubbleViewModel = hiltViewModel()) {
             log = {
                 val logData by viewModel.logData.collectAsStateWithLifecycle()
                 val messages by viewModel.messages.collectAsStateWithLifecycle()
-                val items = remember(cards.stack, logData, messages, model, region?.activeJob, context) {
+                val items = remember(cards, logData, messages, model, region?.activeJob, context) {
                     LogMapper.map(cards.stack, logData, messages, model,
+                        platformLabels = cards.platformLabels,
                         vehicleDisplayName = { it.displayName(context) },
                         liveLinks = region?.activeJob?.let { job ->
                             mapOf(job.jobId to job.acceptedOffers.mapNotNull { it.offerHash }.toSet())

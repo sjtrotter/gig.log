@@ -30,14 +30,6 @@ class SimplePrefsDeclarationTest {
     }
 
     @Test
-    fun `analytics show more declaration`() = runTest {
-        assertDeclared(
-            SimplePrefs.analyticsShowMore, booleanPreferencesKey("analytics_show_more"),
-            default = false, seed = true, written = false,
-        )
-    }
-
-    @Test
     fun `glance mode declaration`() = runTest {
         assertDeclared(
             SimplePrefs.glanceMode, booleanPreferencesKey("glance_mode"),
@@ -78,15 +70,23 @@ class SimplePrefsDeclarationTest {
     }
 
     @Test
+    fun `store distance lookup declaration`() = runTest {
+        assertDeclared(
+            SimplePrefs.storeLegLookup, booleanPreferencesKey("store_leg_lookup"),
+            default = false, seed = true, written = false,
+        )
+    }
+
+    @Test
     fun `simple preference key names are unique`() {
         val names = listOf(
             SimplePrefs.odometerPrompts.key.name,
-            SimplePrefs.analyticsShowMore.key.name,
             SimplePrefs.glanceMode.key.name,
             SimplePrefs.dailyGoalDollars.key.name,
             SimplePrefs.dailyKeptGoalDollars.key.name,
             SimplePrefs.appTheme.key.name,
             SimplePrefs.ttsLanguageTag.key.name,
+            SimplePrefs.storeLegLookup.key.name,
         )
         assertEquals(names.size, names.toSet().size)
     }

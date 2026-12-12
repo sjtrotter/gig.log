@@ -41,6 +41,36 @@
         "shape": null,
         "fields": {}
     },
+    "active_trip/2026-11-29_19-32-24-181__uber__accessibility.window__active_trip__91d7ce.json": {
+        "ruleId": "uber.screen.active_trip",
+        "intent": "active_trip",
+        "shape": null,
+        "fields": {}
+    },
+    "active_trip/2026-11-29_20-01-34-925__uber__accessibility.window__active_trip__c0110e.json": {
+        "ruleId": "uber.screen.active_trip",
+        "intent": "active_trip",
+        "shape": null,
+        "fields": {}
+    },
+    "active_trip/2026-11-29_20-05-02-484__uber__accessibility.window__active_trip__f267b2.json": {
+        "ruleId": "uber.screen.active_trip",
+        "intent": "active_trip",
+        "shape": null,
+        "fields": {}
+    },
+    "activity_feed/2026-11-29_20-14-38-733__uber__accessibility.window__UNKNOWN__2df45a.json": {
+        "ruleId": "uber.screen.activity_feed",
+        "intent": "activity_feed",
+        "shape": null,
+        "fields": {}
+    },
+    "activity_feed/2026-11-29_20-14-39-267__uber__accessibility.window__UNKNOWN__98edf6.json": {
+        "ruleId": "uber.screen.activity_feed",
+        "intent": "activity_feed",
+        "shape": null,
+        "fields": {}
+    },
     "alcohol_id_check/2026-09-21_12-53-44-102__doordash__accessibility.window__alcohol_id_check__007cce.json": {
         "ruleId": "doordash.screen.alcohol_id_check",
         "intent": "alcohol_id_check",
@@ -193,6 +223,14 @@
         "shape": "offer",
         "fields": {
             "parsedOffer": "ParsedOffer(offerHash=4022551a8b9d206d05501153aa23890979bc3e57cd1e01913ca2f77e5e3a90eb, presentationKey=null, assignmentIdHash=null, itemCount=0, itemCountIsUnits=false, payAmount=18.73, payTextRaw=null, distanceMiles=13.9, distanceTextRaw=null, dueByTimeText=null, dueByTimeMillis=null, timeToCompleteMinutes=null, stopCount=null, dropoffCount=null, badges=[], initialCountdownSeconds=null, orders=[ParsedOrder(orderIndex=0, orderType=PICKUP, storeName=, itemCount=1, isItemCountEstimated=true, badges=[], countUnit=ITEMS)], offerKind=null, displayStoreName=null, rawExtractedTexts=null, quoteBasis=TOTAL, offerScope=STANDALONE)"
+        }
+    },
+    "batch_offer/2026-11-30_20-04-53-716__instacart__accessibility.window__batch_offer__5381ba.json": {
+        "ruleId": "instacart.screen.batch_offer",
+        "intent": "batch_offer",
+        "shape": "offer",
+        "fields": {
+            "parsedOffer": "ParsedOffer(offerHash=c236be1fa847d24ddbf2223bcafd319973af5f89242b841b7db10f9c684db054, presentationKey=null, assignmentIdHash=null, itemCount=2, itemCountIsUnits=false, payAmount=15.0, payTextRaw=null, distanceMiles=16.8, distanceTextRaw=null, dueByTimeText=null, dueByTimeMillis=null, timeToCompleteMinutes=null, stopCount=null, dropoffCount=null, badges=[], initialCountdownSeconds=null, orders=[ParsedOrder(orderIndex=0, orderType=SHOP_FOR_ITEMS, storeName=, itemCount=2, isItemCountEstimated=false, badges=[], countUnit=ITEMS)], offerKind=null, displayStoreName=null, rawExtractedTexts=null, quoteBasis=TOTAL, offerScope=STANDALONE)"
         }
     },
     "camera_capture/2026-04-03_20-19-00__UNKNOWN__6348cf8.json": {
@@ -3918,6 +3956,30 @@
             "parsedOffer": "ParsedOffer(offerHash=2142626f9b179829832f665436b00fafae2bf21ce11b052c6707f55ca3dd318f, presentationKey=b99b2492a1b22c758035feae76f98b1eaf18771fd1daa091ac745294de70d6f6, assignmentIdHash=null, itemCount=0, itemCountIsUnits=false, payAmount=13.04, payTextRaw=null, distanceMiles=14.0, distanceTextRaw=null, dueByTimeText=null, dueByTimeMillis=null, timeToCompleteMinutes=39, stopCount=null, dropoffCount=null, badges=[], initialCountdownSeconds=null, orders=[ParsedOrder(orderIndex=0, orderType=PICKUP, storeName=Delivery (2), itemCount=1, isItemCountEstimated=true, badges=[], countUnit=ITEMS)], offerKind=MATCH, displayStoreName=Sonic (3035 Tpc Pkwy), rawExtractedTexts=null, quoteBasis=TOTAL, offerScope=STANDALONE)"
         }
     },
+    "offer/2026-11-20_12-01-22-479__uber__accessibility.window__offer__0ce5b2.json": {
+        "ruleId": "uber.screen.offer",
+        "intent": "offer",
+        "shape": "offer",
+        "fields": {
+            "parsedOffer": "ParsedOffer(offerHash=5c3ed38b09e3e8529495852b57360cd78463978bd7594e8b5971f05d3bedba58, presentationKey=3afa80098d961bafe6f71d8a88a0ed9ccbe548713480cdd76f8350de3cc69b8b, assignmentIdHash=null, itemCount=0, itemCountIsUnits=false, payAmount=7.65, payTextRaw=null, distanceMiles=2.8, distanceTextRaw=null, dueByTimeText=null, dueByTimeMillis=null, timeToCompleteMinutes=15, stopCount=null, dropoffCount=null, badges=[], initialCountdownSeconds=null, orders=[ParsedOrder(orderIndex=0, orderType=PICKUP, storeName=Twin Liquors - Babcock/Huebner, itemCount=1, isItemCountEstimated=true, badges=[], countUnit=ITEMS)], offerKind=DIRECT, displayStoreName=Twin Liquors - Babcock/Huebner, rawExtractedTexts=null, quoteBasis=TOTAL, offerScope=STANDALONE)"
+        }
+    },
+    "offer/2026-11-20_19-30-57-400__uber__accessibility.window__UNKNOWN__3d4bd8.json": {
+        "ruleId": "uber.screen.offer",
+        "intent": "offer",
+        "shape": "offer",
+        "fields": {
+            "parsedOffer": "ParsedOffer(offerHash=2f84e1ee19f70c1c700e91c086371d47803a703a3a52155eecad1a92778bd196, presentationKey=b761a4cf51ee236ab095cd7a929db72c05d315f0689058e194de36c177fb868b, assignmentIdHash=null, itemCount=0, itemCountIsUnits=false, payAmount=10.0, payTextRaw=null, distanceMiles=13.1, distanceTextRaw=null, dueByTimeText=null, dueByTimeMillis=null, timeToCompleteMinutes=28, stopCount=null, dropoffCount=null, badges=[], initialCountdownSeconds=null, orders=[ParsedOrder(orderIndex=0, orderType=PICKUP, storeName=Alamo Cafe (San Antonio), itemCount=1, isItemCountEstimated=true, badges=[], countUnit=ITEMS)], offerKind=DIRECT, displayStoreName=Alamo Cafe (San Antonio), rawExtractedTexts=null, quoteBasis=TOTAL, offerScope=STANDALONE)"
+        }
+    },
+    "offer/2026-11-20_19-32-26-799__uber__accessibility.window__offer__39f31b.json": {
+        "ruleId": "uber.screen.offer",
+        "intent": "offer",
+        "shape": "offer",
+        "fields": {
+            "parsedOffer": "ParsedOffer(offerHash=aabf75adb9f0b42993b5f8b5422ad0dbbc56d0f7a1d034fec6b844d0332b5841, presentationKey=4fc8abee8a363ca8dde861020768c07645138cacd939335ce84d02e827a99445, assignmentIdHash=null, itemCount=0, itemCountIsUnits=false, payAmount=8.05, payTextRaw=null, distanceMiles=4.9, distanceTextRaw=null, dueByTimeText=null, dueByTimeMillis=null, timeToCompleteMinutes=31, stopCount=null, dropoffCount=null, badges=[], initialCountdownSeconds=null, orders=[ParsedOrder(orderIndex=0, orderType=PICKUP, storeName=Walmart SAN ANTONIO #1198, itemCount=1, isItemCountEstimated=true, badges=[], countUnit=ITEMS)], offerKind=DIRECT, displayStoreName=Walmart SAN ANTONIO #1198, rawExtractedTexts=null, quoteBasis=TOTAL, offerScope=STANDALONE)"
+        }
+    },
     "offer_accepting/2026-07-26_11-26-00-810__doordash__accessibility.window__UNKNOWN__c43214.json": {
         "ruleId": "doordash.screen.offer_accepting",
         "intent": "offer_accepting",
@@ -4094,6 +4156,22 @@
         "shape": "offer",
         "fields": {
             "parsedOffer": "ParsedOffer(offerHash=5e74163852a85812acf5d8d3ea78655d38157c6a3952de79d5b0be4b08a2db4e, presentationKey=null, assignmentIdHash=null, itemCount=127, itemCountIsUnits=false, payAmount=10.5, payTextRaw=null, distanceMiles=1.5, distanceTextRaw=null, dueByTimeText=null, dueByTimeMillis=null, timeToCompleteMinutes=1, stopCount=1, dropoffCount=null, badges=[], initialCountdownSeconds=45, orders=[ParsedOrder(orderIndex=0, orderType=SHOP_FOR_ITEMS, storeName=H-E-B, itemCount=95, isItemCountEstimated=false, badges=[], countUnit=ITEMS), ParsedOrder(orderIndex=1, orderType=SHOP_FOR_ITEMS, storeName=H-E-B, itemCount=32, isItemCountEstimated=false, badges=[], countUnit=ITEMS)], offerKind=null, displayStoreName=null, rawExtractedTexts=null, quoteBasis=INCREMENTAL, offerScope=ADD_ON)"
+        }
+    },
+    "offer_popup/2026-11-30_18-33-58-958__doordash__accessibility.window__UNKNOWN__77369f.json": {
+        "ruleId": "doordash.screen.offer_popup",
+        "intent": "offer_popup",
+        "shape": "offer",
+        "fields": {
+            "parsedOffer": "ParsedOffer(offerHash=1afb3e332ba2c863f6bd3ae843a59478a1624d7d0f592b4b315833fa7edc64f5, presentationKey=null, assignmentIdHash=null, itemCount=0, itemCountIsUnits=false, payAmount=9.45, payTextRaw=null, distanceMiles=5.3, distanceTextRaw=null, dueByTimeText=null, dueByTimeMillis=null, timeToCompleteMinutes=22, stopCount=null, dropoffCount=1, badges=[], initialCountdownSeconds=36, orders=[ParsedOrder(orderIndex=0, orderType=PICKUP, storeName=San Poke, itemCount=1, isItemCountEstimated=true, badges=[], countUnit=ITEMS)], offerKind=null, displayStoreName=null, rawExtractedTexts=null, quoteBasis=TOTAL, offerScope=STANDALONE)"
+        }
+    },
+    "offer_popup/2026-11-30_18-33-59-238__doordash__accessibility.window__UNKNOWN__262b4c.json": {
+        "ruleId": "doordash.screen.offer_popup",
+        "intent": "offer_popup",
+        "shape": "offer",
+        "fields": {
+            "parsedOffer": "ParsedOffer(offerHash=1afb3e332ba2c863f6bd3ae843a59478a1624d7d0f592b4b315833fa7edc64f5, presentationKey=null, assignmentIdHash=null, itemCount=0, itemCountIsUnits=false, payAmount=9.45, payTextRaw=null, distanceMiles=5.3, distanceTextRaw=null, dueByTimeText=null, dueByTimeMillis=null, timeToCompleteMinutes=22, stopCount=null, dropoffCount=1, badges=[], initialCountdownSeconds=35, orders=[ParsedOrder(orderIndex=0, orderType=PICKUP, storeName=San Poke, itemCount=1, isItemCountEstimated=true, badges=[], countUnit=ITEMS)], offerKind=null, displayStoreName=null, rawExtractedTexts=null, quoteBasis=TOTAL, offerScope=STANDALONE)"
         }
     },
     "offer_popup/20260128_163448_533_OFFER_POPUP.json": {
@@ -4504,6 +4582,48 @@
         "shape": null,
         "fields": {}
     },
+    "order_chat_camera/2026-11-30_15-38-18-480__instacart__accessibility.window__UNKNOWN__06c468.json": {
+        "ruleId": "instacart.screen.order_chat_camera",
+        "intent": "order_chat_camera",
+        "shape": null,
+        "fields": {}
+    },
+    "order_chat_list/2026-11-30_15-37-22-139__instacart__accessibility.window__UNKNOWN__bfb51b.json": {
+        "ruleId": "instacart.screen.order_chat_list",
+        "intent": "order_chat_list",
+        "shape": null,
+        "fields": {}
+    },
+    "order_chat_thread/2026-11-30_15-37-22-983__instacart__accessibility.window__UNKNOWN__2a8993.json": {
+        "ruleId": "instacart.screen.order_chat_thread",
+        "intent": "order_chat_thread",
+        "shape": null,
+        "fields": {}
+    },
+    "order_chat_thread/2026-11-30_15-38-09-501__instacart__accessibility.window__UNKNOWN__d5101a.json": {
+        "ruleId": "instacart.screen.order_chat_thread",
+        "intent": "order_chat_thread",
+        "shape": null,
+        "fields": {}
+    },
+    "order_chat_thread/2026-11-30_15-38-47-649__instacart__accessibility.window__UNKNOWN__963475.json": {
+        "ruleId": "instacart.screen.order_chat_thread",
+        "intent": "order_chat_thread",
+        "shape": null,
+        "fields": {}
+    },
+    "order_delivery/2026-11-30_15-48-49-008__instacart__accessibility.window__UNKNOWN__2e64e9.json": {
+        "ruleId": "instacart.screen.order_delivery",
+        "intent": "order_delivery",
+        "shape": null,
+        "fields": {}
+    },
+    "order_delivery_intro/2026-11-30_15-48-40-975__instacart__accessibility.window__UNKNOWN__afd95e.json": {
+        "ruleId": "instacart.screen.order_delivery_intro",
+        "intent": "order_delivery_intro",
+        "shape": null,
+        "fields": {}
+    },
     "order_feedback_detail/2026-07-30_11-23-55-082__doordash__accessibility.window__UNKNOWN__da93d3.json": {
         "ruleId": "doordash.screen.order_feedback_detail",
         "intent": "order_feedback_detail",
@@ -4513,6 +4633,18 @@
     "order_feedback_detail/2026-07-30_11-24-05-089__doordash__accessibility.window__UNKNOWN__774152.json": {
         "ruleId": "doordash.screen.order_feedback_detail",
         "intent": "order_feedback_detail",
+        "shape": null,
+        "fields": {}
+    },
+    "order_gather_bags/2026-11-30_16-06-34-135__instacart__accessibility.window__UNKNOWN__50b94e.json": {
+        "ruleId": "instacart.screen.order_gather_bags",
+        "intent": "order_gather_bags",
+        "shape": null,
+        "fields": {}
+    },
+    "order_head_to_store/2026-11-30_15-22-54-452__instacart__accessibility.window__UNKNOWN__6e12df.json": {
+        "ruleId": "instacart.screen.order_head_to_store",
+        "intent": "order_head_to_store",
         "shape": null,
         "fields": {}
     },
@@ -7871,31 +8003,7 @@
         "shape": null,
         "fields": {}
     },
-    "side_nav_drawer/2026-03-26_06-57-56__UNKNOWN__88f2acda.json": {
-        "ruleId": "doordash.screen.side_nav_drawer",
-        "intent": "side_nav_drawer",
-        "shape": null,
-        "fields": {}
-    },
     "side_nav_drawer/2026-04-20_09-20-39__UNKNOWN__75798def.json": {
-        "ruleId": "doordash.screen.side_nav_drawer",
-        "intent": "side_nav_drawer",
-        "shape": null,
-        "fields": {}
-    },
-    "side_nav_drawer/2026-07-17_19-54-51-635__doordash__accessibility.window__side_nav_drawer__911f90.json": {
-        "ruleId": "doordash.screen.side_nav_drawer",
-        "intent": "side_nav_drawer",
-        "shape": null,
-        "fields": {}
-    },
-    "side_nav_drawer/2026-07-17_19-55-12-151__doordash__accessibility.window__side_nav_drawer__a2049a.json": {
-        "ruleId": "doordash.screen.side_nav_drawer",
-        "intent": "side_nav_drawer",
-        "shape": null,
-        "fields": {}
-    },
-    "side_nav_drawer/2026-07-17_19-57-40-927__doordash__accessibility.window__side_nav_drawer__3c654a.json": {
         "ruleId": "doordash.screen.side_nav_drawer",
         "intent": "side_nav_drawer",
         "shape": null,
@@ -7908,18 +8016,6 @@
         "fields": {}
     },
     "side_nav_drawer/2026-07-17_20-19-30-384__doordash__accessibility.window__side_nav_drawer__34543d.json": {
-        "ruleId": "doordash.screen.side_nav_drawer",
-        "intent": "side_nav_drawer",
-        "shape": null,
-        "fields": {}
-    },
-    "side_nav_drawer/2026-07-17_20-28-19-623__doordash__accessibility.window__side_nav_drawer__16a519.json": {
-        "ruleId": "doordash.screen.side_nav_drawer",
-        "intent": "side_nav_drawer",
-        "shape": null,
-        "fields": {}
-    },
-    "side_nav_drawer/2026-07-17_21-01-52-241__doordash__accessibility.window__side_nav_drawer__b1cbd7.json": {
         "ruleId": "doordash.screen.side_nav_drawer",
         "intent": "side_nav_drawer",
         "shape": null,
@@ -7944,18 +8040,6 @@
         "fields": {}
     },
     "side_nav_drawer/84d78a43.json": {
-        "ruleId": "doordash.screen.side_nav_drawer",
-        "intent": "side_nav_drawer",
-        "shape": null,
-        "fields": {}
-    },
-    "side_nav_drawer/a9e24b0.json": {
-        "ruleId": "doordash.screen.side_nav_drawer",
-        "intent": "side_nav_drawer",
-        "shape": null,
-        "fields": {}
-    },
-    "side_nav_drawer/cb8a5d18.json": {
         "ruleId": "doordash.screen.side_nav_drawer",
         "intent": "side_nav_drawer",
         "shape": null,
@@ -8228,6 +8312,12 @@
     "timeline_task_detail/2026-07-30_19-40-07-170__doordash__accessibility.window__UNKNOWN__f7dd84.json": {
         "ruleId": "doordash.screen.timeline_task_detail",
         "intent": "timeline_task_detail",
+        "shape": null,
+        "fields": {}
+    },
+    "trip_details/2026-11-29_20-14-48-000__uber__accessibility.window__UNKNOWN__127dcc.json": {
+        "ruleId": "uber.screen.trip_details",
+        "intent": "trip_details",
         "shape": null,
         "fields": {}
     },

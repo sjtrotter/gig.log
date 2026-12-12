@@ -30,6 +30,9 @@ sealed interface StateCardModel {
         val store: String, val deliveredAt: Long, val lines: List<ReceiptLine>,
         val tip: Double?, val total: Double?,
     ) : StateCardModel
+
+    /** The shift is paused in [appName] (the registry's plain app name); the card says where to resume. */
+    data class Paused(val appName: String) : StateCardModel
 }
 
 data class JobFacts(val store: String, val deadlineAt: Long?, val pay: Double?, val miles: Double?)

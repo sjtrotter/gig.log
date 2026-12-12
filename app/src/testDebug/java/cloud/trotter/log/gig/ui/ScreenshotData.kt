@@ -10,19 +10,24 @@ import cloud.trotter.log.gig.domain.analytics.recap.RecapDays
 import cloud.trotter.log.gig.domain.analytics.recap.RecapMeasure
 import cloud.trotter.log.gig.domain.analytics.recap.ShiftWeeks
 import cloud.trotter.log.gig.domain.analytics.AnalyticsWindows
-import cloud.trotter.log.gig.domain.analytics.DailyEarnings
+import cloud.trotter.log.gig.domain.analytics.BestHours
+import cloud.trotter.log.gig.domain.analytics.BestHoursByWeekday
+import cloud.trotter.log.gig.domain.analytics.BestHoursList
 import cloud.trotter.log.gig.domain.analytics.EarningsHeatmap
 import cloud.trotter.log.gig.domain.analytics.EarningsHeatmapCalculator
 import cloud.trotter.log.gig.domain.analytics.EarningsHeatmapCell
 import cloud.trotter.log.gig.domain.analytics.GradedWindow
 import cloud.trotter.log.gig.domain.analytics.GrossSources
+import cloud.trotter.log.gig.domain.analytics.HourOfWeekSamples
 import cloud.trotter.log.gig.domain.analytics.PeriodEconomics
 import cloud.trotter.log.gig.domain.analytics.PeriodTotals
 import cloud.trotter.log.gig.domain.analytics.PlanTarget
+import cloud.trotter.log.gig.domain.analytics.SampledDay
 import cloud.trotter.log.gig.domain.analytics.SavedPlanWindow
 import cloud.trotter.log.gig.domain.analytics.SavedWeeklyPlan
 import cloud.trotter.log.gig.domain.analytics.StoreReportCard
 import cloud.trotter.log.gig.domain.analytics.WeeklyPlanGrade
+import cloud.trotter.log.gig.domain.analytics.WeeklyPlanner
 import cloud.trotter.log.gig.core.data.vehicle.Garage
 import cloud.trotter.log.gig.domain.evaluation.EvaluationConfig
 import cloud.trotter.log.gig.domain.evaluation.MetricType
@@ -37,7 +42,10 @@ import cloud.trotter.log.gig.ui.main.analytics.day.DayUiState
 import cloud.trotter.log.gig.ui.main.analytics.month.MonthUiState
 import cloud.trotter.log.gig.ui.main.analytics.shifts.ShiftsUiState
 import cloud.trotter.log.gig.ui.main.dashboard.DashboardUiState
+import cloud.trotter.log.gig.ui.main.dashboard.HomeRecordsRead
+import cloud.trotter.log.gig.ui.main.dashboard.HomeWeek
 import cloud.trotter.log.gig.ui.main.playbook.PlaybookUiState
+import cloud.trotter.log.gig.ui.main.plan.WeeklyPlanUiState
 import cloud.trotter.log.gig.R
 import java.time.Clock
 import cloud.trotter.log.gig.domain.census.CensusSentBatch
@@ -108,14 +116,6 @@ internal object ScreenshotData {
         grossSources = GrossSources(61.25, 1, 0.0, 0, 0.0, 0, 0.0, 0, 0.0, 0, 0, 3.00),
     )
 
-    /** Monday to Sunday of this week; Thursday on has not happened yet. */
-    val weekDailyEarnings: List<DailyEarnings> =
-        (listOf(Triple(171.40, 131.20, 16), Triple(194.85, 147.60, 19), Triple(64.25, 49.70, 6)) +
-            List(4) { Triple(0.0, 0.0, 0) })
-            .mapIndexed { day, (gross, net, deliveries) ->
-                DailyEarnings(weekStart.plusDays(day.toLong()), gross, net, deliveries)
-            }
-
     // ── The lifetime record: heatmap, stores ────────────────────────────
 
     private val hourRates = mapOf(10 to 14.0, 11 to 18.0, 12 to 21.0, 13 to 16.0,
@@ -145,13 +145,17 @@ internal object ScreenshotData {
         minCoverageHours = EarningsHeatmapCalculator.DEFAULT_MIN_COVERAGE_HOURS,
     )
 
-    /** Five stores, made up; "Sample Tacos" waits long enough to be flagged. */
+    /**
+     * Six stores, made up; "Sample Tacos" waits long enough to be flagged, and "Sample Bakery" pays the most per
+     * delivery on too few deliveries to take a rank (#1484).
+     */
     val storeCards = listOf(
         store("Sample Grocery", "#12", 42, 44, 512.30, 401.10, 480_000L, 1_020_000L),
         store("Sample Pizza", "#3", 31, 31, 287.40, 231.60, 270_000L, 600_000L),
         store("Sample Noodles", "#7", 18, 18, 176.20, 139.80, 390_000L, 840_000L),
         store("Sample Tacos", "#21", 12, 12, 101.50, 80.10, 600_000L, 1_320_000L),
         store("Sample Pharmacy", "#5", 9, 9, 78.30, 61.90, 240_000L, 420_000L),
+        store("Sample Bakery", "#9", 3, 3, 44.10, 36.90, 210_000L, 360_000L),
     )
 
     private fun store(
@@ -178,6 +182,58 @@ internal object ScreenshotData {
             lastSeenAt = at("2026-10-28T17:30:00Z"),
         )
     }
+
+    // ── Best hours (#1513) ──────────────────────────────────────────────
+
+    /**
+     * Eight weeks before this one at the heatmap's rates, a week's swing of up to $1.50 either way: one date per
+     * weekday a week, with every third weekday off in turn, and Tuesdays never worked. Two Fridays also ran to
+     * 11 PM, so Friday's 10 PM hour needs more days; 2 and 3 PM are never worked.
+     */
+    val bestHoursSamples: HourOfWeekSamples = HourOfWeekSamples(
+        (1..8).flatMap { weeksBack ->
+            (0 until 7).filter { day -> day != 1 && (day + weeksBack) % 3 != 0 }.map { day ->
+                val lateFriday = day == 4 && weeksBack <= 2
+                val swing = (weeksBack % 3 - 1) * 1.5
+                SampledDay(
+                    date = weekStart.minusWeeks(weeksBack.toLong()).plusDays(day.toLong()),
+                    dayIndex = day,
+                    coverageHours = List(EarningsHeatmap.HOURS) { h ->
+                        if (rate(day, h) != null || (lateFriday && h == 22)) 1.0 else 0.0
+                    },
+                    netDollars = List(EarningsHeatmap.HOURS) { h ->
+                        rate(day, h)?.plus(swing) ?: if (lateFriday && h == 22) 12.0 else 0.0
+                    },
+                )
+            }
+        }.sortedBy { it.date },
+    )
+
+    /** The tab's list: the top three windows of the record above. */
+    val bestHours: BestHoursList get() = BestHours.list(bestHoursSamples, today)
+
+    /** Not enough yet: Friday dinner on two dates, Sunday lunch on one. */
+    val bestHoursNotEnough: BestHoursList get() = BestHours.list(
+        HourOfWeekSamples(
+            listOf(2L, 1L).map { weeksBack ->
+                SampledDay(
+                    date = weekStart.minusWeeks(weeksBack).plusDays(4),
+                    dayIndex = 4,
+                    coverageHours = List(EarningsHeatmap.HOURS) { h -> if (h in 17..19) 1.0 else 0.0 },
+                    netDollars = List(EarningsHeatmap.HOURS) { h -> rate(4, h)?.takeIf { h in 17..19 } ?: 0.0 },
+                )
+            } + SampledDay(
+                date = weekStart.minusDays(1),
+                dayIndex = 6,
+                coverageHours = List(EarningsHeatmap.HOURS) { h -> if (h in 11..13) 1.0 else 0.0 },
+                netDollars = List(EarningsHeatmap.HOURS) { h -> rate(6, h)?.takeIf { h in 11..13 } ?: 0.0 },
+            ),
+        ),
+        today,
+    )
+
+    /** The By weekday screen's record. */
+    val bestHoursByWeekday: BestHoursByWeekday get() = BestHours.byWeekday(bestHoursSamples, today)
 
     // ── This week's plan ────────────────────────────────────────────────
 
@@ -212,19 +268,36 @@ internal object ScreenshotData {
         )
     }
 
+    /** The Weekly plan screen on this week's 12-hour default, planned from the best-hours record; nothing saved yet. */
+    val weeklyPlan: WeeklyPlanUiState get() = WeeklyPlanUiState(
+        loading = false,
+        plan = WeeklyPlanner.plan(bestHoursSamples, PlanTarget.DEFAULT),
+        heatmap = heatmap,
+        weekStart = weekStart,
+    )
+
     // ── Screen states ───────────────────────────────────────────────────
 
-    /** Home ready and offline, as the ViewModel projects it ("Ready for a shift"). */
+    /** Home ready and offline, as the ViewModel projects it ("Ready for a shift"); Monday's shift has a check. */
     fun dashboard(isFirstRun: Boolean = false) = DashboardUiState(
         isFirstRun = isFirstRun,
         statusText = R.string.dashboard_status_ready,
         isDashing = false,
         today = today,
+        todayRead = HomeRecordsRead.LOADED,
         todayEconomics = todayEconomics,
         heatmap = heatmap,
-        weekEconomics = week,
-        previousWeekEconomics = previousWeek,
-        weekDailyEarnings = weekDailyEarnings,
+        week = HomeWeek(
+            loaded = true,
+            earned = week.grossEarnings,
+            comparison = RecapComparisons.of(
+                RecapDays.of(weekStart, today, weekFacts),
+                RecapDays.of(weekStart.minusWeeks(1), today, lastWeekFacts),
+                RecapMeasure.EARNED,
+                shiftRunning = false,
+            ),
+            shiftsToCheck = listOf(mondayCheck),
+        ),
         weeklyPlan = plan,
         sessionStartedAt = null,
     )
@@ -259,10 +332,12 @@ internal object ScreenshotData {
     /** Recap mid-week: today's shift is running, so the comparison waits; Monday's shift has a check. */
     fun recap(): AnalyticsUiState = recapOn(AnalyticsWindowSelection.DEFAULT.resolve(today), weekFacts, lastWeekFacts, running = true)
         .copy(
-            shiftsToCheck = listOf(
-                ShiftToCheck(weekStart, weekFacts.first().shifts.single(), listOf(ShiftCheck.NoDelivery(offerEventSequenceId = 77))),
-            ),
+            shiftsToCheck = listOf(mondayCheck),
         )
+
+    /** Monday's shift: an accepted offer with no delivery recorded. */
+    private val mondayCheck: ShiftToCheck
+        get() = ShiftToCheck(weekStart, weekFacts.first().shifts.single(), listOf(ShiftCheck.NoDelivery(offerEventSequenceId = 77)))
 
     /** Last week seen from today: every day has happened, so the comparison covers all seven. */
     fun recapPastWeek(): AnalyticsUiState =
@@ -380,12 +455,10 @@ internal object ScreenshotData {
     /** July with no shift; June had none either, said in words. */
     val monthEmpty: MonthUiState get() = month(YearMonth.of(2026, 7), emptyList(), emptyList())
 
-    fun playbook(showMore: Boolean) = PlaybookUiState(
-        showMore = showMore,
+    fun playbook(bestHours: BestHoursList = this.bestHours) = PlaybookUiState(
         loading = false,
-        savedPlan = plan,
+        bestHours = bestHours,
         planGrade = planGrade,
-        heatmap = heatmap,
         storeCards = storeCards,
     )
 

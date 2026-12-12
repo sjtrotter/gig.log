@@ -73,7 +73,10 @@ object PiiShapes {
      * can never disagree about what a lead-in is (#1064). Longest match wins (#1021) among the
      * unconditional prefixes; the gated ones (tail predicate must pass) are consulted only when no
      * unconditional prefix matched, so a gate can never weaken an unconditional mask. A nonempty tail
-     * is required.
+     * is required. Last (#1320), a structured `For <customer> • <store>` / `For <customer> by <h:mm>`
+     * line ([CustomerAttribution]) keeps `For `. It stays out of [GATED_NAME_PREFIXES] on purpose: the
+     * census authoring vocabulary mirrors that map's keys and refuses every anchor literal opening with one,
+     * which would refuse chrome such as `For the next 3 days`.
      */
     fun customerLeadIn(text: String): String? {
         var longest: String? = null
@@ -95,6 +98,7 @@ object PiiShapes {
                 longest = p
             }
         }
+        if (longest == null && CustomerAttribution.isRawAttribution(text)) return CustomerAttribution.LEAD_IN
         return longest
     }
 
@@ -246,8 +250,18 @@ object PiiShapes {
         // #1127: the "Can't hand order to customer" page's `Contact <First L>` step title. Gated on the
         // name shape so the chrome rows ('Contact support', the 8.98.5 'Contact Customer') never match;
         // this is what lets intake (SnapshotRedactor) and the FIX 4 corpus guard see the slot at all.
-        "Contact " to { tail -> FIRST_LAST_INITIAL.matches(tail) },
+        CONTACT_LEAD_IN to { tail -> isContactNameTail(tail) },
     )
+
+    /** The `Contact <First L>` step title's lead-in (#1127). */
+    const val CONTACT_LEAD_IN: String = "Contact "
+
+    /**
+     * The `Contact ` lead-in's tail gate: the whole tail is the first-name + last-initial shape, so the chrome rows
+     * (`Contact support`, `Contact Customer`) never match. Shared by [GATED_NAME_PREFIXES] and the runtime
+     * recognized-envelope belt (#1320, `CustomerTextMarkers.scrubRecognized`).
+     */
+    fun isContactNameTail(tail: String): Boolean = FIRST_LAST_INITIAL.matches(tail)
 
     /**
      * The census step-7 predicate (ADR-0011 §2): the WHOLE value is the anchored redact-side name
@@ -278,9 +292,10 @@ object PiiShapes {
     // Line-level helpers for the UNKNOWN-only address-block backstop (`UnknownAddressBackstop`,
     // `:core:pipeline`). They are deliberately NOT [VALUE_SHAPES] members and must never become
     // unconditional census filters: `"000"` or a lone digit is a customer code ONLY inside an address
-    // block, and chrome everywhere else. They add no pattern — the street/city tests reuse [STREET],
-    // [BARE_STREET] and [CITY_STATE_ZIP] byte-for-byte; the cheap first/last-character checks only
-    // skip the regex on values that cannot match.
+    // block, and chrome everywhere else. The street/city tests reuse [STREET], [BARE_STREET] and
+    // [CITY_STATE_ZIP] byte-for-byte; only [isLoneAddressLine] adds patterns (the country-tailed and
+    // cross-street lines). The cheap first/last-character checks only skip the regex on values that
+    // cannot match.
 
     /**
      * A street line: [STREET] matching at offset zero of the trimmed value (the whole field is then the
@@ -313,6 +328,31 @@ object PiiShapes {
     fun isShortCode(value: String): Boolean {
         val t = value.trim()
         return t.length in 1..6 && t.all { it in '0'..'9' }
+    }
+
+    /** `<street>, <city>, <state>, USA` with no house number (#1703): two or more comma parts before the country. */
+    private val COUNTRY_TAILED_ADDRESS = Regex("""^[^,\n]{2,60}(?:,[^,\n]{1,60}){1,5},\s*(?:USA|United States)$""")
+
+    /**
+     * `<StreetA> & <StreetB>, <City>` (#1703): the cross-street drop-off line of an offer card, the ` & ` and `, `
+     * structure of the Trip Radar board's cross-street entry with the offer card's `, <City>[, ST[ 12345]]` tail.
+     */
+    private val CROSS_STREET_LINE = Regex(
+        """^[^,&\n]{2,60}\s&\s[^,&\n]{2,60},\s\p{Lu}[\p{L}.'-]*(?:\s[\p{L}.'-]+){0,5}(?:,\s[A-Z]{2}(?:\s\d{5})?)?\s*$""",
+    )
+
+    /**
+     * An address that stands on its own line, no `City, ST ZIP` line needed after it (#1671, #1703): a street line
+     * ([isStreetLine]), a value carrying a one-line [FULL_ADDRESS], a country-tailed line, or a cross-street line.
+     * Contextual like the helpers above, never a census filter. It also matches a store's address, a product line that
+     * opens with a count and a suffix word (`2 ct …`, `1 X Dr. Pepper`), a `15 min Drive` ETA and an item name of the
+     * `<A> & <B>, <Word>` shape.
+     */
+    fun isLoneAddressLine(value: String): Boolean {
+        val t = value.trim()
+        if (isStreetLine(t)) return true
+        if (',' !in t) return false
+        return FULL_ADDRESS.containsMatchIn(t) || COUNTRY_TAILED_ADDRESS.matches(t) || ('&' in t && CROSS_STREET_LINE.matches(t))
     }
 
     /** Masked payout/debit card on cashout screens, e.g. "Visa ••••6222" or "Debit card ....1234". */

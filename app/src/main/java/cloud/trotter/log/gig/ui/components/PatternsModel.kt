@@ -1,90 +1,65 @@
 package cloud.trotter.log.gig.ui.components
 
-import cloud.trotter.log.gig.domain.analytics.EarningsHeatmap
-import cloud.trotter.log.gig.domain.analytics.EarningsHeatmapCell
+import cloud.trotter.log.gig.domain.analytics.StoreRanking
 import cloud.trotter.log.gig.domain.analytics.StoreReportCard
 
 /**
- * Pure, Compose-free logic for the #979 store leaderboard + heatmap Rate/Hours toggle (redesign stage
- * 5/7, brief §6). Compose-free on purpose (the `WindowLabel` precedent) — the
- * interesting part is sort/threshold reasoning, and it should be provable without rendering.
+ * Pure, Compose-free logic for the #979 store leaderboard (redesign stage 5/7, brief §6). The profit ranking itself
+ * (profit per delivery, the minimum, the bar scale) is `:domain`'s [StoreRanking] (#1484); this object numbers the rows
+ * and owns the other sorts and the wait outlier. The heatmap Rate/Hours mode it also held went with the Plan tab's
+ * heatmap card (#1513). Compose-free on purpose (the `WindowLabel` precedent) — the interesting part is
+ * sort/threshold reasoning, and it should be provable without rendering.
  *
  * **Placement (#1024 review F7):** it lived in `ui/main/analytics/` for the Patterns tab, which #1024
  * retired. With zero consumers left in that package, leaving it there would have made a deleted tab's
  * folder the home of the Playbook's core render — so it moved to the shared components package
- * alongside [HeatmapGrid] and `DisclosureRow`. Its consumers are now `WhenYouEarnCard` /
- * `WhereYouEarnCard` (Playbook) and `PlanProvenanceCard` (Weekly Plan).
+ * alongside [HeatmapGrid] and `DisclosureRow`. Its consumers are now `WhereYouEarnCard` and `StoresScreen`
+ * (Plan).
  *
  * The **name** deliberately did not change: it is the #979 model as filed, referenced by that issue and
- * its review, and it owns two unrelated things (heatmap mode + leaderboard sort) that no single new name
- * describes honestly. A rename would trade a searchable history for a tidier label.
+ * its review. A rename would trade a searchable history for a tidier label.
  */
 object PatternsModel {
 
-    // ── Heatmap Rate/Hours toggle ───────────────────────────────────────
-
-    /** Which per-cell value the heatmap is currently tinted by — both are already computed on
-     *  [EarningsHeatmapCell] (brief §6: "thrown away at render"), this just picks one. */
-    enum class HeatmapMode { RATE, HOURS }
-
-    /**
-     * The value [mode] reads off [cell] for coloring. RATE reuses the existing masked
-     * [EarningsHeatmapCell.dollarsPerHour] (null below the coverage floor). HOURS has no floor/mask
-     * concept — every cell's [EarningsHeatmapCell.coverageHours] is a real measurement — so a
-     * genuinely-zero (never-dashed) hour is folded to `null` here on purpose: it lets the caller feed
-     * the result straight into [cloud.trotter.log.gig.core.designsystem.component.AppHeatScale.cellColor],
-     * whose `rate == null` branch already renders the "no data" swatch, which is exactly what "never
-     * dashed this hour" means in Hours mode. There is no Hours equivalent of Rate's third "worked, no
-     * net" state — coverage has no notion of a bad outcome, only more or less of it.
-     */
-    fun cellValue(cell: EarningsHeatmapCell, mode: HeatmapMode): Double? = when (mode) {
-        HeatmapMode.RATE -> cell.dollarsPerHour
-        HeatmapMode.HOURS -> cell.coverageHours.takeIf { it > 0.0 }
-    }
-
-    /** The color-scale top for Hours mode — the driver's own most-covered hour-of-week cell (mirrors
-     *  [EarningsHeatmap.maxDollarsPerHour] for Rate). Zero when the heatmap has no coverage at all. */
-    fun maxCoverageHours(heatmap: EarningsHeatmap): Double =
-        heatmap.cells.maxOfOrNull { it.coverageHours } ?: 0.0
-
     // ── Store leaderboard ───────────────────────────────────────────────
 
-    /** Sort chips (brief §6): By net (best net first), By wait (shortest usual wait first — a
-     *  leaderboard's rank 1 is the best-performing row under whichever criterion is selected), Recent
-     *  (most recently visited first — the repository's own existing `ORDER BY lastSeenAt DESC`). */
-    enum class LeaderboardSort { NET, WAIT, RECENT }
+    /** Sort chips (brief §6): By profit per delivery ([StoreRanking], #1484), By wait (shortest usual wait first — a
+     *  leaderboard's rank 1 is the best-performing row under whichever criterion is selected), Recent (most recently
+     *  visited first — the repository's own existing `ORDER BY lastSeenAt DESC`). */
+    enum class LeaderboardSort { PROFIT_PER_DELIVERY, WAIT, RECENT }
+
+    /** One leaderboard row: the store and its rank, or a null [rank] for a store below
+     *  [StoreRanking.MIN_RANKED_DELIVERIES] under the profit sort. */
+    data class LeaderboardLine(val card: StoreReportCard, val rank: Int?)
 
     /**
-     * [cards] ordered for the leaderboard under [sort]. A store with no usual-wait sample (no pickup
-     * dwell recorded yet) sorts to the BOTTOM of a By-wait ranking — an absent measurement is not a
-     * fast time, and floating it to the top would misreport a data gap as a win. Ties break on
-     * [StoreReportCard.chainDisplay] so the order is deterministic (never a re-shuffle on re-emit).
+     * [cards] as leaderboard rows under [sort]. Profit per delivery is [StoreRanking.byProfitPerDelivery]: the ranked
+     * stores numbered from 1, then the stores below the minimum without a number. By wait and Recent number every
+     * store. A store with no usual-wait sample (no pickup dwell recorded yet) sorts to the BOTTOM of a By-wait
+     * ranking — an absent measurement is not a fast time, and floating it to the top would misreport a data gap as a
+     * win. Ties break on [StoreReportCard.chainDisplay] so the order is deterministic (never a re-shuffle on re-emit).
      */
-    fun sortedStores(cards: List<StoreReportCard>, sort: LeaderboardSort): List<StoreReportCard> =
+    fun leaderboard(cards: List<StoreReportCard>, sort: LeaderboardSort): List<LeaderboardLine> =
         when (sort) {
-            LeaderboardSort.NET -> cards.sortedWith(compareByDescending<StoreReportCard> { it.net }.thenBy { it.chainDisplay })
-            LeaderboardSort.WAIT -> cards.sortedWith(
-                compareBy<StoreReportCard> { it.p50DwellMillis ?: Long.MAX_VALUE }.thenBy { it.chainDisplay },
+            LeaderboardSort.PROFIT_PER_DELIVERY -> {
+                val split = StoreRanking.byProfitPerDelivery(cards)
+                numbered(split.ranked) + split.unranked.map { LeaderboardLine(it, rank = null) }
+            }
+            LeaderboardSort.WAIT -> numbered(
+                cards.sortedWith(compareBy<StoreReportCard> { it.p50DwellMillis ?: Long.MAX_VALUE }.thenBy { it.chainDisplay }),
             )
-            LeaderboardSort.RECENT -> cards.sortedWith(compareByDescending<StoreReportCard> { it.lastSeenAt }.thenBy { it.chainDisplay })
+            LeaderboardSort.RECENT -> numbered(
+                cards.sortedWith(compareByDescending<StoreReportCard> { it.lastSeenAt }.thenBy { it.chainDisplay }),
+            )
         }
 
-    /** The #1 (highest-net) store's net across [cards] — the proportional bar's scale top, held fixed
-     *  regardless of the currently selected [LeaderboardSort] so switching sort chips never rescales
-     *  the bars underneath the driver. Non-positive when no store has positive net. */
-    fun maxNet(cards: List<StoreReportCard>): Double = cards.maxOfOrNull { it.net } ?: 0.0
+    /** The Plan tab's top [count] stores: the first ranked stores by profit per delivery. Stores below the minimum
+     *  never appear here; the Stores screen lists them. */
+    fun topStores(cards: List<StoreReportCard>, count: Int): List<LeaderboardLine> =
+        numbered(StoreRanking.byProfitPerDelivery(cards).ranked.take(count))
 
-    /**
-     * How far [net] fills the proportional bar relative to [maxNet] (the #1 store). A non-positive
-     * [net] or [maxNet] renders an empty bar — the bar communicates "how much of the best store's net"
-     * and a store that lost money (or ties/leads a field with no positive net at all) has nothing
-     * positive to show proportionally; its net FIGURE (rendered separately) still carries the real,
-     * possibly-negative number.
-     */
-    fun netBarFraction(net: Double, maxNet: Double): Float {
-        if (maxNet <= 0.0 || net <= 0.0) return 0f
-        return (net / maxNet).toFloat().coerceIn(0f, 1f)
-    }
+    private fun numbered(cards: List<StoreReportCard>): List<LeaderboardLine> =
+        cards.mapIndexed { index, card -> LeaderboardLine(card, rank = index + 1) }
 
     /**
      * Below this many stores carrying a real usual-wait sample, "outlier" has no honest fleet to

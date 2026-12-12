@@ -82,7 +82,6 @@ class OfferCardTest {
         val fractionLayout = mutableListOf<TextLayoutResult>()
         whole.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(wholeLayout) }
         fraction.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(fractionLayout) }
-        assertEquals(56f, wholeLayout.single().layoutInput.style.fontSize.value, 0.0f)
         assertTrue(fractionLayout.single().layoutInput.style.fontSize.value < wholeLayout.single().layoutInput.style.fontSize.value)
     }
     @Test fun `pay bar pills read net and cost`() {

@@ -104,38 +104,57 @@ internal fun PlatformRegionStepper.leavePresentation(
             val sheet = sheetSightingCounts(offer, obs.timestamp, via, region, policy)
             // The card coming back after the last sighting is the dasher cancelling the sheet.
             val cardBack = sheet && (offer.lastCardFrameAt ?: Long.MIN_VALUE) > (offer.declineSheetSeenAt ?: Long.MAX_VALUE)
-            val entry = PooledOffer(
-                offer = offer.copy(targets = emptyMap()),
-                leftAt = obs.timestamp,
-                via = via,
-                sessionId = region.session?.sessionId,
-                candidateStoreKeys = candidateStoreKeys(offer, region.activeJob),
-                demoted = sheet && !cardBack,
-            )
-            val pool = region.offerPool + entry
+            val demoted = sheet && !cardBack
+            val pooled = region.pooling(offer, leftAt = obs.timestamp, via = via, demoted = demoted)
             Timber.tag(TAG).d(
                 "#1119 offer %s pooled via %s (pool=%d)%s",
-                offer.offerHash.take(8), via, pool.size,
+                offer.offerHash.take(8), via, pooled.offerPool.size,
                 when {
-                    entry.demoted && via == PoolEntryVia.EXPIRY_TIMER ->
+                    demoted && via == PoolEntryVia.EXPIRY_TIMER ->
                         " demoted by the decline sheet standing until the timer"
-                    entry.demoted -> " demoted by the decline sheet"
+                    demoted -> " demoted by the decline sheet"
                     cardBack -> " card back after the decline sheet"
                     else -> ""
                 },
             )
-            region.copy(pendingOffers = rest, offerPool = pool)
+            pooled
         }
     }
 }
 
 /**
- * Council round 6: the confirm-decline sheet COUNTS against an offer leaving by a frame when its last sighting is at
- * most `declineSheetWindowMs` before the leave and the countdown was parsed with more than `countdownExpirySlackMs`
- * remaining. #1610 R1: on an expiry-timer leave any sighting counts, parsed countdown or not: the sheet stood until
- * the countdown ran out, and the window and slack checks do not apply. Either way it DEMOTES the offer unless a card
- * frame of this presentation arrived after the last sighting (the caller's card-back test on
- * [PendingOffer.lastCardFrameAt]: the card coming back is the dasher cancelling the sheet).
+ * The one pool-entry shape: [offer] (an element of `pendingOffers`, by identity) leaves presentation at [leftAt] and
+ * waits in the pool. [leavePresentation] calls it for a card that left with no click outcome; crash recovery calls it
+ * for a restored card whose expiry passed while the process was dead (#1076, `recoveryHygiene`).
+ */
+internal fun PlatformRegion.pooling(
+    offer: PendingOffer,
+    leftAt: Long,
+    via: PoolEntryVia,
+    demoted: Boolean,
+    restoredAt: Long? = null,
+): PlatformRegion {
+    val entry = PooledOffer(
+        // Presentation-only state stays behind: a pooled offer has no live targets and is never evaluated again (#1773).
+        offer = offer.copy(targets = emptyMap(), evaluationRequested = true),
+        leftAt = leftAt,
+        via = via,
+        sessionId = session?.sessionId,
+        candidateStoreKeys = candidateStoreKeys(offer, activeJob),
+        demoted = demoted,
+        restoredAt = restoredAt,
+    )
+    return copy(pendingOffers = pendingOffers.filterNot { it === offer }, offerPool = offerPool + entry)
+}
+
+/**
+ * Council round 6: the confirm-decline sheet COUNTS against an offer leaving by a frame when it was sighted at or
+ * before the leave and the countdown was parsed with more than `countdownExpirySlackMs` remaining. The sighting's age
+ * is not read (#1398): the frame gate admits an unchanged sheet once, so its timestamp is the sheet's first frame,
+ * not its last. #1610 R1: on an expiry-timer leave any sighting counts, parsed countdown or not: the sheet stood until
+ * the countdown ran out, and the slack check does not apply. Either way it DEMOTES the offer unless a card frame of
+ * this presentation arrived after the last sighting (the caller's card-back test on [PendingOffer.lastCardFrameAt]:
+ * the card coming back is the dasher cancelling the sheet).
  */
 private fun sheetSightingCounts(
     offer: PendingOffer,
@@ -147,7 +166,7 @@ private fun sheetSightingCounts(
     if (via == PoolEntryVia.EXPIRY_TIMER) return offer.declineSheetSeenAt != null
     val seen = offer.declineSheetSeenAt ?: return false
     val expiresAt = offer.countdownExpiresAt ?: return false
-    if (leftAt - seen !in 0..policy.declineSheetWindowMs(region.platform)) return false
+    if (seen > leftAt) return false
     return leftAt < expiresAt - policy.countdownExpirySlackMs(region.platform)
 }
 

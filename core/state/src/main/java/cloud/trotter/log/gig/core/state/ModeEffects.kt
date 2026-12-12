@@ -1,6 +1,7 @@
 package cloud.trotter.log.gig.core.state
 
 import cloud.trotter.log.gig.domain.format.Formats
+import cloud.trotter.log.gig.domain.model.chat.ChatLineKind
 import cloud.trotter.log.gig.domain.model.chat.ChatPersona
 import cloud.trotter.log.gig.domain.model.event.AppEventType
 import cloud.trotter.log.gig.domain.model.event.payload.SessionEndSource
@@ -90,7 +91,12 @@ internal fun EffectMap.diffMode(
                         ),
                     ),
                 )
-                add(AppEffect.UpdateBubble("Shift ended by hand.", ChatPersona.Dispatcher, sessionId = endedSessionId))
+                add(
+                    AppEffect.UpdateBubble(
+                        "Shift ended by hand.", ChatPersona.Dispatcher, sessionId = endedSessionId,
+                        kind = ChatLineKind.SESSION_SUMMARY,
+                    )
+                )
                 add(AppEffect.EndSession(prev.platform.name, sessionId = endedSessionId))
             } else if (offlineOverride != null) {
                 addAll(offlineOverride)
@@ -126,18 +132,16 @@ internal fun EffectMap.diffMode(
                                 offersTotal = endParsed.offersTotal,
                                 weeklyEarnings = endParsed.weeklyEarnings,
                                 platform = prev.platform.name, // #314 capture-gap: harden the log
+                                mileageCutoff = pend?.mileageCutoff,
                             ),
                         ),
                     )
-                    // #438 B5: StopOdometer now emits from diffCrossPlatform on the
-                    // activeSessionCount 1→0 crossing (this session end is that crossing when
-                    // it's the last live session), so one platform ending can't kill GPS under
-                    // another still-live dash.
                     add(
                         AppEffect.UpdateBubble(
                             earnings?.let { "Shift ended. Earned $it" } ?: "Shift ended.",
                             ChatPersona.Dispatcher,
                             sessionId = endedSessionId,
+                            kind = ChatLineKind.SESSION_SUMMARY,
                         )
                     )
                     // #606: no CaptureScreenshot here — the dash_summary
@@ -162,10 +166,10 @@ internal fun EffectMap.diffMode(
                                 // path is not a report. Owner: `RecordFolds.reportedEarningsOf`.
                                 totalEarnings = endedSession.runningEarnings?.takeIf { it > 0.0 },
                                 platform = prev.platform.name, // #314 capture-gap: harden the log
+                                mileageCutoff = pend?.mileageCutoff,
                             ),
                         ),
                     )
-                    // #438 B5: StopOdometer arbitrated at the cross-platform tier (see above).
                 }
                 add(AppEffect.EndSession(prev.platform.name, sessionId = endedSessionId))
             }
@@ -192,23 +196,26 @@ internal fun EffectMap.diffMode(
                 startScreen = "WaitingForOffer",
             )
             add(logEffect(startedSession.sessionId, AppEventType.DASH_START, startedSession.startedAt, payload))
-            // #438 B5: StartOdometer now emits from diffCrossPlatform on the
-            // activeSessionCount 0→1 crossing, so a SECOND concurrent session starting
-            // does NOT re-fire Start (which would zero the first's accrued miles). The
-            // per-session anchor rides StartSession (odometerRepository.startSessionTracking).
             add(AppEffect.StartSession(startedSession.sessionId, next.platform.name))
         }
 
         when {
             // Mode-only resume: offline/paused → online
             prev.mode != Mode.Online && next.mode == Mode.Online -> {
+                val sameSession = nextSession != null && prevSession?.sessionId == nextSession.sessionId
                 if (onlineOverride != null) {
                     addAll(onlineOverride)
-                } else if (nextSession != null && prevSession?.sessionId == nextSession.sessionId) {
+                } else if (nextSession != null && sameSession) {
                     // Grace resume — same session, no start effects needed
                     Timber.d("Session grace resume: ${nextSession.sessionId}")
                     add(AppEffect.UpdateBubble("Shift resumed", sessionId = nextSession.sessionId))
                 }
+                // #1056: a surviving session's park is re-based unconfirmed on this edge, and the
+                // unchanged screen behind a timer-confirmed resume is never admitted again on its own.
+                // Outside the override: a rule may replace the chat line, not the settle gate's evidence.
+                // A fresh session needs none, since its start clears every park.
+                // `after` is the instant `SessionPaySettleGate.modeChanged` re-bases the park to.
+                if (sameSession) add(AppEffect.ReadmitScreen(next.platform, after = obs.timestamp))
 
                 // #1054 round 4: the SESSION_PAUSED_SAFETY cancel is no longer hand-built here —
                 // `PlatformRegion.pauseSafety` clears on the way out of Paused and
@@ -314,8 +321,9 @@ internal fun EffectMap.diffGraceTimer(
  * - The **`deadlineMs`** is what the engine waits on. A stepper deadline IS a wall-clock instant
  *   (`obs.timestamp` is stamped from `System.currentTimeMillis()` at capture), so handing it over
  *   makes a tail-REPLAYED arm land on time instead of a full window late — the timer is armed
- *   against a replayed frame's timestamp, but waited out against the real clock. (`OFFER_EXPIRY`
- *   and `SETTLE_UI` do not do this yet; they stay on #1076.)
+ *   against a replayed frame's timestamp, but waited out against the real clock. (The
+ *   `OFFER_EXPIRY` and `SETTLE_UI` arms carry it too since #1076; neither is replayed: the offer's is
+ *   re-armed by recovery, and a settle arm cannot be rebuilt from the journal.)
  */
 internal fun EffectMap.diffDeadlineTimer(
     prev: PendingWake?,

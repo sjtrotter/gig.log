@@ -33,7 +33,7 @@ object VehicleFactsMapper {
     fun map(vehicle: Vehicle, shared: SharedEconomy, usage: VehicleUsage, lastReading: LastOdometerReading?): VehicleFactsModel {
         val profile = vehicle.profile
         val inputs = VehicleEconomyInputs.from(profile, shared)
-        val disclosure = requireNotNull(inputs.disclosure)
+        val disclosure = inputs.disclosure
         val w = disclosure.wear
         val fixed = disclosure.fixed
         val own = EconomyFieldGroups.userSetFields(profile)
@@ -80,8 +80,12 @@ object VehicleFactsMapper {
     }
 }
 
+/**
+ * [showRunningCosts] lists each running cost read-only; it is on only where the page has no editable cost fields
+ * (a retired vehicle), so each cost shows in one place (#1474).
+ */
 @Composable
-fun VehicleFacts(model: VehicleFactsModel, onEditCosts: (() -> Unit)?) {
+fun VehicleFacts(model: VehicleFactsModel, onEditCosts: (() -> Unit)?, showRunningCosts: Boolean) {
     AppCard(Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.vehicle_facts_title), style = MaterialTheme.typography.titleMedium)
         FactRow(stringResource(R.string.vehicle_facts_cost_per_mile), estimatedValue(Formats.money(model.costPerMile), model.estimated))
@@ -91,9 +95,11 @@ fun VehicleFacts(model: VehicleFactsModel, onEditCosts: (() -> Unit)?) {
             FactRow(stringResource(R.string.vehicle_facts_depreciation), Formats.money(model.depreciationPerMile))
             FactRow(stringResource(R.string.vehicle_facts_fixed), Formats.money(model.fixedPerMile))
         }
-        FactsHeading(R.string.vehicle_facts_running_costs)
-        model.costs.forEach { cost ->
-            FactRow(stringResource(costLabel(cost.field)), estimatedValue(cost.value, cost.estimate))
+        if (showRunningCosts) {
+            FactsHeading(R.string.vehicle_facts_running_costs)
+            model.costs.forEach { cost ->
+                FactRow(stringResource(costLabel(cost.field)), estimatedValue(cost.value, cost.estimate))
+            }
         }
         FactsHeading(R.string.vehicle_facts_use)
         FactRow(stringResource(R.string.vehicle_facts_dashes), Formats.commaInt(model.usage.dashes))

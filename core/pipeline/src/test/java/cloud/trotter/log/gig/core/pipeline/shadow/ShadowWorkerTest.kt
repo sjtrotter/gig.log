@@ -1,5 +1,6 @@
 package cloud.trotter.log.gig.core.pipeline.shadow
 
+import cloud.trotter.log.gig.core.pipeline.NightlyTiming
 import cloud.trotter.log.gig.core.pipeline.rules.RuleCompiler
 import cloud.trotter.log.gig.core.pipeline.rules.RuleContext
 import cloud.trotter.log.gig.core.pipeline.rules.RuleGeneration
@@ -97,9 +98,12 @@ class ShadowWorkerTest {
         worker.offer(screen("Looking for offers"))
         assertTrue(started.await(10, TimeUnit.SECONDS))
         val before = System.nanoTime()
+        // The worker is parked on `gate`, which only this thread opens, so an offer that waited for
+        // the worker would never return: reaching the next line is the non-blocking proof. The
+        // millisecond budget runs in the nightly only (#1783).
         repeat(ShadowWorker.QUEUE_CAPACITY + 2) { worker.offer(screen("Looking for offers")) }
         val tookMs = (System.nanoTime() - before) / 1_000_000
-        assertTrue("offers never wait for the worker, took $tookMs ms", tookMs < 1_000)
+        NightlyTiming.assertUnder(1_000, tookMs) { "offers never wait for the worker, took $tookMs ms" }
         assertEquals(2L, stats.droppedCount())
 
         gate.countDown()

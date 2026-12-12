@@ -5,7 +5,6 @@ import cloud.trotter.log.gig.domain.di.IoDispatcher
 import cloud.trotter.log.gig.domain.model.state.StateEvent
 import cloud.trotter.log.gig.domain.model.state.TimeoutEvent
 import cloud.trotter.log.gig.domain.pipeline.Observation
-import cloud.trotter.log.gig.domain.pipeline.ObservationPayload
 import cloud.trotter.log.gig.domain.pipeline.TimeoutType
 import cloud.trotter.log.gig.domain.state.AppState
 import cloud.trotter.log.gig.domain.state.Platform
@@ -43,6 +42,13 @@ class StateManagerV2 @Inject constructor(
      * read before; the end-to-end harness binds a virtual one.
      */
     private val clock: Clock = Clock.systemUTC(),
+    /**
+     * #917: GPS control and the per-session anchors, driven from the states this manager installs rather than
+     * from the effect queue, so a stalled or dead drain worker cannot stop the miles being measured.
+     */
+    private val odometerControl: OdometerControl = OdometerControl.NONE,
+    /** #1708: the live odometer total each admitted screen carries ([withOdometerReading]); never read by a replay. */
+    private val odometerReader: OdometerReader = OdometerReader.NONE,
 ) {
 
     private val scope = CoroutineScope(defaultDispatcher + SupervisorJob())
@@ -61,17 +67,6 @@ class StateManagerV2 @Inject constructor(
 
     private val _state = MutableStateFlow(AppState())
     val state = _state.asStateFlow()
-
-    /**
-     * #438 B5 (item 9): armed by [restoreState] when a snapshot restore recovered a NON-fresh
-     * state; consumed on the first LIVE observation to reconcile the odometer. Odometer effects are
-     * recovery-suppressed externals ([SideEffectEngine] `isExternalEffect`), so after a crash GPS is
-     * dead — and a level-*crossing* Resume won't re-fire (the level is already "moving" at restore →
-     * no crossing → GPS stays dead until a full pause→resume cycle, losing IRS miles for the whole
-     * post-crash leg). The reconciliation re-establishes tracking for a still-live session directly,
-     * at the edge (never inside a pure reducer).
-     */
-    private var recoveryReconcilePending = false
 
     /**
      * #1052 round 4: the recovery checkpoint that has not landed yet — the CLEANED recovered state
@@ -144,19 +139,9 @@ class StateManagerV2 @Inject constructor(
     }
 
     private suspend fun processEvent(stateEvent: StateEvent) {
-        val obs = toObservation(stateEvent) ?: return
+        val obs = toObservation(stateEvent)?.withOdometerReading() ?: return
 
         val currentState = _state.value
-
-        // #438 B5: on the FIRST live observation after a crash recovery, re-establish the odometer
-        // for a still-live session (recovery suppressed the Start/Resume that normally would run).
-        // Emitted at the edge, keyed off the restored (pre-step) state, BEFORE the obs steps — the
-        // effects are idempotent (startTracking/stopTracking no-op if already in that state), so any
-        // crossing the incoming obs itself produces is harmless on top.
-        if (recoveryReconcilePending) {
-            recoveryReconcilePending = false
-            reconcileOdometerAfterRecovery(currentState)
-        }
 
         val transition = stateMachine.step(currentState, obs)
 
@@ -164,6 +149,8 @@ class StateManagerV2 @Inject constructor(
         // StateMachine.step (#439) — newState is NEVER structurally equal to
         // currentState, so the old `!=` guard here was always true; removed.
         _state.value = transition.newState
+        // #917: the odometer follows every installed state, in step order, ahead of and apart from the effects.
+        odometerControl.onStateInstalled(OdometerArbiter.demand(transition.newState), restored = false)
 
         // #1052 round 4: a recovery checkpoint that never landed is retried on every live
         // observation until it does — the recovered state at its own version, synchronously (see
@@ -207,21 +194,6 @@ class StateManagerV2 @Inject constructor(
         if (snapshots.shouldSnapshot(currentState, newState)) {
             engine.afterProcessed { snapshots.snapshot(newState) }
         }
-    }
-
-    /**
-     * #438 B5: reconcile the odometer to the [restored] state after a crash. If any session is live
-     * (`activeSessionCount > 0`), re-emit [AppEffect.StartOdometer] (re-establishes GPS tracking +
-     * the ongoing notification; the per-session anchor persisted across the crash, so no reset), and
-     * — if EVERY live region is parked ([OdometerArbiter.allLiveStationary]) — a [AppEffect.PauseOdometer]
-     * so GPS matches the restored "stationary at a drop" level. A moving restore leaves GPS running.
-     * Emitted on the LIVE path (`recovering = false`), so it actually fires (recovery suppresses it).
-     */
-    private fun reconcileOdometerAfterRecovery(restored: AppState) {
-        val effects = OdometerArbiter.recoveryReconciliation(restored)
-        if (effects.isEmpty()) return
-        Timber.tag("StateMachine").i("Recovery odometer reconciliation: %s", effects.map { it::class.simpleName })
-        effects.forEach { engine.process(it, correlationVersion = restored.correlationVersion) }
     }
 
     companion object {
@@ -357,14 +329,19 @@ class StateManagerV2 @Inject constructor(
      * The rest of the order is unchanged: checkpoint first, because dropping stale evidence and
      * re-basing the grace is only DURABLE if the cleaned state is the next replay base (#1052);
      * then arm, before `_state.value`, so no live observation can be interleaved between the state
-     * the timers describe and the timers themselves; then arm the #438 B5 odometer reconciliation
-     * for the first live observation, recovery having suppressed the external effects that keep GPS
-     * alive.
+     * the timers describe and the timers themselves. The odometer (#917) gets the folded state's demand first of
+     * all, ahead of the drain barrier, and the cleaned state's only if the hygiene changed it.
      *
      * No cancels here since round 5 — `SideEffectEngine` skips a [TimeoutType.REGION_TIMERS] arm
      * while `recovering == true`, so the replay never armed one to cancel.
      */
     private suspend fun finishRestore(restored: AppState) {
+        // #917: the odometer gets the folded state's demand BEFORE the drain barrier, so a worker wedged during the
+        // replay cannot keep a live shift's GPS off. No live demand can overtake it: the event loop starts only after
+        // the restore returns. The hygiene leaves sessions and acted flows alone, so the demand below is normally the
+        // same one; the recorder applies a changed one in order.
+        val folded = OdometerArbiter.demand(restored)
+        odometerControl.onStateInstalled(folded, restored = true)
         // #1271 scenario 4: the checkpoint makes the replayed tail unreachable to the next restart,
         // so the effects that tail replay re-issued (a `LogEvent` the crash cut off before it ran)
         // must have EXECUTED first. Awaited before the clock read, so draining them does not come
@@ -374,14 +351,14 @@ class StateManagerV2 @Inject constructor(
         checkpointRecovery(cleaned)
         rearmRecoveredTimers(cleaned)
         _state.value = cleaned
-        recoveryReconcilePending = true
+        OdometerArbiter.demand(cleaned).takeIf { it != folded }?.let { odometerControl.onStateInstalled(it, restored = true) }
     }
 
     /**
      * Re-arm the wake timers of what the recovery kept (#1054) — the destructive grace, at the
-     * deadline `recoveryHygiene` re-based so it serves its remaining window live, and the
-     * pause-safety net at the platform's own countdown. [pendingDeadlineTimers] owns that list and
-     * names everything it deliberately omits.
+     * deadline `recoveryHygiene` re-based so it serves its remaining window live, the pause-safety
+     * net at the platform's own countdown, a store-less hold, and the presented offer's expiry
+     * (#1076). [pendingDeadlineTimers] owns that list and names everything it deliberately omits.
      *
      * Without this a restored pending has nothing behind it: `restoreState` installs it straight
      * from the snapshot, and the tail fold emits a `ScheduleTimeout` only where the TAIL itself
@@ -390,7 +367,8 @@ class StateManagerV2 @Inject constructor(
      * which an offline, backgrounded dash need never produce; a restore into Paused had no timer of
      * ANY kind before round 4 made the safety deadline state.
      *
-     * The effect carries the ABSOLUTE deadline and a `GraceWake` identity, and nothing else:
+     * The effect carries the ABSOLUTE deadline and the pending's identity (a `GraceWake`
+     * generation, or an offer's `OfferExpiry` instance), and nothing else:
      * `durationMs` is the 1 ms floor because the engine ignores it whenever `deadlineMs` is set.
      * That matters here more than anywhere — the engine is a queue, and this emission lands behind
      * every effect the tail replay just produced, so a duration computed at THIS moment could start
@@ -402,7 +380,7 @@ class StateManagerV2 @Inject constructor(
     private fun rearmRecoveredTimers(restored: AppState) {
         val pendings = restored.pendingDeadlineTimers()
         if (pendings.isEmpty()) return
-        Timber.tag("StateMachine").i("Recovery re-armed %d grace timers", pendings.size)
+        Timber.tag("StateMachine").i("Recovery re-armed %d timers", pendings.size)
         pendings.forEach { pending ->
             engine.process(
                 AppEffect.ScheduleTimeout(
@@ -412,8 +390,8 @@ class StateManagerV2 @Inject constructor(
                     durationMs = 1L,
                     type = pending.type,
                     platform = pending.platform,
-                    payload = ObservationPayload.GraceWake(pending.wake.wakeId.value),
-                    deadlineMs = pending.wake.deadline,
+                    payload = pending.payload,
+                    deadlineMs = pending.deadline,
                 ),
                 recovering = false,
                 correlationVersion = restored.correlationVersion,
@@ -448,6 +426,13 @@ class StateManagerV2 @Inject constructor(
                 "every live observation until it lands",
         )
     }
+
+    /**
+     * #1708: an admitted screen carries the odometer total read once, here, before it is reduced and journaled, so the
+     * reducer stays pure and a replay of the journal reads the same number.
+     */
+    private fun Observation.withOdometerReading(): Observation =
+        if (this is Observation.Screen) copy(odometerMiles = odometerReader.totalMiles()) else this
 
     // ── Legacy Bridge ───────────────────────────────────────────────────
 

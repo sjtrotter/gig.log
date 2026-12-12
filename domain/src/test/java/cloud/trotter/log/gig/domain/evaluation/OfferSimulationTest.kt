@@ -1,7 +1,6 @@
 package cloud.trotter.log.gig.domain.evaluation
 
 import cloud.trotter.log.gig.domain.model.offer.ParsedOffer
-import cloud.trotter.log.gig.domain.model.vehicle.VehicleClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -23,7 +22,7 @@ class OfferSimulationTest {
                 targetValue = 7.0f,
             ),
         ),
-        userEconomy = UserEconomy(vehicleClass = VehicleClass.E_BIKE),
+        userEconomy = TestEconomies.costFree(),
     )
 
     @Test

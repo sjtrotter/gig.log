@@ -149,6 +149,23 @@ link, never the unverified temporal nominee — no anchor means no brand-token a
 `storeKey` stays fail-null by design (an offer-form fallback was REJECTED — a divergent
 `normalizedChain` would permanently split the store entity, fail-wrong beats fail-null); the delivery
 row's own `storeKey`/`milesToStore`/dwell sample are likewise correct residuals, not bugs.
+**#1763 (source-sequence visibility, `PROJECTOR_VERSION` 22→23):** a batch upserts every offer row before any
+resolution runs, so a resolution used to see offers logged AFTER its trigger. A pool-accepted offer's `decidedAt` is
+its earlier leave time (#1119), so it passed the time-based nominee's `decidedAt <= pickup start` test for a job that
+completed before the accept was logged; in one batch that job claimed the offer and the claim guard then blocked the
+later job whose own hash named it, while one-event batches linked it to the later job. Now
+`StoreResolutionRunner.resolve` takes the trigger's `sequenceId` (`ResolutionTask.sequenceId`, from both resolution
+loops in `foldBatch`), and a resolution sees only rows whose source event precedes it: `nominateOfferForJob` filters
+`eventSequenceId < :beforeSequenceId` in SQL before its `ORDER BY … LIMIT 1` (so a later row cannot displace an
+eligible one), the exact and anchorless hash candidates are filtered the same way before any is chosen or claimed, and
+a session-level trigger enumerates only jobs with a pickup or delivery row logged before it (`jobIdsForSession`). The
+job's own pickup and delivery rows are cut off the same way, up to and including the trigger (a `DELIVERY_COMPLETED`
+trigger's own row carries its `sequenceId`): a pickup logged after its job's drop would otherwise anchor that drop's
+resolution in one batch and let the time-based nominee claim an offer a later job's hash names, while one-event batches
+leave the drop anchorless. The `decidedAt` pool semantics, the brand check, session scope, the claim guards and the #1606
+tie-event resolution order are unchanged. Rebuild, one-event batches and any split now link the same offers
+(`StoreResolutionBatchOrderTest`). Not cut off: the batch's corrections, which still run before its resolutions (the
+#1606 tie events excepted).
 
 **#1030 (early_offline fake $0 report, `PROJECTOR_VERSION` 10→11):** the EARLY_OFFLINE `DASH_STOP`
 branch stamped `totalEarnings = Session.runningEarnings`, a non-nullable `Double = 0.0` whose only
@@ -264,16 +281,15 @@ itself (bounded ingestion is the read's job, not the UI's), and the list feed is
 `OffersFeedState` `StateFlow` beside `uiState` (the `pickerMonth` precedent) so a chip tap doesn't
 re-emit every other tile.
 **Simple analytics + More numbers (#1255).** Presentation only: `app_prefs.analytics_show_more`
-defaults to false, inherits the store's backup behavior, and feeds `showMore` in both the Analytics
-and Playbook ViewModels. Setters write the repository and await the flow; no second local preference
-or analytics assembly exists. The unused `is_pro_mode` API is retired without migration.
+defaulted to false and fed `showMore` in the Analytics and Playbook ViewModels. Recap dropped its toggle in #1515;
+#1513 dropped the Plan tab's, then deleted the setting (`SimplePrefs`, the repository accessors) and the
+`MoreNumbersToggle`; the guard that banned their names was removed as low-signal by the test audit (#1782). The unused `is_pro_mode` API is retired
+without migration.
 The hub starts with its hero and compact tiles: Earned, Car costs, Net/hr online and qualified Tips;
 Accept rate; Net/hr working and Typical gap. Needs-a-look stays visible whenever flags exist.
 Real vs est. and On time remain behind More, along with the charts, distributions and lists;
-tile-owned figures are removed from the expanded sections. The Playbook starts with its plan summary,
-Rate heatmap and top three stores by net. More reveals plan windows, Hours mode and store sorting;
-store scales and outlier marks always use the full list. Each screen has one More toggle and one
-`HowNumbersWorkFooter`, with screen-specific explanations folded into that footer. Home and dash
+tile-owned figures are removed from the expanded sections. Store scales and outlier marks always use the full
+list. Each screen has one `HowNumbersWorkFooter`, with screen-specific explanations folded into that footer. Home and dash
 detail have no toggle. Home's week comparison is a neutral prior total (or the distinct empty-week
 message); the hub suppresses up/down/flat percentages while a window reaches today, retaining
 completed-window percentages. Latest dashes remain the newest ten across all periods, with reported
@@ -293,7 +309,7 @@ summing to $0), NO_PAY_FOUND (shifts, none with an effective total, a priced del
 NORMAL; only NORMAL and EARNED_ZERO draw a value, and a no-shift delivery counts as pay for its completion day. The
 input is `RecapRepository.days(window)` over the new `RecapDao.shiftDayRows` (per shift: the same gross and net
 expressions as `sessionGrossRows`, now shared as `SessionReportSql.SESSION_GROSS_SQL` / `SESSION_NET_SQL`, plus
-`SESSION_PAY_SEEN_SQL`) and `noSessionDailyRows`; Home's `dailyEarnings` is unchanged. **The comparison**
+`SESSION_PAY_SEEN_SQL`) and `noSessionDailyRows`; Home's `dailyEarnings` was unchanged (until #1521). **The comparison**
 (`RecapComparisons.of`) covers the completed days, the leading HAPPENED run (Monday to yesterday in the current
 week, all seven in a past week, none on its Monday), against the same weekdays of the week before, printed as
 "Mon to Sat $527.40" / "Last week, Mon to Sat $550.00", no percent, and is null while a shift runs. "A shift is
@@ -304,8 +320,13 @@ reads too. **Shifts to check** fan out `ShiftChecksRepository.checks(sessionIds)
 (`Screen.Day`, `analytics/day/{date}`, ISO date; `DayViewModel` reads `periodEconomics` over the one-day window and
 `RecapRepository.shifts`); a day with no shift is not clickable. **States:** no shift ever recorded
 (`RecapDao.anyShift`) shows one line; a week with no shift shows "No shifts Oct 19 to 25", last week's total and
-the Spending row; REBUILDING keeps only the period bar. Spending is `LedgerRepository.spending(window)`
-(`LedgerDao.spendingBetween`: expenses plus fuel by `occurredAt`, voids excluded), a separate ledger.
+the Spending row; REBUILDING keeps only the period bar. Spending is `LedgerRepository.spending(window)`, the total
+of `spendingSummary(window)` (#1520: `LedgerDao.expensesBetween` / `fuelBetween`, rows by `occurredAt` voids included,
+folded by the pure `:domain` `PeriodSpending.of`: one row per category, Gas first, voids left out, the total the sum
+of the rows), a separate ledger. Recap's Spending row opens the Spending screen (`Screen.Spending`,
+`analytics/spending?week={week}`, `SpendingViewModel`) on the same read, so the row and the screen show one figure;
+its Log spending is the bubble's expense entry (`ui/bubble/ExpenseEntry.kt`, the same `ExpenseActions` save and
+Undo).
 **Reads retired with the sections:** `decisionEconomics`, `estimateVsReality`, `offers` / `offerCount`,
 `timeEconomics`, `gapStats`, `payMixParts` and the public `platformEconomics` (each with its DAO query and row
 type: `offerOutcomes`, `offerScoreOutcomes`, `acceptedOfferRealizedRows`, `offersBetween`, `offerCount`,
@@ -314,6 +335,21 @@ type: `offerOutcomes`, `offerScoreOutcomes`, `acceptedOfferRealizedRows`, `offer
 `TimeEconomics`, `WorkGaps` / `GapStats`, `HourComposition`, `NetPerHourPair`, `PayMix` / `PayMixParts`).
 `periodEconomics(…, platform)` keeps its grouped by-platform fold. The paragraphs below on stages 2, 3 and 7 are
 the history of what those sections were.
+
+**Home's week card follows Recap (#1521).** Home's "This week" card is Recap's week on its Earned switch: the
+figure is `periodEconomics(week).grossEarnings` under the label "Earned", the comparison is Recap's (waiting while a
+shift runs, the same `shiftRunning` owner), and "1 shift to check" shows only when `ShiftChecks` flags an ended shift
+of the week, opening that shift's page at `landingRowOf` on Recap's stack (`MainNavActions.openRecapShift`, after
+`writeRecapWeek` sets this week); several open Recap. **One reader:** `:app` `recap.RecapWeekReader.read(week, today)`
+owns the assembly both screens used to hold apart: the week's and the week before's `RecapRepository.days` judged by
+`RecapDays`, and `ShiftChecksRepository.checks` over the week's ended shifts. `RecapWeek.comparison(measure,
+running)` is `RecapComparisons.of`, and `RecapDays.noShift` is the one "no shift this week" rule (Recap's week off,
+Home's "No shifts this week"). The card loads and fails on its own (its own attempt counter, `catch` and records
+status, joined after the catch), so a failed week read leaves the rest of Home standing; REBUILDING holds the figure
+and the check row back. Retired with it: Home's per-day net sparkline (`AppSparkline`, which drew days ahead as
+$0), its last-week delta line (`NetDelta`), and its review row (`reviewTexts` and the `ORPHAN_OFFERS` flag, a second
+judge of the accepted-offer-with-no-delivery check `ShiftChecks` owns). `AnalyticsRepository.dailyEarnings` and
+`orphanOfferGroups` have no caller in the app since.
 
 **The Shifts list (#1515, PR B).** Recap's Shifts row opens every shift, newest first, under one header per Monday
 week (`Screen.Shifts`, `ShiftsViewModel`). **The read** is one Flow, `RecapRepository.allShifts()` over
@@ -375,7 +411,9 @@ review rows read the hub's action-FREE `reviewTexts` resolver and render the ext
 (the hub keeps `reviewItems` + `NeedsALookCard`'s container), so Home structurally cannot receive a
 per-row action it would have to strip; the action normalises to *navigate* into the hub, which owns
 the assign/attest dialogs.
-**Heatmap toggle + store leaderboard (#979, stage 5; both renders moved to the Playbook in #1024).**
+**Heatmap toggle + store leaderboard (#979, stage 5; both renders moved to the Playbook in #1024; #1513 retired the
+Plan tab's heatmap card and its toggle with `PatternsModel.HeatmapMode`; the Rate grid stays on the Weekly Plan
+screen).**
 UI-only over the already-free `storeReportCards()`/`earningsHeatmap()` reads — **zero** new queries,
 under an `ALL TIME` chip so the lifetime scope reads as deliberate rather than
 as ignoring the #970 pager. The Rate/Hours `AppSegmented` toggle runs over the SAME grid
@@ -385,10 +423,18 @@ by folding a genuinely-zero coverage cell to `null` first, landing it on the sam
 masked Rate cell uses, so Hours has no Rate-equivalent "worked, no net" third state and carries its
 own legend/caption, while the best-hour $/hr callout stays Rate-mode only. The leaderboard reuses
 the existing chain/location-key `StoreLocationChip` (there is no city/neighborhood data anywhere in
-the schema); its bar scale (`PatternsModel.maxNet`) and outlier fleet
+the schema); its bar scale (`StoreRanking.barScale`) and outlier fleet
 (`PatternsModel.isWaitOutlier`) are computed over the FULL list regardless of the active sort
-(`PatternsModel.sortedStores`), so switching sort chips reorders rows without rescaling or
-reflagging them underneath the driver. **Outlier definition (no prior convention to anchor to, so
+(`PatternsModel.leaderboard`), so switching sort chips reorders rows without rescaling or
+reflagging them underneath the driver. **Profit ranking (#1484):** stores rank by profit per delivery
+(lifetime `net / deliveries`), not total profit, which mostly measured visit count. `:domain`'s `StoreRanking` is
+the one owner of the figure, the ranked/unranked split and the bar scale; the Plan tab's top three and the Stores
+screen's profit sort both read `byProfitPerDelivery`. A store takes a rank only at `MIN_RANKED_DELIVERIES` (5),
+stated once by the list ("Ranked at 5+ deliveries"); below it the store never enters the top three and follows the
+ranked stores on the Stores screen without a rank, in the same order. Ties go to more deliveries, then name, then
+store key. The row's figure is profit per delivery and the bar scales to the best ranked store's (a zero or negative
+figure draws an empty bar, a below-minimum store that out-earns the scale fills it and no further); the detail sheet
+keeps the totals. By wait and Recent are unchanged and number every store. **Outlier definition (no prior convention to anchor to, so
 documented at the constant):** a store's own `p50DwellMillis` is flagged at `>= 1.5×`
 (`OUTLIER_MULTIPLIER`) the FLEET's median `p50DwellMillis`, computed across every listed store
 carrying a real dwell sample and gated on at least 3 such stores (`MIN_FLEET_SAMPLE_FOR_OUTLIER`,
@@ -427,6 +473,25 @@ engagement nudge must be mutable without also muting the Pledge disclosures. Not
 counts and dollars only (P7). Home's pointer row reads the plan for the week the driver is IN
 (`weekStartOf`, not `planWeekStart` — on a Sunday those differ), and "where the plan came from"
 renders the SAME `HeatmapGrid` with the picked cells outlined.
+**Best hours (#1513).** The Plan tab opens on "My best hours so far": up to three windows that do not overlap, best
+first, and a By weekday screen one tap deeper. **Candidates by the planner's rules, ranked by the shown rate:** the
+pure `:domain` `BestHours` takes `WeeklyPlanner.candidates` (made `internal` for it, with `runsOf`): 2-to-4-hour runs
+of hours each on at least 3 separate days. An hour's bar is the per-date median `occurrenceRates(day, h, h + 1)` the
+planner qualifies the hour with, and a window's shown rate (`BestWindow.dollarsPerHour`, one owner: `BestHours.shown`)
+is the median of its hours' bars. The list takes the candidates by shown rate, best first, greedy and apart, a tie
+keeping `WeeklyPlanner.RANK_ORDER`, so the list, its order and the weekday screen's key read one number, the one the
+bars one tap deeper show. The planner's window rate (the median of per-date rates over the whole range) can sit far
+from the bars when an hour pays well on some dates and badly on others (dates paying (10, 100), (10, 10), (100, 10)
+rank at $55 and show $10); the weekly plan keeps the planner's ranking, a separate surface over all-time data. The
+evidence ("6 Fridays") is the planner's count of dates that covered the window. **12 weeks, not lifetime:** `BestHours.window(today)` is the twelve Monday weeks ending
+with the current one, applied as `HourOfWeekSamples.within(window)` to the same lifetime `hourOfWeekSamples()` read;
+the Weekly Plan screen, its grade and Home keep the lifetime record. A weekday's `bestWindow` is that weekday's best
+candidate by shown rate, and the weekday screen's key states its rate; the screen opens on the list's top row's
+weekday. Hour rows: `Ranked` at 3 or more separate days, `MoreDaysNeeded` below,
+`NotRecorded` for an hour with no recorded time between the weekday's first and last worked hours. While no window
+ranks, `NotEnoughYet` lists up to three 2-to-4-hour runs worked on 1 or 2 days (most days, then longest, then best
+median); `NoShifts` when the 12 weeks hold no recorded time. The weekday bars share one $0 scale across the week
+(`BestHoursByWeekday.barMax`). No new query, no schema change.
 **Time tab: the two rates, the typical hour, gap stats (#983, stage 7/7)** — surfaces
 `docs/design/running-hourly-rate.md`, the **semantic SSOT** for hourly rates; all read-side.
 (1) **The gap fold.** `WorkGaps` (pure `:domain`) pairs each completed drop with the **next accepted
@@ -475,7 +540,7 @@ transient ViewModel state on one argument-less route — and `AnalyticsViewModel
 lifetime reads with it, so every source the hub collects is window-anchored. `ui/main/playbook/`
 (`Screen.Playbook`, reached from a Home entry tile) holds four sections over **zero new queries**:
 this week's plan with live progress; **when you earn** (the `HeatmapGrid` + Rate/Hours toggle, saved
-plan's picked cells outlined via `SavedWeeklyPlan.covers`); **where you earn** (the #979
+plan's picked cells outlined via `SavedWeeklyPlan.covers`; replaced by #1513's best hours); **where you earn** (the #979
 leaderboard, moved verbatim — the app's ONLY store list); and the locked **Demand around you** row,
 split out of `GrowthRows` so both screens render ONE owner of that copy. `PatternsModel` +
 `HeatmapGrid` + `DisclosureRow` live in `ui/components/` (a shared render whose home is a deleted
@@ -581,8 +646,9 @@ its last reading from `prevDropOdometer ?: startOdometer`: inbound anchor = prev
 independent of leg arrivals/confirmations. With no anchor it seeds from the event's reading and marks
 `anchored = false`.
 Every job reading adds max(odo − lastOdometer, 0) to measured, then replaces lastOdometer, so a reset
-re-anchors and subsequent travel counts. An unanchored, zero-measured completion without a leg sum
-stays UNKNOWN/null; an anchored zero-mile completion stays 0.0 LEGACY_SPAN.
+re-anchors and subsequent travel counts. An unanchored budget that has measured nothing folds UNKNOWN/null
+miles, with or without a measured leg (#1330: a leg of 10 against that budget once folded a false 0.0
+BUDGET_CAPPED); travel it measures after its seed still counts. An anchored zero-mile completion stays 0.0.
 
 The session likewise adds positive deltas from its rolling `lastOdometer` (initial anchor:
 `startOdometer`) to serialized `LegState.sessionMeasured` before each event is folded.
@@ -600,6 +666,21 @@ and the session cap leaves 0 for J1.
 budget whose job is in `deliveredJobIds` before inserting a new job; refuse with UNKNOWN only when
 all tracked jobs are live. All allocation state survives `legStateJson` boundaries.
 `MilesBasis` is a domain enum; Room stores its name, and the mapper reads unknown strings as UNKNOWN.
+A row is BUDGET_CAPPED only when its allocation falls more than 1e-6 mi below its leg sum: the job and
+session budgets sum the same travel in different steps, so an uncapped row can land an ulp short. The
+tolerance picks the label only; the allocation stays exactly capped.
+
+**Restart and lost state (#1330, `PROJECTOR_VERSION` 21→22).** `hydrate()` seeds `prevDropOdometer` from
+the latest non-null machine completion odometer by sequence, so a null-odometer drop keeps the inbound
+anchor exactly as the live fold does. Both restart selectors read machine rows only: MANUAL rows and
+driver-assigned orphans (`sessionAssigned = 1`) are excluded, and a driver-corrected machine row counts
+through its `originalPayBasis`. A null, blank or corrupt `legStateJson` decodes to an empty `LegState`:
+pending legs, job budgets and the session's measured and allocated miles are gone, and recovery does not
+recreate them. A later drop can spend only travel read after the loss (the projector test: 2.6 mi
+LEGACY_SPAN where the intact state gives 2.9 mi LEG_SUM). The completion high-water is not lost: when the
+decoded state has none, `hydrate()` restores it from the maximum `completedAt` of the session's machine
+rows, falling back to the session start when there are none, so time a stored completion already received
+is never allocated again. The bump refolds history under the UNKNOWN and tolerance rules.
 Net uses allocated miles and frozen cpm. (The old delivery drill-down disclosed BUDGET_CAPPED and LEGACY_SPAN
 beside each row; the shift page that replaced it (#1516) shows no per-delivery mileage.)
 
@@ -622,7 +703,8 @@ completedAt folded so far, persisted in `legStateJson`. Allocate max(0, complete
 max(startedAt, prior high-water)), then advance the high-water. These are disjoint allocations of
 session time, not each drop's duration; for in-session completions their sum cannot exceed the session
 span. B→A allocates 20.61/0 min; A→B allocates A's elapsed time followed by the remainder. A zero-minute
-sibling adds nothing to #983's while-working denominator. MANUAL rows do not advance this anchor.
+sibling adds nothing to #983's while-working denominator. MANUAL rows do not advance this anchor. A lost
+`legStateJson` restores it from the machine rows (see Restart and lost state above).
 
 **Residuals:** B→A attribution is coarse: the first folded legacy sibling takes the measured job
 budget and elapsed session time. A future job-close rebalance event is the accurate attribution
@@ -795,7 +877,7 @@ new total, a new itemization or a new scope — is a new revision of the same `e
 (`receipt:<subject>:<firstSeenAt>`); an unchanged re-render records nothing. Equal totals are never
 identity: another subject or a broken episode is a new record, and #1599's matching never joins two by amount.
 The effect key is `log:RECEIPT_OBSERVED:<evidenceId>:r<revision>`. The fold is bookkeeping
-(`RecordFolds.BOOKKEEPING_EVENTS`: no liveness advance, no odometer measurement), so every other row is
+(`RecordFolds.foldBookkeeping`: no liveness advance, no odometer measurement), so every other row is
 byte-identical with or without these events. `receipt_records` (Room v25, new table, `AutoMigration`
 24→25, no refold): `evidenceId` (PK), `sessionId`, `platform`, `jobId`, `subjectTaskId`, `firstSeenAt`,
 `lastSeenAt`, `totalCents`, `basePayCents`, `tipCents`, `isExpanded`, `scope`, `proofGap`, `revision`,
@@ -827,7 +909,7 @@ summing to the receipt to the cent. With no match in the log every row folds as 
   `CLEARED` with none, each with the pay and basis the preview showed, and `suggested`: the delivery ids the sheet
   pre-ticked when it opened, so a match whose COVERED ids equal it confirmed the suggestion unchanged; null on events
   written before #1601, and never read by the fold or the apply) and `RECEIPT_MATCH_UNDONE` (the shift and the
-  match's command id). Both are dasher-owned, append-only and in `RecordFolds.BOOKKEEPING_EVENTS`.
+  match's command id). Both are dasher-owned, append-only and dispatched by `RecordFolds.foldBookkeeping`.
 - **Fold.** `ReceiptMatchFolds` (the `foldSessionReportCorrection` shape): the envelope, the context and the payload
   name one shift that has ENDED at the event's log position, and the outcome carries no context. A malformed match
   (blank command id, a receipt of 0, no covered line, a delivery twice, a covered line with no or negative cents, a
@@ -976,6 +1058,65 @@ the decision all or nothing. With no `JOB_RECEIPT_SETTLED` in the log every row 
   tip/base split per drop (the lines' tip and base fields stay empty). A settled row's pay source reads "Receipt split"
   on the shift page (its basis is `DROP_SHARE`).
 
+### Tie answers (#1606, no schema change, no projector bump)
+
+A job the offer pool left unmatched (two or more pooled offers tied at its store, `ShiftCheck.OfferNotMatched`) gets
+its offer only from the dasher's answer. With no answer in the log every row folds as before.
+
+- **Events.** `OFFER_TIE_ANSWERED` (`OfferTieAnsweredPayload`: the shift, the job, the chosen offer's
+  `offer_records` sequence id, and one `OfferTieLine` per delivery the preview estimated, with the pay and basis it
+  showed and the new cents; a record, never read as a gate) and `OFFER_TIE_ANSWER_UNDONE` (the shift, the job and the
+  offer). Both are dasher-owned, append-only and dispatched by `RecordFolds.foldBookkeeping`. `OfferTieFolds` is the
+  `ReceiptMatchFolds` shape: the target shift must have ENDED at the event's log position and the outcome carries no
+  context; a blank job, a sequence id below 1, a delivery twice or negative cents is a counted skip.
+- **One owner.** `domain.analytics.timeline.OfferTie`: `isCandidate` (the offer tied on the job, is still
+  `OFFER_NOT_TAKEN` or a demoted `OFFER_DECLINED`, and no job claims it), `candidates` (most recent first, a display
+  choice; none pre-selected), `answers` (accepted, `linkedJobId` the job, the job in its `ambiguousJobIds`, and its
+  source event a not-taken or declined offer), `plan`, `estimates` and `undoBlocked`. The provenance is the row's own
+  source event type (`TimelineOffer.sourceOutcome`, read by joining `app_events` on the row's sequence id:
+  `AnalyticsDao.offersWithSourceForSession`, `StoreSearchDao.offersForSessions`), because the row shape alone is not
+  an answer: an offer the pool accepted keeps its tie list. An answer joins its linked job before
+  the hash join (`ShiftTimeline.joinedJob`), since a content hash can name another job's offer instance; no other join
+  changes. `JobCard.tieAnswerOfferSeq` names the answering offer; `ShiftChecks` raises no `OfferNotMatched` for a job
+  whose card has one. The shift page's offer read now also observes `app_events`.
+- **Pay.** The chosen offer's quoted pay becomes an `OFFER_PAY` estimate split evenly in cents
+  (`DropPayApportioner.evenSplitCents`, display order) only when every delivery of the job is open: no pay, basis
+  `NONE`, no `driverAdjustedAt`, not moved into the shift, named by no match row, and the job carries no offer hash of
+  its own. Otherwise no row moves and the sheet says "Delivery pay $X, no change": receipt pay, another estimate, a
+  match or a dasher edit on any delivery of the job keeps the whole job as recorded (the #691 no-mixing guard), so a
+  driver-owned row and receipt pay are never overwritten. An add-on quote (`ShiftTimeline.isAddOnQuote`) or an offer
+  with no pay adds no estimate. The estimate is the machine's kind (no `driverAdjustedAt`), so a later receipt match
+  replaces or clears it like any offer estimate. A receipt match never answers a tie and a tie answer never matches a
+  receipt. The preview's before and after totals come from `receipts.PayPreview`, which the receipt match's `plan`
+  shares.
+- **Apply** (`OfferTieApply`, in the batch transaction, in event order; no table of its own). Answer: the offer row
+  exists, is of the shift and is a candidate for the job, and no offer of the shift already answers it (so a second
+  write of one Confirm is a counted skip). It rewrites the row's `outcome` to `OFFER_ACCEPTED` and stamps `linkedJobId`
+  (the one place an offer row's outcome changes: the original outcome is the type of the row's own source event, which
+  stays in the log), and writes the plan `OfferTie.plan` derives over the shift's delivery rows sequenced before the
+  answer (`DeliveryCorrections.applyOfferEstimate`); a difference from the payload's lines is a WARN. Undo: the row
+  still answers the job (its source event read with `AppEventDao.eventAt`), and no match row
+  names a delivery of the job (`undoBlocked`: that match's own undo would restore an estimate the answer no longer
+  owns). It writes the outcome back to the source event's type, `linkedJobId` and `storeKey` back to null (sweeping a
+  key only that row held), and `clearEstimate` on each `OfferTie.estimates` row: a job with no offer of its own gets
+  an `OFFER_PAY` row only from an answer, so these are the answer's; a row the dasher edited since keeps the dasher's
+  pay. Every refusal is a counted skip with a WARN of ids.
+- **Resolution order.** A tie answer or undo changes which offers store resolution may nominate, so the projector runs
+  the batch's resolutions sequenced before it first, as an earlier batch would have; with no tie event in a batch the
+  order is unchanged (every correction, then every resolution), so history folds byte-identically.
+- **No `PROJECTOR_VERSION` bump.** The two event types cannot exist in folded history, and no existing row's fold
+  changes. Rebuild equals the incremental fold (`OfferTieProjectorTest`).
+- **Stated costs.** The session row's offer counters (`offersAccepted`, `offersTimeout`, `offersDeclined`) keep what
+  the app recorded during the shift; the offer rows, which the funnel reads, carry the answer. A row the dasher changed
+  with a tip-only edit after the answer keeps its estimate through an undo. While a receipt match names a delivery of
+  the job the job sheet offers no Undo offer choice; undoing the match first brings it back.
+- **Page.** The tie check line carries a Choose button while a candidate is left; it opens "Which offer was this
+  delivery from?" (`OfferTieSheet`): each candidate with its time, store, outcome, offered pay and miles as a radio
+  row; picking one shows "Delivery pay $A to $B" or "Delivery pay $A, no change"; Confirm (enabled after a pick) writes
+  `OFFER_TIE_ANSWERED`; Not sure, Back, a swipe or a scrim tap save nothing. A tie check's link (`tie:<jobId>`,
+  `landingRowOf`) opens the sheet while the tie is open, else lands on the job's card. The answered job's sheet ends in
+  "Undo offer choice", which writes `OFFER_TIE_ANSWER_UNDONE`.
+
 ### Session report correction (#1134, Room v17)
 
 `SESSION_REPORT_CORRECTION` is an append-only driver statement about a dash's platform-reported
@@ -1018,10 +1159,20 @@ event type is absent from history.
 Day-one use: clear session 483's phantom $40.14 (`early_offline`, zero deliveries). The Sep 7–13
 week drops from $646.34 to $606.20; Restore detected value brings the machine $40.14 back.
 
+### Odometer measurement outside the effect queue (#917)
+
+The GPS odometer no longer starts, stops or anchors through effects: `OdometerRecorder` drives it from each installed
+state (§4), so a stalled or dead effect worker no longer stops the miles being measured. What still rides the queue
+is attribution: the `metadata.odometer` stamp is taken when a `LogEvent` executes, so events lost in an outage carry
+no reading and the fold measures nothing for them. Nothing here repairs a past record; the read model, its folds,
+`PROJECTOR_VERSION` and the Room schema are unchanged. The recorder's INFO readings (`Odometer start|resume|end|beat
+total_m=… session=… anchor_m=…`) are the desk's evidence for such a shift: its miles are its last `total_m` minus
+its `anchor_m` (desk playbook, odometer reconstruction).
+
 ### Shift miles correction (#1535, Room v22)
 
 A shift's miles are its odometer span, `MAX(lastOdometer - startOdometer, 0)`, where `lastOdometer` is the last
-odometer stamp of any event attributed to the shift. A shift left open by mistake keeps absorbing every mile driven
+odometer stamp of any event attributed to the shift before it ended, or a stale end's cutoff (#1708, below). A shift left open by mistake keeps absorbing every mile driven
 afterwards (shift 1152 read 59.4 miles, nearly all of it overnight GPS drift, after it was ended by hand under #1533).
 `SESSION_MILES_CORRECTION` is the earnings correction's twin for that figure: an append-only driver statement with
 two operations, SET (finite, 0 to 2 000, `SessionMilesRule.isValidSet`) and RESTORE_MACHINE. There is no CLEAR.
@@ -1033,7 +1184,7 @@ two operations, SET (finite, 0 to 2 000, `SessionMilesRule.isValidSet`) and REST
 - **Fold.** `CorrectionFolds.foldSessionMilesCorrection` keeps the #1134 safeguards: the envelope, the context and
   the payload name the same session, which has ENDED at the correction's log position; the outcome carries no
   context. It also judges the operation and the SET bounds, so a malformed correction is a counted fold skip in any
-  batch. The event is in `RecordFolds.BOOKKEEPING_EVENTS`, so an odometer stamp on it never measures the shift.
+  batch. The event is dispatched by `RecordFolds.foldBookkeeping`, so an odometer stamp on it never measures the shift.
 - **Apply.** `SessionMilesApply.kt` writes the override by session PK inside the batch transaction, after the
   session upserts and in event order, with the same skip-and-WARN guards (missing row, live row, bounds, unknown
   operation; ids and enum names only). The written value is copied onto any cached context. The override rides the
@@ -1060,6 +1211,38 @@ two operations, SET (finite, 0 to 2 000, `SessionMilesRule.isValidSet`) and REST
   `corrected`); the odometer columns stay the machine anchors.
 
 Room v21→v22 adds only the nullable column (`AnalyticsMigration21to22Test`, instrumented).
+
+**A late-learned end stops the miles at its last evidence (#1708, `PROJECTOR_VERSION` 23→24, no Room change).** A
+stale shift (03 § stale shift end) used to keep every mile driven between its last online screen and the late offline
+frame. Its `DASH_STOP` now carries `SessionStopPayload.mileageCutoff` (an `OdometerWitness`: the last online screen's
+time and odometer total, read at admission and journaled, never a location). Fold rules:
+
+- **The cutoff is the endpoint.** `RecordFolds.measuringOdometer` gives a stop with a cutoff the cutoff's total as its
+  measuring reading (so `measureSession` measures to it, never past it) and `foldDashStop` sets `lastOdometer` to it,
+  even below a reading the shift's end-time events stamped. A cutoff whose total is null sets `lastOdometer` null: the
+  shift's machine miles are unknown, not the late total. A stop with no cutoff (every other end, every historical
+  payload) keeps the execution-time `metadata.odometer`, as before.
+- **The budget stops at the cutoff too.** An offer outcome logged at the late end is stamped with the late odometer
+  and measured before the stop. `LegFolds.measureStop` takes the readings past the cutoff (the rolling anchor minus the
+  cutoff) back out of `sessionMeasured`, never below `sessionAllocated`, so a close-out completion folded after the
+  stop cannot spend the silence's miles; rows already minted keep theirs. A cutoff with no reading withholds the rest
+  of the budget (`LegState.sessionBudgetWithheld`, in `legStateJson`): a later completion folds UNKNOWN (null) miles,
+  never the silence's miles and never a fabricated 0.0.
+- **An ended shift's endpoint never advances.** `SessionContextFolds.endpointAfter` keeps `lastOdometer` once the
+  context has `endedAt` (a stop or an inferred close), for `advance`, both `foldDashStart` arms and the completion fold.
+  `measureSession` measures nothing for an ended shift, so a completion folded after the stop can spend only the miles
+  measured up to it. One exception: an inferred close (`SessionEndSource.INFERRED`, the projector's guess for a
+  crash-orphaned shift) is not confirmed (`endConfirmed`), so that shift's own later `DASH_STOP` still measures and
+  sets the endpoint; after a real stop, a repeated stop changes nothing. The context carries `endedAt` through hydration, so the
+  rule holds across a batch boundary. Job budgets and delivery rows are untouched; a delivery's pay, miles and net stay
+  frozen as minted.
+- **Corrections still win.** `milesOverride` is applied over the machine span as before; RESTORE_MACHINE returns the
+  cutoff-measured span.
+
+`SessionMileageCutoffProjectorTest` (10 measured miles paged, in one batch and after a rebuild; no growth from a
+post-stop event; correction precedence; frozen delivery economics; a historical stop; a missing reading; an end-time
+outcome past the cutoff and a close-out completion, with a reading and without; a real stop after an inferred
+close).
 
 **A non-summary running total is floored at recorded pay (#1459).** A shift ended without its summary screen
 (`early_offline`, or no `DASH_STOP` at all) keeps the app's last running total, which can lag the deliveries
@@ -1107,7 +1290,7 @@ Decided in [ADR-0012](../adr/ADR-0012-dasher-ledger.md); built in #1333 slice 1 
 any branch, so bookkeeping cannot mark a session touched and re-upsert its row from hydration.
 The projector collects them as `Adjustment` decisions and calls the `LedgerDao` extensions in
 `LedgerApply.kt` by primary key in event order inside the batch transaction, following `SessionReportApply.kt`.
-All three join `BOOKKEEPING_EVENTS`; their odometer stamps never feed mileage measurement.
+All three are dispatched by `RecordFolds.foldBookkeeping`; their odometer stamps never feed mileage measurement.
 
 Room v19 to v20 adds `expense_records` and `fuel_records` by `AutoMigration`, with exported schema
 and migration checks. Each row uses its source `eventSequenceId` as primary key and carries nullable
@@ -1164,7 +1347,7 @@ goal shows Met without a sequence or mark write. Closing with an already-met goa
 silently; stepping between crossed values cannot replay the sequence. A later earnings crossing of an
 unmarked goal still celebrates once.
 
-**Odometer readings (#1333 S2f).** `ODOMETER_READING` is a bookkeeping event: the typed car reading (whole miles), the vehicle id and `OdometerRepository.totalMiles()` at that moment; `sessionId` is always null. It is in `RecordFolds.BOOKKEEPING_EVENTS` and has an explicit `foldMeasuredEvent` arm returning an empty `FoldOutcome` with no context, like the ledger events, so a session-attributed reading can never re-upsert a session row (proven by `folds to nothing with a session context present` and the projector case `a session attributed odometer reading upserts no session row`). The GPS odometer stays the mileage source of every fold; a reading never moves it. `MileageReconciliation` (`:domain`, pure) compares the active vehicle's two most recent readings, never a dash: it returns car miles (the readings' difference), tracked miles (per-vehicle dash miles on the GPS axis when covered, otherwise the GPS reading stamps' difference), other miles (car minus tracked, a figure in its own right, never an error) and the span's start time; null with fewer than two readings, when a GPS stamp is missing, when the tracked span is negative (a reset GPS store), when the later reading is below the earlier (a mistyped reading), or, for spans before the first stamped dash or otherwise outside attribution coverage, when another vehicle has a reading inside the span (the legacy per-device fallback; a switch without a reading remains undetected there). A covered span keeps its comparison even when another vehicle has a reading inside it. The sheet's live check keeps its existing withholding rule unchanged. Three review rounds of a dash-bracketing rule (a window around the dash start) each found a new hole, so the dash was dropped from the rule (the dev's ruling named two readings over one span, not a dash); the dock's Odometer block lights in accent at the start of a dash and after one until a reading (`OdometerCue`, behind the `odometer_prompts` pref; the dev replaced the two text links with the lit block on 2026-10-19 because the block sits directly below them), which steers the dasher to read at the start and the end and makes a dash's span the usual pair. No fold, no read-model column, no projector change.
+**Odometer readings (#1333 S2f).** `ODOMETER_READING` is a bookkeeping event: the typed car reading (whole miles), the vehicle id and `OdometerRepository.totalMiles()` at that moment; `sessionId` is always null. Its `RecordFolds.foldBookkeeping` arm returns an empty `FoldOutcome` with no context, like the ledger events, so a session-attributed reading can never re-upsert a session row (proven by `folds to nothing with a session context present` and the projector case `a session attributed odometer reading upserts no session row`). The GPS odometer stays the mileage source of every fold; a reading never moves it. `MileageReconciliation` (`:domain`, pure) compares the active vehicle's two most recent readings, never a dash: it returns car miles (the readings' difference), tracked miles (per-vehicle dash miles on the GPS axis when covered, otherwise the GPS reading stamps' difference), other miles (car minus tracked, a figure in its own right, never an error) and the span's start time; null with fewer than two readings, when a GPS stamp is missing, when the tracked span is negative (a reset GPS store), when the later reading is below the earlier (a mistyped reading), or, for spans before the first stamped dash or otherwise outside attribution coverage, when another vehicle has a reading inside the span (the legacy per-device fallback; a switch without a reading remains undetected there). A covered span keeps its comparison even when another vehicle has a reading inside it. The sheet's live check keeps its existing withholding rule unchanged. Three review rounds of a dash-bracketing rule (a window around the dash start) each found a new hole, so the dash was dropped from the rule (the dev's ruling named two readings over one span, not a dash); the dock's Odometer block lights in accent at the start of a dash and after one until a reading (`OdometerCue`, behind the `odometer_prompts` pref; the dev replaced the two text links with the lit block on 2026-10-19 because the block sits directly below them), which steers the dasher to read at the start and the end and makes a dash's span the usual pair. No fold, no read-model column, no projector change.
 
 **Odometer capability (#1361).** `VehicleType.odometerSupport` is built in for cars, hybrids, EVs,
 motorcycles and scooters or mopeds; it is optional and hidden by default for e-bikes and bicycles.
@@ -1208,9 +1391,20 @@ including retired vehicles; an unknown latest stamp shows no vehicle, as for an 
 RESTING/LOG do not show it. Nothing is retroactive: frozen economics,
 GPS totals and session anchors, the odometer reading flow and `OdometerCue` are unchanged.
 
-**The garage is the vehicle list (#1355).** A `Vehicle` carries a typed `VehicleProfile` (identity, propulsion, wear and fixed-cost overrides, null meaning the type preset) and a `retiredAt` mark. `AppPreferencesRepository.userEconomy` converts the ACTIVE vehicle's profile through `VehicleEconomyInputs.from` and assembles it with shared preferences through `UserEconomy.from`, so switching the active vehicle changes the economy for every read from then on while frozen records keep theirs (§5); with no readable active vehicle it falls back to the preference values. `GarageSeeder` runs once (an `app_state` flag) from the application start: an empty garage gets the wizard's saved car as its first active vehicle; a garage with vehicles has the wizard's identity attached to the active one and never gains a duplicate. The wizard and the Economy editor write the active vehicle's profile. Retiring a vehicle hides it from the switcher and keeps its readings.
+**The garage is the vehicle list (#1355).** A `Vehicle` carries a typed `VehicleProfile` (identity, propulsion, wear and fixed-cost overrides, null meaning the type preset) and a `retiredAt` mark. `AppPreferencesRepository.userEconomy` converts the ACTIVE vehicle's profile through `VehicleEconomyInputs.from` and assembles it with shared preferences through `UserEconomy.from`, so switching the active vehicle changes the economy for every read from then on while frozen records keep theirs (§5); with no readable active vehicle it falls back to the preference values. `GarageSeeder` runs once (an `app_state` flag) from the application start: an empty garage gets the wizard's saved car as its first active vehicle; a garage with vehicles has the wizard's identity attached to the active one and never gains a duplicate. The Economy editor writes the active vehicle's profile; a setup re-run writes the vehicle the dasher picks (update the active one, or add a new one that becomes active, #1474). Retiring a vehicle hides it from the switcher and keeps its readings.
 
-**Vehicles as types (#1358).** `VehicleProfile` is sealed by type (gas car by class, hybrid, EV, motorcycle, scooter or moped, e-bike, bicycle). Each type produces the one `VehicleEconomyInputs` (energy per mile from its own consumption and price, wear per mile from part cost over part life, depreciation, fixed costs over annual miles, a travel profile) and `UserEconomy.from(inputs, shared)` assembles the economy the evaluator reads, so the evaluator never sees a type; the sedan with defaults is pinned to today's cost per mile to the cent. Presets are estimates in one `VehiclePresets` object. `VehicleStorage` is versioned: a v1 garage is read through a legacy mapping that keeps every typed figure and carries unknown keys as extras, and is rewritten on the first successful write. The current learning source is a Room observation query without vehicle provenance; production still materializes only platform medians. Producing vehicle-specific histories is blocked on the provenance decision and must not relabel historical samples using today's active vehicle. Frozen per-record economics are untouched.
+**Vehicles as types (#1358).** `VehicleProfile` is sealed by type (gas car by class, hybrid, EV, motorcycle, scooter or moped, e-bike, bicycle). Each type produces the one `VehicleEconomyInputs` (energy per mile from its own consumption and price, wear per mile from part cost over part life, depreciation, fixed costs over annual miles, a travel profile) and `UserEconomy.from(profile, shared)` assembles the economy the evaluator reads, so the evaluator never sees a type; the sedan with defaults is pinned to today's cost per mile to the cent. Presets are estimates in one `VehiclePresets` object. `VehicleStorage` is versioned: a v1 garage is read through a legacy mapping that keeps every typed figure and carries unknown keys as extras, and is rewritten on the first successful write. The current learning source is a Room observation query without vehicle provenance; production still materializes only platform medians. Producing vehicle-specific histories is blocked on the provenance decision and must not relabel historical samples using today's active vehicle. Frozen per-record economics are untouched.
+
+**One owner for every cost figure (#1364).** `UserEconomy` holds the vehicle profile, not copies of its costs:
+`UserEconomy()` is a default sedan at default prices, and `vehicleInputs` is always derived from the profile at the
+economy's own gas and electricity prices, so there is no no-vehicle cost fallback. Each cost part (`CostPart`: tires,
+oil, brakes, fluids, chain, battery, belt, misc, depreciation, insurance, registration) has one rate,
+`VehicleEconomyDisclosure.perMile`; the editor's rows read it through `UserEconomy.costPerMile` and
+`VehicleEconomyInputs` sums the same rates (wear in a fixed order, so the evaluator's figures are bit-identical to
+before). Insurance and registration stay one allocation in the evaluator, so the rows match it to rounding.
+`EconomyCostPartsTest` pins both: the rows plus fuel and phone equal `operatingCostPerMile` for every vehicle type,
+and every evaluation equals the pre-#1364 formula exactly. Tests build economies from a profile (`TestEconomies` in
+`:domain` test fixtures). The legacy settings store reads only the shared keys for `sharedEconomy`.
 
 **The bubble's headline (#1443).** `SessionNet`, `LedgerRepository.sessionNet` and
 `BubbleViewModel.sessionNet` are retired: the hero is the displayed shift's earnings, unlabelled,
@@ -1346,9 +1540,9 @@ partial/nonfinite/invalid tuples. Persisted values are raw medians/counts, never
 Replay, late joins, corrections and restart recompute the same snapshot; during rebuild the available
 qualifying rows determine the trust gate. Shop pace and items:units learning retain their own keys.
 
-`TimeConstantSeeds` owns per-platform lookup, initially an empty bespoke map referencing the existing
-`UserEconomy` numeric defaults. `forPlatform` clears absent learning and resolves each unset raw time
-field to its platform seed. Each explicit global override marker independently wins, even at the seed
+The seed is the active vehicle's travel profile (`EvaluationConfig.travelSeed`); `TimeConstantSeeds.DEFAULT` is the
+car's pair. (#1364 retired the empty per-platform seed map: the vehicle is always present, so it was never read.)
+`forPlatform` clears absent learning and resolves each unset raw time field to the seed. Each explicit global override marker independently wins, even at the seed
 value; clearing removes only that field's key/marker. Learned tuples live apart from app preferences,
 so vehicle reseeding and Reset defaults cannot touch them. The platformless simulation explicitly
 resolves Unknown (generic seeds plus global overrides). Evaluation uses effective pace/overhead,
@@ -1366,7 +1560,8 @@ Automated build/migration/export-drift checks and two field confirmations are se
 `DeliveryCorrections` (`:core:data`, `analytics/DeliveryCorrections.kt`) owns the single-row decisions of the three
 delivery corrections: `applyPay` (legacy `PAY_ADJUSTMENT`), `applyDelivery` (`DELIVERY_ADJUSTMENT`) and
 `applyReceiptReprice` (`DELIVERY_RECEIPT_REPRICE`), and of the receipt match (#1599): `applyReceiptShare`,
-`clearEstimate` and `restoreBeforeMatch`, each a `row.copy` of the money columns it names. The re-price's driver-owned
+`clearEstimate` and `restoreBeforeMatch`, and of the tie answer (#1606): `applyOfferEstimate`, each a `row.copy` of the
+money columns it names. The re-price's driver-owned
 guard refuses `MANUAL`, `USER_CORRECTED`, `RECEIPT_MATCHED` and any `driverAdjustedAt`. Each takes the row the projector already read and returns
 `CorrectionOutcome.Write(row, followUps)` or, for a re-price only, `Skip(DriverOwned | AlreadyPriced)`. Pay and delivery
 always write (a note-only edit writes an identical row; `adjustmentSkips` depends on it). Follow-ups are the two WARN
@@ -1375,7 +1570,8 @@ projector runs AFTER the upsert (#906: before it, the row still references the o
 reads, the missing-row skips, every log line byte-identical, the upsert and the transaction; corrections that touch other
 rows (session assignment, offer reconciliation, store-rename resolution) stay orchestrated there. The functions take the
 Room entity, not the domain `DeliveryRecord`, which lacks the frozen cost per mile, original pay basis, driver-adjusted
-time, store pin and re-price time. Known pinned gap: `applyPay` has no suspect-receipt guard (tracked separately).
+time, store pin and re-price time. Both driver pay corrections read one private predicate, `payTipLocked`
+(`originalPayBasis == SUSPECT_FULL_RECEIPT`), for the #653 block; see the #1428 section below.
 
 ### Shift timeline (#1516, Room v23, projector 18)
 
@@ -1445,27 +1641,29 @@ time, store pin and re-price time. Known pinned gap: `applyPay` has no suspect-r
   offer was lost), and `MoneyDiffers(higher, amount)` from `MoneyCheck` (moved to `:domain` with
   `SessionDetail.reportSource()` / `effectiveReport()`). #1119 S2 adds `OfferNotMatched(jobId, offerSeqs)`: one per job
   a tie at its store left unmatched, from every passed offer carrying that job in `ambiguousJobIds` (a demoted,
-  inferred decline included), in first-seen order with the sequence ids sorted. #1599 adds `ReceiptNotMatched(evidenceId,
+  inferred decline included), in first-seen order with the sequence ids sorted; none for a job the dasher answered
+  (#1606). #1599 adds `ReceiptNotMatched(evidenceId,
   totalCents, firstSeenAt)`: one per OPEN saved receipt (`ShiftReceipts`), after the tie checks and before the money
   check, also when the totals agree. A running shift raises none. The shift page computes it from its
   own detail and timeline (`SessionDetailUiState.checks`); `ShiftChecksRepository.checks(sessionId)` is the read for
   other screens.
 - **Page.** Under the money check, one line for the offers with no delivery ("1 accepted offer has no delivery
   recorded"), one per group ("1 job has 2 accepted offers and 1 delivery") and one per tie ("1 job could be from 2
-  offers", #1119 S2; a link lands on the job's card, after the other two kinds), then one row per unmatched receipt
+  offers", #1119 S2; a link lands after the other two kinds and opens its answer sheet, #1606), then one row per unmatched receipt
   ("Receipt $20.50 · 2:14 PM · not matched", #1599) with a Match button that opens "Which deliveries did this receipt
   pay for?" (`ReceiptMatchSheet`); its link, `match:<evidenceId>`, lands last and opens the sheet. The sheet lists
   every delivery of the shift with the suggestion ticked and marked Suggested, a locked delivery disabled with its
   reason, and the preview (each row's new pay or "Estimate removed", "Delivery pay $A to $B", the independent total);
   Confirm writes `RECEIPT_MATCHED`, and nothing else on the sheet writes. It is the one sheet that shows estimates.
-  The sheet that answers a tie and its correction are a follow-up. A NO_DELIVERY card opens "What happened
+  The tie check's Choose button and link open the sheet that answers it (#1606, "Tie answers" above). A NO_DELIVERY card opens "What happened
   to this offer?" (`OfferQuestionSheet`) for its first open offer: "It was unassigned" writes `OFFER_OUTCOME_CORRECTION`;
   "Add a missed delivery" opens `AddMissedDeliveryDialog` prefilled with the offer's store and pay and writes
   `MANUAL_DELIVERY` at the offer's decision time naming it; Close leaves it open. A group shows its line and no sheet.
-  The Money tab's orphan dialog (`OrphanOfferAttestDialog`) and its hub read are gone; Home's review row still reads
-  `orphanOfferGroups`, and Tier 1 (`JobAcceptMismatchResolver`) is unchanged.
+  The Money tab's orphan dialog (`OrphanOfferAttestDialog`) and its hub read are gone; Home's review row read
+  `orphanOfferGroups` until #1521 replaced it with the shift-to-check row, and Tier 1 (`JobAcceptMismatchResolver`) is
+  unchanged.
 - **Removing a hand-added delivery.** `MANUAL_DELIVERY_REMOVED` (`ManualDeliveryRemovedPayload`: the MANUAL row's
-  sequence id, its shift, an optional note; `RecordFolds.BOOKKEEPING_EVENTS`, so it measures no odometer and advances no
+  sequence id, its shift, an optional note; dispatched by `RecordFolds.foldBookkeeping`, so it measures no odometer and advances no
   liveness) is the ledger void's twin for a delivery. The pure fold (`OfferRepairFolds.removeManual`) lowers the shift's
   `deliveries` and removes `manual:<seq>` from its delivered-job set (so `jobsCompleted` follows) only when the context
   is the payload's shift and still holds that job, and returns no context otherwise. The counts move in the context,
@@ -1515,6 +1713,17 @@ time, store pin and re-price time. Known pinned gap: `applyPay` has no suspect-r
   `withVerdictFor`), not only through `payKnown`: an evaluation recorded before the field existed decodes as pay known
   and carries the `$0` score. The `PROJECTOR_VERSION` 19 to 20 refold rewrites those rows from the log. No schema change.
 
+### The legacy pay correction honours the suspect-receipt block (#1428, projector 21)
+
+- `PAY_ADJUSTMENT` is no longer written, but older logs may hold it. Before #1428 it re-priced a
+  `SUSPECT_FULL_RECEIPT` row, putting back money its siblings' receipt shares already counted. `applyPay` now asks
+  the same `payTipLocked` predicate as `applyDelivery`: on a locked row it writes the row back unchanged with no
+  `driverAdjustedAt` stamp, and the projector logs one WARN with the row id (`PAY_ADJUSTMENT: pay edit blocked on
+  SUSPECT_FULL_RECEIPT row %d`). An unlocked row re-prices as before.
+- The `PROJECTOR_VERSION` 20 to 21 refold applies the block to history; that is the only path by which it reaches an
+  already-folded legacy event, since the app writes no new ones. No schema change. Precedented side effect: the refold
+  re-stamps `CURRENT_FALLBACK` rows against today's economy.
+
 ### Store search (#1540)
 
 - **The all-shifts read.** `StoreSearchDao` (its own DAO; `AnalyticsDao` is near the size limit) reads names and ids
@@ -1555,7 +1764,8 @@ throws leaves it set: the supervised retry finds the version already current and
 partial records stay held back until the retry's drain completes. A process death mid-refold loses the flag (it is
 in memory); the next launch reads the partial records as UPDATING until the drain catches up.
 
-Recap, its day page and the Playbook carry the status in their UI state (`records`) beside `failed`. While
+Recap, its day page, the Playbook and the screens below it (By weekday, Stores) carry the status in their UI state
+(`records`) beside `failed`. While
 REBUILDING they hold back totals, comparisons and correction actions: Recap keeps only its period bar and an open
 assign dialog is hidden. One rule decides both, `AnalyticsUiState.figuresShown()` (loaded, not failed, not
 REBUILDING), and Recap joins the status after its reads' `catch`, so a failed read keeps the real status rather than a default UP_TO_DATE.
@@ -1565,7 +1775,18 @@ brief lag never shifts the content; the status itself stays immediate. A failed 
 with `CancellationException` rethrown) shows the designsystem `CouldNotLoad` pattern, whose Retry bumps a
 ViewModel-owned attempt counter that re-subscribes every read. Before the first read they show
 `AppPlaceholder` blocks shaped like their figures (pulsing on the frame clock, still under reduced motion, read once
-as "Loading"); Home keeps `LoadingBody`.
+as "Loading"). Home (#1448) shows placeholders for the whole screen until the setup flag is read; then each card loads
+and fails on its own, apart from the live state, so a failed read never holds back the status pill, the setup gate, the
+end-shift button or the recognition cards. The week card has its own placeholder, records status and failure (#1521).
+The Today card's reads (today's economics, the heatmap) ride `DashboardViewModel.retryToday`'s attempt counter, and
+`DashboardUiState.todayRead` (`HomeRecordsRead`) and `todayRecords` decide its placeholder, Couldn't load, Rebuilding or
+the card; the Updating line under the title bar follows `todayRecords`. A day with nothing recorded (no delivery, no
+online time, no pay) says so in place of its figure; Today keeps its figures while a shift is live. Every read Home joins is held
+behind a default and contained in its owner, so `uiState` never waits on a record read or ends. The records status is
+one of each card's reads: a status that cannot be read fails both cards (Couldn't load and Retry), never a guess at
+UP_TO_DATE. The end-shift candidates are the shifts the state knows, at once; a failed shift-activity read leaves them
+without `lastActivityAt`. A failed plan read is no plan. Each failure logs one WARN naming the read and the exception
+class only.
 
 ## Database safety posture (`:core:database`)
 

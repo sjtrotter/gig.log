@@ -4,7 +4,6 @@ import cloud.trotter.log.gig.domain.model.offer.ParsedOffer
 import cloud.trotter.log.gig.domain.model.order.CountUnit
 import cloud.trotter.log.gig.domain.model.order.OrderType
 import cloud.trotter.log.gig.domain.model.order.ParsedOrder
-import cloud.trotter.log.gig.domain.model.vehicle.VehicleClass
 import cloud.trotter.log.gig.domain.state.Platform
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -20,7 +19,7 @@ class ShopTimeModelTest {
 
     private val evaluator = OfferEvaluator()
     // E_BIKE → zero operating cost, so netPay == grossPay and we can assert the rate exactly.
-    private val economy = UserEconomy(vehicleClass = VehicleClass.E_BIKE)
+    private val economy = TestEconomies.costFree()
     private val config = EvaluationConfig(rules = emptyList(), userEconomy = economy)
 
     private fun offer(pay: Double, dist: Double, itemCount: Int, type: OrderType) = ParsedOffer(

@@ -74,6 +74,12 @@ data class LegState(
     val sessionMeasured: Double = 0.0,
     /** Sum of machine completion allocations, bounded by [sessionMeasured]. */
     val sessionAllocated: Double = 0.0,
+    /**
+     * #1708: set by a stale stop whose mileage cutoff had no reading. How much of [sessionMeasured] is the silence's is
+     * unknown, so the unallocated rest is withheld: a completion folded after it gets null (UNKNOWN) miles, never the
+     * silence's miles and never a fabricated 0.0. Rows minted before keep theirs. Default false for older blobs.
+     */
+    val sessionBudgetWithheld: Boolean = false,
 ) {
     companion object {
         /** Bounded-ingestion cap on each pending collection (drop-oldest on overflow). */
@@ -88,7 +94,8 @@ data class LegState(
  * `toContext` mapping routes through ONE definition.
  *
  * **Fail-closed decode:** a null/blank/malformed blob degrades to an EMPTY [LegState] — the session's
- * allocation state is unavailable until another defensible anchor is observed. This is the
+ * allocation state is unavailable until another defensible anchor is observed (the projector restores
+ * only [LegState.completionHighWater], from its stored rows). This is the
  * spec-level guard that makes a garbage `legStateJson` column safe. A blob written before a field
  * existed decodes with that field's default (the arrival map empty: no stamped reading is known, so
  * the row folds null `odometerAtArrival` — fail-null, the other facts kept).

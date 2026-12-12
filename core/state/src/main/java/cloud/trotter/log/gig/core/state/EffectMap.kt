@@ -3,6 +3,7 @@ package cloud.trotter.log.gig.core.state
 import cloud.trotter.log.gig.core.state.model.StepDecisions
 import cloud.trotter.log.gig.core.state.model.RegionDecisions
 import cloud.trotter.log.gig.domain.action.ActionTrigger
+import cloud.trotter.log.gig.domain.action.OfferTapBinding
 import cloud.trotter.log.gig.domain.action.RuleAction
 import cloud.trotter.log.gig.domain.model.cards.FlowCardSnapshot
 import cloud.trotter.log.gig.domain.format.Formats
@@ -53,7 +54,7 @@ import cloud.trotter.log.gig.domain.state.customerLabel
  * stepping and emits the appropriate [AppEffect] list.
  *
  * Flow-region transitions → UI overlay effects (offer evaluation, screenshot).
- * Platform-region transitions → durable effects (odometer, session, event log).
+ * Platform-region transitions → durable effects (session, event log).
  * Cross-platform transitions → aggregate bookkeeping (currently none).
  */
 @Singleton
@@ -105,14 +106,11 @@ class EffectMap @Inject constructor(
     fun diff(prev: AppState, next: AppState, obs: Observation, decisions: StepDecisions): List<AppEffect> = buildList {
         addAll(diffRuleEffects(obs))
         addAll(diffExpandAction(obs, next))
-        addAll(diffConfirmDeclineAction(obs, next))
+        addAll(diffConfirmDeclineAction(obs, prev, next))
         addAll(diffSettleUiTimeout(obs, next))
         // #438 B3: a HUD accept/decline resolves by the tap's OWN carried (platform, offerHash)
         // against that platform's owned offers — no global-flow precondition (vet M4).
         addAll(diffOfferAction(obs, next))
-        // #438 B5 (item 9): odometer arbitration is a CROSS-PLATFORM decision — one GPS, one global
-        // total — so it diffs the aggregate ONCE, not per platform region.
-        addAll(diffCrossPlatform(prev, next))
         val allPlatforms = (prev.regions.platforms.keys + next.regions.platforms.keys).distinct()
         for (p in allPlatforms) {
             addAll(
@@ -126,45 +124,6 @@ class EffectMap @Inject constructor(
                     decisions.of(p),
                 )
             )
-        }
-    }
-
-    // =========================================================================
-    // CROSS-PLATFORM DIFFS
-    // =========================================================================
-
-    /**
-     * #438 B5 (item 9): the odometer arbitration. The four odometer effects moved OFF each
-     * platform's session/task diff — where a 2nd concurrent session's Start zeroed the 1st's
-     * miles, the 1st ending killed GPS under the 2nd, and one platform's arrival paused GPS on
-     * the other's drive — onto ONE cross-platform decision:
-     *  - **Start/Stop** on the live-session count crossing 0↔1 (`activeSessionCount`, derived by
-     *    [CrossPlatformRegionStepper]; the vet confirmed the count includes paused + grace-window
-     *    sessions — correct for "is any dash open").
-     *  - **Pause/Resume** on the [OdometerArbiter] stationary level, gated to a *continuously*-live
-     *    window (both counts > 0) so a session start/end edge routes through Start/Stop and never a
-     *    phantom Pause/Resume (e.g. ending a dash while parked at a drop must Stop, not Resume).
-     *    Pause fires when every live region becomes stationary; Resume when any starts moving.
-     *
-     * Single-platform behavior is byte-identical in GPS on/off state (proven against the replay
-     * fixtures, [cloud.trotter.log.gig] `OdometerPredicateEquivalenceTest`); the only difference
-     * is this elides today's redundant Resume-while-already-moving emissions (session-start pickup
-     * nav, PostTask entry from a non-arrived drive), which `startTracking()` already no-ops.
-     */
-    private fun diffCrossPlatform(prev: AppState, next: AppState): List<AppEffect> = buildList {
-        val prevCount = prev.regions.crossPlatform.activeSessionCount
-        val nextCount = next.regions.crossPlatform.activeSessionCount
-        when {
-            prevCount == 0 && nextCount > 0 -> add(AppEffect.StartOdometer)
-            prevCount > 0 && nextCount == 0 -> add(AppEffect.StopOdometer)
-        }
-        if (prevCount > 0 && nextCount > 0) {
-            val prevStationary = OdometerArbiter.allLiveStationary(prev.regions.platforms)
-            val nextStationary = OdometerArbiter.allLiveStationary(next.regions.platforms)
-            when {
-                !prevStationary && nextStationary -> add(AppEffect.PauseOdometer)
-                prevStationary && !nextStationary -> add(AppEffect.ResumeOdometer)
-            }
         }
     }
 
@@ -301,6 +260,14 @@ class EffectMap @Inject constructor(
      *
      * #1672: once per receipt episode. After a frame of the episode read the receipt expanded, nothing is
      * scheduled, so the brief collapsed frame of a dismissal never re-opens the receipt.
+     *
+     * #1097: no arm latch here, unlike [diffConfirmDeclineAction], because a second arm cannot tap an expanded
+     * receipt. Two collapsed frames inside one settle wait share the engine's (SETTLE_UI, platform) timer slot, so the
+     * later arm replaces the earlier and one tap fires, aimed by the fresher frame. A collapsed frame after
+     * that fire arms again, and that is the retry `ReceiptExpandOnceTest` pins for a tap that did not land; if the
+     * tap did land, the expanded frame sets `receiptExpandSeenAt` and [diffSettleUiTimeout] drops the retry. A
+     * second tap fires only while every admitted frame still reads the receipt collapsed. The confirm sheet has no
+     * such "done" read, which is why that arm needs its latch.
      */
     private fun diffExpandAction(obs: Observation, next: AppState): List<AppEffect> {
         val flowObs = obs as? Observation.Screen ?: return emptyList()
@@ -314,11 +281,9 @@ class EffectMap @Inject constructor(
         )
         if (!collapsed) return emptyList()
         return listOf(
-            AppEffect.ScheduleTimeout(
-                durationMs = graceConfig.forPlatform(flowObs.platform).expandSettleMs,
-                type = TimeoutType.SETTLE_UI,
-                platform = flowObs.platform.takeIf { it != Platform.Unknown },
-                payload = ObservationPayload.DeferredAction(
+            settleUiArm(
+                flowObs,
+                ObservationPayload.DeferredAction(
                     action = action.wire,
                     platform = flowObs.platform.wire,
                     ruleId = flowObs.ruleId,
@@ -338,27 +303,55 @@ class EffectMap @Inject constructor(
      * offer context match. The fire is label-verified ("decline") + package-scoped; a missing/garbage
      * target fails closed (the dasher confirms manually). The bind exists only on the
      * confirm-decline rule, so `targets[...]` is the screen gate; `pendingOffer` confirms a live offer.
+     *
+     * #1097: once per sheet opening. The frame qualifies by [confirmDeclineArmTarget], the predicate the stepper
+     * latches on, and arms only when `prev` held no latch for the same presentation (`PendingOffer.instanceKey`); in a
+     * real step that is the latch's null-to-set edge. Later frames arm nothing, even inside the settle wait: a frame's
+     * timestamp cannot prove the first timer has not already fired, so a re-arm could become a second tap. A card
+     * frame clears the latch (the dasher cancelled the sheet), and a new presentation starts unlatched.
      */
-    private fun diffConfirmDeclineAction(obs: Observation, next: AppState): List<AppEffect> {
+    private fun diffConfirmDeclineAction(obs: Observation, prev: AppState, next: AppState): List<AppEffect> {
         val flowObs = obs as? Observation.Screen ?: return emptyList()
         val action = RuleAction.CONFIRM_DECLINE
-        val target = flowObs.targets[action.targetBindName] ?: return emptyList()
-        // #438 B3 (vet M3): a live offer is now the OBSERVING platform's own presented offer, not the
-        // shared global R0 slot — re-keyed off `pendingOffers`, or auto-confirm silently dies.
-        val hasLiveOffer = next.regions.platforms[flowObs.platform]?.presentedOffer() != null
-        if (!hasLiveOffer) return emptyList()
+        val region = next.regions.platforms[flowObs.platform]
+        val target = confirmDeclineArmTarget(flowObs, region) ?: return emptyList()
+        val presented = region?.presentedOffer() ?: return emptyList()
+        val armedBefore = prev.regions.platforms[flowObs.platform]?.pendingOffers
+            ?.firstOrNull { it.instanceKey == presented.instanceKey }?.confirmDeclineArmedAt
+        if (armedBefore != null) return emptyList()
         return listOf(
-            AppEffect.ScheduleTimeout(
-                durationMs = graceConfig.forPlatform(flowObs.platform).expandSettleMs,
-                type = TimeoutType.SETTLE_UI,
-                platform = flowObs.platform.takeIf { it != Platform.Unknown },
-                payload = ObservationPayload.DeferredAction(
+            settleUiArm(
+                flowObs,
+                ObservationPayload.DeferredAction(
                     action = action.wire,
                     platform = flowObs.platform.wire,
                     ruleId = flowObs.ruleId,
                     target = target,
+                    offer = OfferTapBinding.of(presented),
                 ),
             ),
+        )
+    }
+
+    /**
+     * The deferred app-owned tap behind a SETTLE_UI wait, shared by [diffExpandAction] and
+     * [diffConfirmDeclineAction]. #1076: the arm carries its deadline (`obs.timestamp` + the settle
+     * wait) as `deadlineMs`, so an arm queued behind other effects does not stretch the wait. It does
+     * not make the tap survive a crash: the journal stores no screen targets, so the replay never
+     * re-emits this arm, and a tap pending at the crash is lost. Each caller builds its own
+     * `DeferredAction` from its `val action = RuleAction.X`, which `AutomationTriggerGuardTest` pins.
+     */
+    private fun settleUiArm(
+        flowObs: Observation.Screen,
+        payload: ObservationPayload.DeferredAction,
+    ): AppEffect.ScheduleTimeout {
+        val settleMs = graceConfig.forPlatform(flowObs.platform).expandSettleMs
+        return AppEffect.ScheduleTimeout(
+            durationMs = settleMs,
+            type = TimeoutType.SETTLE_UI,
+            platform = flowObs.platform.takeIf { it != Platform.Unknown },
+            payload = payload,
+            deadlineMs = flowObs.timestamp + settleMs,
         )
     }
 
@@ -391,6 +384,7 @@ class EffectMap @Inject constructor(
                 // The app decided this tap on its own — it must be covered by
                 // a granted capability at the engine's consent gate (#417).
                 trigger = ActionTrigger.AUTOMATION,
+                offer = deferred.offer,
             ),
         )
     }

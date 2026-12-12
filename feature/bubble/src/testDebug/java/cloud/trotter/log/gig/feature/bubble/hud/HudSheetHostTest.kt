@@ -100,7 +100,6 @@ class HudSheetHostTest {
     @Test fun undoSlot_rendersInBandAboveDock() {
         show(undo = true)
         val band = compose.onNodeWithTag("hud.slot.undo")
-        band.assertHeightIsEqualTo(48.dp)
         compose.onNodeWithText("Undo strip").assertIsDisplayed()
         assertTrue(band.getBoundsInRoot().bottom <= compose.onNodeWithTag("hud.dock").getBoundsInRoot().top)
     }

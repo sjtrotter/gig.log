@@ -32,48 +32,102 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import cloud.trotter.log.gig.R
 import cloud.trotter.log.gig.core.designsystem.component.AppCard
 import cloud.trotter.log.gig.core.designsystem.component.AppChip
-import cloud.trotter.log.gig.core.designsystem.component.AppSegmented
 import cloud.trotter.log.gig.core.designsystem.text.EMPTY_VALUE
 import cloud.trotter.log.gig.core.designsystem.theme.AppTheme
+import cloud.trotter.log.gig.domain.analytics.StoreRanking
 import cloud.trotter.log.gig.domain.analytics.StoreReportCard
 import cloud.trotter.log.gig.domain.format.Formats
 import cloud.trotter.log.gig.domain.format.formatDuration
 import cloud.trotter.log.gig.domain.format.formatShortDate
+import cloud.trotter.log.gig.ui.components.HairlineDivider
 import cloud.trotter.log.gig.ui.components.NetBar
 import cloud.trotter.log.gig.ui.components.PatternsModel
 import cloud.trotter.log.gig.ui.components.PatternsModel.LeaderboardSort
 
 /**
  * **Where you earn** (#1024 section C) — the store leaderboard, moved here from the retired Patterns
- * tab (#159 / #979). One row per store: rank, name, area chip, a proportional net bar,
- * `N deliveries · usual wait` inline, the net figure, and the tap-through chevron.
+ * tab (#159 / #979). One row per store: rank, name, area chip, a proportional bar,
+ * `N deliveries · usual wait` inline, the profit per delivery figure, and the tap-through chevron.
  *
- * It is the **only** store list in the app once #1024's part 2 lands: the Money tab's `TopStoresCard`
- * showed a period-scoped top-5 of the same entity, and two lists of the same stores under two different
- * scopes is exactly the repetition this issue exists to remove. This one is lifetime-scoped, which is
- * the scope the question "where should I go?" actually has.
+ * It is the **only** store list in the app: lifetime-scoped, which is the scope the question "where
+ * should I go?" actually has. The Plan tab shows the top three by profit per delivery among the stores with
+ * [StoreRanking.MIN_RANKED_DELIVERIES] deliveries (#1484), and says the minimum once under its title; "See all stores"
+ * opens [StoresScreen], the full list with its sort chips, where the stores below the minimum follow without a rank.
  *
- * Sort chips (By net / By wait / Recent) reorder via [PatternsModel.sortedStores]; the bar's scale
- * ([PatternsModel.maxNet]) and the outlier fleet ([PatternsModel.isWaitOutlier]) are computed over the
- * FULL list regardless of sort, so switching chips reorders rows without rescaling or re-flagging them
- * underneath the driver. Selection is a local [rememberSaveable] key (UDF — state down, tap up) and the
- * sheet re-derives from the same list, so a projector re-emit keeps it fresh.
- *
- * Copy keeps its `patterns_tab_*` string ids — same words, and the id is the copy's identity.
+ * Copy that kept its words keeps its `patterns_tab_*` string id — the id is the copy's identity; the per-delivery
+ * wording (#1484) took new `stores_*` ids.
  */
 @Composable
-fun WhereYouEarnCard(cards: List<StoreReportCard>, showMore: Boolean, modifier: Modifier = Modifier) {
+fun WhereYouEarnCard(cards: List<StoreReportCard>, onSeeAll: () -> Unit, modifier: Modifier = Modifier) {
     val c = AppTheme.colors
-    var selectedStoreKey by rememberSaveable { mutableStateOf<String?>(null) }
-    var selectedSort by rememberSaveable { mutableStateOf(LeaderboardSort.NET) }
+    AppCard(modifier = modifier.fillMaxWidth()) {
+        Text(text = stringResource(R.string.stores_title_profit_per_delivery), style = MaterialTheme.typography.labelMedium, color = c.neutral)
+        val top = PatternsModel.topStores(cards, TOP_STORES)
+        if (top.isNotEmpty()) {
+            Spacer(Modifier.height(2.dp))
+            RankedMinimumLabel()
+        }
+        Spacer(Modifier.height(10.dp))
+        when {
+            cards.isEmpty() -> EmptyStoresLine(stringResource(R.string.patterns_tab_no_stores))
+            // Every store is below the minimum: this line names it, so the label above stays unsaid.
+            top.isEmpty() -> EmptyStoresLine(stringResource(R.string.stores_none_ranked_format, StoreRanking.MIN_RANKED_DELIVERIES))
+            else -> StoreLeaderboard(cards, top)
+        }
+        // Any store not shown here, ranked or below the minimum, is one tap deeper.
+        if (cards.size > top.size) {
+            HairlineDivider()
+            PlanLinkLine(
+                stringResource(R.string.stores_see_all),
+                Modifier
+                    .testTag(SEE_ALL_STORES_TAG)
+                    .clickable(onClickLabel = stringResource(R.string.stores_see_all), role = Role.Button, onClick = onSeeAll)
+                    .padding(vertical = 4.dp),
+            )
+        }
+    }
+}
 
-    val sort = if (showMore) selectedSort else LeaderboardSort.NET
+/** A one-line state in place of the rows. */
+@Composable
+private fun EmptyStoresLine(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = AppTheme.colors.neutral,
+        modifier = Modifier.padding(vertical = 4.dp),
+    )
+}
+
+/** "Ranked at 5+ deliveries": the minimum, said once by the list it governs. */
+@Composable
+internal fun RankedMinimumLabel(modifier: Modifier = Modifier) {
+    Text(
+        text = stringResource(R.string.stores_ranked_minimum_format, StoreRanking.MIN_RANKED_DELIVERIES),
+        style = MaterialTheme.typography.labelSmall,
+        color = AppTheme.colors.neutral,
+        modifier = modifier,
+    )
+}
+
+/**
+ * The rows of [lines], in that order, and the detail sheet of the row tapped.
+ *
+ * The bar's scale ([StoreRanking.barScale]) and the outlier fleet ([PatternsModel.isWaitOutlier]) are computed over
+ * the FULL [cards] regardless of which rows show or how they sort, so switching sort chips reorders rows without
+ * rescaling or re-flagging them underneath the driver. Selection is a local [rememberSaveable] key (UDF — state
+ * down, tap up) and the sheet re-derives from the same list, so a projector re-emit keeps it fresh.
+ */
+@Composable
+internal fun StoreLeaderboard(cards: List<StoreReportCard>, lines: List<PatternsModel.LeaderboardLine>) {
+    var selectedStoreKey by rememberSaveable { mutableStateOf<String?>(null) }
 
     // If the selected store leaves the list (e.g. a projector refold re-keys it), clear the selection
     // explicitly — a stale key lingering in rememberSaveable could silently re-open the sheet if that
@@ -84,43 +138,16 @@ fun WhereYouEarnCard(cards: List<StoreReportCard>, showMore: Boolean, modifier: 
         }
     }
 
-    AppCard(modifier = modifier.fillMaxWidth()) {
-        Text(text = stringResource(if (showMore) R.string.patterns_tab_stores_title else R.string.patterns_tab_stores_title_by_net), style = MaterialTheme.typography.labelMedium, color = c.neutral)
-        Spacer(Modifier.height(10.dp))
-        if (cards.isEmpty()) {
-            Text(
-                text = stringResource(R.string.patterns_tab_no_stores),
-                style = MaterialTheme.typography.bodyMedium,
-                color = c.neutral,
-                modifier = Modifier.padding(vertical = 4.dp),
-            )
-        } else {
-            if (showMore) {
-                val sortOptions = leaderboardSortOptions()
-                val selectedSortLabel = sortOptions.first { it.sort == sort }.label
-                AppSegmented(
-                    options = sortOptions.map { it.label },
-                    selected = selectedSortLabel,
-                    onSelect = { label -> sortOptions.firstOrNull { it.label == label }?.let { selectedSort = it.sort } },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(12.dp))
-            }
-
-            val maxNet = PatternsModel.maxNet(cards)
-            val ranked = if (showMore) PatternsModel.sortedStores(cards, sort)
-            else PatternsModel.sortedStores(cards, LeaderboardSort.NET).take(3)
-            ranked.forEachIndexed { index, card ->
-                if (index > 0) Spacer(Modifier.height(14.dp))
-                LeaderboardRow(
-                    rank = index + 1,
-                    card = card,
-                    maxNet = maxNet,
-                    outlier = PatternsModel.isWaitOutlier(cards, card),
-                    onClick = { selectedStoreKey = card.storeKey },
-                )
-            }
-        }
+    val barScale = StoreRanking.barScale(cards)
+    lines.forEachIndexed { index, line ->
+        if (index > 0) Spacer(Modifier.height(14.dp))
+        LeaderboardRow(
+            rank = line.rank,
+            card = line.card,
+            barScale = barScale,
+            outlier = PatternsModel.isWaitOutlier(cards, line.card),
+            onClick = { selectedStoreKey = line.card.storeKey },
+        )
     }
 
     // The selected store is looked up from the live list by key, so the sheet re-derives on re-emit;
@@ -132,28 +159,77 @@ fun WhereYouEarnCard(cards: List<StoreReportCard>, showMore: Boolean, modifier: 
     }
 }
 
+/**
+ * Declares the stores as lifetime **on purpose** (#979): they read the driver's whole record and are not a view of
+ * any selected period. Stating it is what keeps "why didn't this change?" from reading as a bug.
+ */
+@Composable
+fun AllTimeBadge(modifier: Modifier = Modifier) {
+    AppChip(text = stringResource(R.string.patterns_tab_all_time_badge), modifier = modifier)
+}
+
+/**
+ * The Stores screen's line above the rows: the minimum on the left when [showMinimum] (the profit sort), and on the
+ * right, under every sort, the figure column's label, the chip's own "Profit/delivery" string, ending where the
+ * figures end (before the chevron). Under By wait or Recent a bare dollar figure would otherwise read as total profit.
+ */
+@Composable
+internal fun StoresListHeader(showMinimum: Boolean, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (showMinimum) RankedMinimumLabel(Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = stringResource(R.string.stores_sort_profit_per_delivery),
+            style = MaterialTheme.typography.labelSmall,
+            color = AppTheme.colors.neutral,
+        )
+        Spacer(Modifier.width(CHEVRON_GAP + CHEVRON_SIZE))
+    }
+}
+
+/** The row's tap-through chevron and its gap from the figure; the header's figure label ends where they start. */
+private val CHEVRON_SIZE = 20.dp
+private val CHEVRON_GAP = 4.dp
+
+/** The rank column's width; a row without a rank keeps it blank so the names line up. */
+private val RANK_WIDTH = 30.dp
+
+/** The Plan tab shows this many stores; the rest are one tap deeper. */
+private const val TOP_STORES = 3
+
+/** The See all stores row's test tag. */
+internal const val SEE_ALL_STORES_TAG = "plan-see-all-stores"
+
 /** The leaderboard sort chips paired with their resolved label (#428 Half A) — selection stays keyed
  *  off the enum, never the resolved string. */
-private data class LeaderboardSortOption(val sort: LeaderboardSort, val label: String)
+internal data class LeaderboardSortOption(val sort: LeaderboardSort, val label: String)
 
 @Composable
-private fun leaderboardSortOptions(): List<LeaderboardSortOption> = listOf(
-    LeaderboardSortOption(LeaderboardSort.NET, stringResource(R.string.patterns_tab_leaderboard_sort_net)),
+internal fun leaderboardSortOptions(): List<LeaderboardSortOption> = listOf(
+    LeaderboardSortOption(LeaderboardSort.PROFIT_PER_DELIVERY, stringResource(R.string.stores_sort_profit_per_delivery)),
     LeaderboardSortOption(LeaderboardSort.WAIT, stringResource(R.string.patterns_tab_leaderboard_sort_wait)),
     LeaderboardSortOption(LeaderboardSort.RECENT, stringResource(R.string.patterns_tab_leaderboard_sort_recent)),
 )
 
 /**
- * One leaderboard row (#979): rank digit, store name + area chip, a proportional net bar scaled to
- * [maxNet] (the #1 store), `N deliveries · usual wait` inline (the wait figure ambers when [outlier]),
- * the net figure, and the tap-through chevron.
+ * One leaderboard row (#979): rank digit (blank for a store below the minimum, #1484), store name + area chip, a
+ * proportional bar scaled to [barScale] (the best ranked store's profit per delivery), `N deliveries · usual wait`
+ * inline (the wait figure ambers when [outlier]), the profit per delivery figure, and the tap-through chevron. The
+ * detail sheet keeps the totals.
  */
 @Composable
-private fun LeaderboardRow(rank: Int, card: StoreReportCard, maxNet: Double, outlier: Boolean, onClick: () -> Unit) {
+private fun LeaderboardRow(rank: Int?, card: StoreReportCard, barScale: Double, outlier: Boolean, onClick: () -> Unit) {
     val c = AppTheme.colors
     val detailsLabel = stringResource(R.string.patterns_tab_store_details_cd, card.chainDisplay)
-    val netColor = if (card.net >= 0.0) c.good else c.bad
-    val fraction = PatternsModel.netBarFraction(card.net, maxNet)
+    val perDelivery = StoreRanking.profitPerDelivery(card)
+    val figureColor = when {
+        perDelivery == null -> c.neutral
+        perDelivery >= 0.0 -> c.good
+        else -> c.bad
+    }
+    // A store under the minimum is not on the ranking's scale: its bar stays empty under every sort, so a lucky
+    // few-delivery store never draws fuller than the ranked #1.
+    val fraction = if (StoreRanking.isRanked(card)) StoreRanking.barFraction(perDelivery, barScale) else 0f
 
     Row(
         modifier = Modifier
@@ -161,12 +237,16 @@ private fun LeaderboardRow(rank: Int, card: StoreReportCard, maxNet: Double, out
             .clickable(onClickLabel = detailsLabel, role = Role.Button, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = stringResource(R.string.patterns_tab_leaderboard_rank_format, rank),
-            style = AppTheme.num.smNum,
-            color = c.neutral,
-            modifier = Modifier.width(30.dp),
-        )
+        if (rank != null) {
+            Text(
+                text = stringResource(R.string.patterns_tab_leaderboard_rank_format, rank),
+                style = AppTheme.num.smNum,
+                color = c.neutral,
+                modifier = Modifier.width(RANK_WIDTH),
+            )
+        } else {
+            Spacer(Modifier.width(RANK_WIDTH))
+        }
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -179,11 +259,11 @@ private fun LeaderboardRow(rank: Int, card: StoreReportCard, maxNet: Double, out
                 StoreLocationChip(card)
             }
             Spacer(Modifier.height(6.dp))
-            // Proportional net bar — fraction-of-#1-store, so it stays a stable scale across sort
+            // Proportional bar — fraction of the best ranked store, so it stays a stable scale across sort
             // chips. The render itself is the shared [NetBar] (#1024 part 2 review F7): the Money
             // tab's by-platform row draws the identical bar, and two hand-copied Boxes are one
             // edit away from disagreeing.
-            NetBar(fraction = fraction, color = netColor)
+            NetBar(fraction = fraction, color = figureColor)
             Spacer(Modifier.height(6.dp))
             val deliveriesWord = if (card.deliveries == 1) {
                 stringResource(R.string.time_tab_delivery_singular)
@@ -206,16 +286,16 @@ private fun LeaderboardRow(rank: Int, card: StoreReportCard, maxNet: Double, out
         }
         Spacer(Modifier.width(10.dp))
         Text(
-            text = Formats.money(card.net),
+            text = perDelivery?.let(Formats::money) ?: EMPTY_VALUE,
             style = AppTheme.num.smNum,
-            color = netColor,
+            color = figureColor,
         )
-        Spacer(Modifier.width(4.dp))
+        Spacer(Modifier.width(CHEVRON_GAP))
         Icon(
             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = null,
             tint = c.neutral,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(CHEVRON_SIZE),
         )
     }
 }

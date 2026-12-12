@@ -3,6 +3,7 @@ package cloud.trotter.log.gig.feature.bubble.hud
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -96,6 +97,12 @@ internal class HudScreenshotsTest(theme: String) : HudShotFixture(theme) {
         value("hud.hero", "+$12.00 cash").assertExists()
     }
 
+    /** #1448: a paused shift says where to resume, in place of the task card. */
+    @Test fun livePaused() = live("live-paused", Flow.Idle, RibbonKind.WAIT,
+        StateCardModel.Paused(Platform.DoorDash.appName), paused = true) {
+        compose.onNodeWithText("Resume in DoorDash to get offers").assertExists()
+    }
+
     // ── Offers ──────────────────────────────────────────────────────────
 
     @Test fun offerStandard() = offer("offer-standard", mapOffer(presentedNow(f.pending()), null, f.config)) {
@@ -130,9 +137,31 @@ internal class HudScreenshotsTest(theme: String) : HudShotFixture(theme) {
 
     @Test fun log() {
         val s = state(vehicleChip = chip, flow = Flow.TaskDropoffArrived, logOpen = true)
-        shot("log", { compose.onNodeWithTag("hud.log.now").assertExists() }) {
+        // A gas fill-up beside the expense, so the render shows its total and price per gallon.
+        val items = logItems().flatMap { if (it is ExpenseRow) listOf(it, FuelRow(4, it.at + 60_000, 38.4, 3.19)) else listOf(it) }
+        shot("log", {
+            compose.onNodeWithTag("hud.log.now").assertExists()
+            compose.onNodeWithText("Gas $38.40").assertIsDisplayed()
+            compose.onNodeWithText("$3.19/gal").assertIsDisplayed()
+        }) {
             HudScreen(s, ribbon(RibbonKind.DROPOFF), {}, onGoalClick = {},
-                log = { LogView(logItems(), {}, {}) })
+                log = { LogView(items, {}, {}) })
+        }
+    }
+
+    /** Merged mode with two live shifts: every job card and offer row carries its platform chip. */
+    @Test fun logMerged() {
+        val s = state(vehicleChip = chip, flow = Flow.TaskDropoffArrived, logOpen = true)
+        val items = logItems().map {
+            when (it) {
+                is JobCardModel -> it.copy(platform = if (it.jobId == "job1") Platform.DoorDash.shortName else Platform.Uber.shortName)
+                is OfferRow -> it.copy(platform = Platform.Uber.shortName)
+                else -> it
+            }
+        }
+        shot("log-merged", { compose.onAllNodesWithTag("hud.log.platform")[0].assertIsDisplayed() }) {
+            HudScreen(s, ribbon(RibbonKind.DROPOFF), {}, onGoalClick = {},
+                log = { LogView(items, {}, {}) })
         }
     }
 
@@ -212,10 +241,10 @@ internal class HudScreenshotsTest(theme: String) : HudShotFixture(theme) {
 
     private fun live(
         name: String, flow: Flow, tail: RibbonKind, card: StateCardModel,
-        cash: Double? = null, cashTipCue: Boolean = false, pendingCashTip: Long? = null,
+        cash: Double? = null, cashTipCue: Boolean = false, pendingCashTip: Long? = null, paused: Boolean = false,
         assertion: () -> Unit,
     ) {
-        val s = state(vehicleChip = chip, flow = flow, cash = cash, cashTipCue = cashTipCue)
+        val s = state(vehicleChip = chip, flow = flow, cash = cash, cashTipCue = cashTipCue, paused = paused)
         shot(name, assertion) {
             HudScreen(s, ribbon(tail), {}, onGoalClick = {},
                 stateCard = { StateCard(card, s.hero.earnings, pendingCashTip) })

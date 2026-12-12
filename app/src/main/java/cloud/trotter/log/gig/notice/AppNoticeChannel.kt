@@ -133,5 +133,6 @@ object AppNoticeChannel {
 
         // 106 is the screen-review invitation (`ContributorInvitationNotifier.NOTIFICATION_ID`, #1625) and 107 the
         // screens ready for review (`ContributorReviewNotifier.NOTIFICATION_ID`, #1626), on their own channel.
+        // 108 is the recorder alarm (`RecorderHealthNotifier.NOTIFICATION_ID`, #917), on its own high-importance channel.
     }
 }

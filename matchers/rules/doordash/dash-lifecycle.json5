@@ -649,7 +649,11 @@
           "isHeadingBackToZone": {
             "literal": false
           },
+          // #1049: optional. The card shows 'Spot saved until' only while a spot is held, so
+          // a frame without it is healthy; this rule's only extracted field, so it reports no
+          // total parse rot.
           "spotSaveDeadline": {
+            "optional": true,
             "coalesce": [
               {
                 "find": {
@@ -841,7 +845,10 @@
           // large, plausible, stable lie — exactly the value a settle gate would happily
           // commit. This rule is the ONLY one that parses `sessionPay`
           // (`SessionPayOwnershipTest` pins that).
+          // #1049: optional. The pill alternates the dash total with a 'Weekly goal' render
+          // (null here by design), and the loading variant draws no pill.
           "sessionPay": {
+            "optional": true,
             "coalesce": [
               {
                 "find": {
@@ -866,7 +873,9 @@
               }
             ]
           },
+          // #1049: optional. Branch 1 draws no 'Finding offers' card, so it has no wait.
           "waitTimeEstimate": {
+            "optional": true,
             "coalesce": [
               {
                 "find": {
@@ -1089,7 +1098,10 @@
       "parse": {
         "as": "idle",
         "fields": {
+          // #1049: optional. No `else` arm: a frame without the time-mode control says
+          // nothing about the session type, and this is the rule's only extracted field.
           "sessionType": {
+            "optional": true,
             "conditionalEnum": [
               {
                 "if": {

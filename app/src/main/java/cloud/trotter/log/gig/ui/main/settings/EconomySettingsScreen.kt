@@ -8,6 +8,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -49,6 +50,7 @@ fun EconomySettingsScreen(
     val failure by viewModel.failure.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     var unsaved by remember { mutableStateOf(false) }
+    var resetting by remember { mutableStateOf(false) }
     var destination by remember { mutableStateOf<() -> Unit>({}) }
     var retryTransition by remember { mutableStateOf<() -> Unit>({}) }
     val scope = rememberCoroutineScope()
@@ -75,25 +77,23 @@ fun EconomySettingsScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_content_desc_back))
                     }
                 }, actions = {
-                    TextButton(enabled = enabled, onClick = {
-                        destination = {}
-                        retryTransition = {
-                            scope.launch {
-                                if (viewModel.awaitIdle() != GarageWriteFailure.NONE) unsaved = true
-                                viewModel.resumeEditing()
-                            }
-                        }
-                        scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                            if (viewModel.resetDefaults() != GarageWriteFailure.NONE) unsaved = true
-                        }
-                    }) { Text(stringResource(R.string.vehicle_details_reset)) }
+                    TextButton(enabled = enabled, onClick = { resetting = true }) {
+                        Text(stringResource(R.string.vehicle_details_reset))
+                    }
                 })
         }) { padding ->
             Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // #1474: the row names what it opens and reads as a link.
                 ListItem(
-                    headlineContent = { Text(activeVehicle?.displayName() ?: stringResource(R.string.economy_settings_vehicle_empty)) },
-                    supportingContent = activeVehicle?.let { { Text(Formats.money3(eco.operatingCostPerMile) + "/mi") } },
+                    headlineContent = {
+                        Text(activeVehicle?.let { stringResource(R.string.economy_settings_vehicle_costs_format, it.displayName()) }
+                            ?: stringResource(R.string.economy_settings_vehicle_empty))
+                    },
+                    supportingContent = activeVehicle?.let { {
+                        Text(stringResource(R.string.economy_editor_per_mile_format, Formats.money(eco.operatingCostPerMile)))
+                    } },
+                    trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
                     modifier = Modifier.clickable(enabled = enabled) {
                         val id = activeVehicle?.id
                         leave { if (id == null) onOpenGarage() else onOpenVehicle(id) }
@@ -121,6 +121,19 @@ fun EconomySettingsScreen(
             }
         }
     }
+    if (resetting) CostsResetDialog(enabled = enabled, onDismiss = { resetting = false }, onConfirm = {
+        resetting = false
+        destination = {}
+        retryTransition = {
+            scope.launch {
+                if (viewModel.awaitIdle() != GarageWriteFailure.NONE) unsaved = true
+                viewModel.resumeEditing()
+            }
+        }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            if (viewModel.resetDefaults() != GarageWriteFailure.NONE) unsaved = true
+        }
+    })
     if (unsaved) AlertDialog(onDismissRequest = { unsaved = false },
         text = { Text(stringResource(R.string.vehicle_details_unsaved)) },
         confirmButton = { TextButton(onClick = {
@@ -129,4 +142,15 @@ fun EconomySettingsScreen(
         dismissButton = { TextButton(onClick = {
             scope.launch { viewModel.discardChanges(); unsaved = false; destination() }
         }) { Text(stringResource(R.string.vehicle_details_discard)) } })
+}
+
+/** Reset clears the shared settings, the Undo and unfinished edits, so it asks first; vehicle costs are not touched. */
+@Composable
+internal fun CostsResetDialog(enabled: Boolean, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(onDismissRequest = onDismiss,
+        text = { Text(stringResource(R.string.economy_settings_reset_confirmation)) },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.garage_cancel)) } },
+        confirmButton = { TextButton(enabled = enabled, onClick = onConfirm) {
+            Text(stringResource(R.string.vehicle_details_reset))
+        } })
 }

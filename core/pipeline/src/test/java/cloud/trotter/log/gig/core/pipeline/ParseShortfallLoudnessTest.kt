@@ -375,6 +375,92 @@ class ParseShortfallLoudnessTest {
         assertEquals("doordash.screen.offer_rotted", obs.ruleId)
     }
 
+    // ── #1049: an `optional` field is a designed absence, not evidence ──
+
+    @Test
+    fun `a rule whose every extracted field is optional and empty reports no parse trigger`() {
+        val rule = """{
+            "id": "doordash.screen.summary_optional",
+            "priority": 20,
+            "require": { "allTextContains": "Dash summary" },
+            "parse": { "fields": {
+                "spotSaveDeadline": { "find": { "hasIdExact": "spot_saved" }, "read": "text", "optional": true },
+                "payLineItems": {
+                    "each": { "hasIdExact": "line_item_row" },
+                    "extract": { "label": { "find": { "hasIdExact": "label" }, "read": "text" } },
+                    "optional": true
+                }
+            } }
+        }"""
+
+        val obs = classifier(screens = screenRuleset(rule)).classify(screenEvent())
+
+        assertEquals("doordash.screen.summary_optional", obs.ruleId)
+        assertTrue(obs.parseShortfalls.isEmpty())
+    }
+
+    @Test
+    fun `a resolved optional field cannot hide a dead field beside it`() {
+        val rule = """{
+            "id": "doordash.screen.summary_half_optional",
+            "priority": 21,
+            "require": { "allTextContains": "Dash summary" },
+            "parse": { "fields": {
+                "note": { "find": { "hasTextStartsWith": "Total" }, "read": "text", "optional": true },
+                "totalPay": { "find": { "hasIdExact": "summary_total_pay" }, "read": "text" }
+            } }
+        }"""
+
+        val s = shortfallsFor(rule).single()
+
+        assertEquals("only the non-optional field is evidence", 1, s.allNullFieldCount)
+        assertTrue(s.hasParseTrigger)
+    }
+
+    @Test
+    fun `a skipped branch still reports its null required field beside an optional one`() {
+        val rule = """{
+            "id": "doordash.screen.offer_optional_time",
+            "priority": 22,
+            "require": { "allTextContains": "Dash summary" },
+            "parse": {
+                "as": "offer",
+                "fields": {
+                    "payAmount": { "find": { "hasIdExact": "offer_pay" }, "read": "text" },
+                    "distance": { "find": { "hasTextStartsWith": "Total" }, "read": "text" },
+                    "deliveryTimeText": { "find": { "hasIdExact": "offer_time" }, "read": "text", "optional": true }
+                }
+            },
+            "validate": [ { "assert": "fieldNotNull", "field": "payAmount", "onFail": "skip" } ]
+        }"""
+
+        val s = shortfallsFor(rule).single()
+
+        assertEquals(listOf("payAmount"), s.nullRequiredFields)
+        assertTrue(s.branchSkipped)
+        assertEquals("distance parsed, so the total arm stays quiet", 0, s.allNullFieldCount)
+    }
+
+    @Test
+    fun `an unresolved optional bind still reports beside an all-optional parse`() {
+        val rule = """{
+            "id": "doordash.screen.delivery_summary_collapsed",
+            "priority": 23,
+            "require": { "allTextContains": "Dash summary" },
+            "enables": ["expand_earnings"],
+            "bind": { "expandButton": { "find": { "hasIdExact": "expandable_view" }, "optional": true } },
+            "parse": { "fields": {
+                "totalPay": { "find": { "hasIdExact": "summary_total_pay" }, "read": "text", "optional": true }
+            } }
+        }"""
+
+        val s = shortfallsFor(rule).single()
+
+        assertEquals(listOf("expandButton"), s.unresolvedOptionalBindings)
+        assertEquals(0, s.allNullFieldCount)
+        assertFalse(s.hasParseTrigger)
+    }
+
     // ── The second parse-bearing path ───────────────────────────────────
 
     @Test
@@ -411,5 +497,13 @@ class ParseShortfallLoudnessTest {
             listOf("doordash.notification.order_ready"),
             obs.parseShortfalls.map { it.ruleId },
         )
+
+        val optional = rule.replace(""""group": 1 }""", """"group": 1, "optional": true }""")
+        val optionalRuleset = Ruleset<RawNotificationData>(
+            RuleCompiler.compileRules(Json.parseToJsonElement("[$optional]").jsonArray, RuleContext.NOTIFICATION),
+        )
+        val quiet = classifier(notifications = optionalRuleset).classify(PipelineEvent.Notification(raw.postTime, raw))
+        assertEquals("doordash.notification.order_ready", quiet.ruleId)
+        assertTrue("an optional push field is a designed absence", quiet.parseShortfalls.isEmpty())
     }
 }

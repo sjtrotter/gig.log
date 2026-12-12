@@ -13,6 +13,7 @@ import cloud.trotter.log.gig.domain.analytics.ReceiptRepriceFold
 import cloud.trotter.log.gig.domain.analytics.DeliveryFold
 import cloud.trotter.log.gig.domain.analytics.ExpenseLoggedFold
 import cloud.trotter.log.gig.domain.analytics.FuelFillupFold
+import cloud.trotter.log.gig.domain.analytics.LegState
 import cloud.trotter.log.gig.domain.analytics.LegStateCodec
 import cloud.trotter.log.gig.domain.analytics.LedgerVoidFold
 import cloud.trotter.log.gig.domain.analytics.ManualDeliveryRemoveFold
@@ -21,6 +22,8 @@ import cloud.trotter.log.gig.domain.analytics.OfferUnassignFold
 import cloud.trotter.log.gig.domain.analytics.OfferFold
 import cloud.trotter.log.gig.domain.analytics.OfferOutcomeCorrectionFold
 import cloud.trotter.log.gig.domain.analytics.OfferReconcileFold
+import cloud.trotter.log.gig.domain.analytics.OfferTieAnswerFold
+import cloud.trotter.log.gig.domain.analytics.OfferTieUndoFold
 import cloud.trotter.log.gig.domain.analytics.PayAdjustmentFold
 import cloud.trotter.log.gig.domain.analytics.PayBasis
 import cloud.trotter.log.gig.domain.analytics.PickupFold
@@ -35,6 +38,7 @@ import cloud.trotter.log.gig.domain.analytics.SessionMilesCorrectionFold
 import cloud.trotter.log.gig.domain.analytics.SessionReportCorrectionFold
 import cloud.trotter.log.gig.domain.analytics.StoreResolution
 import cloud.trotter.log.gig.domain.evaluation.NetProfit
+import cloud.trotter.log.gig.domain.model.event.payload.SessionEndSource
 import cloud.trotter.log.gig.domain.state.Platform
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -97,6 +101,7 @@ class AnalyticsProjector @Inject constructor(
     private val deliveryCorrectionApply = DeliveryCorrectionApply(db, analyticsDao, storeResolutionRunner)
     private val sessionAssignApply = SessionAssignApply(analyticsDao)
     private val offerOutcomeApply = OfferOutcomeApply(analyticsDao)
+    private val offerTieApply = OfferTieApply(analyticsDao, appEventDao, db.receiptMatchDao(), storeResolutionRunner) // #1606
 
     private val rebuildingFlag = MutableStateFlow(false)
 
@@ -277,6 +282,8 @@ class AnalyticsProjector @Inject constructor(
             outcome.receiptMatch?.let { adjustments += Adjustment.ReceiptMatch(ev.sequenceId, ev.event.occurredAt, it) }
             outcome.receiptMatchUndo?.let { adjustments += Adjustment.ReceiptMatchUndo(ev.sequenceId, ev.event.occurredAt, it) }
             outcome.jobSettlement?.let { adjustments += Adjustment.JobSettlement(ev.sequenceId, ev.event.occurredAt, it) }
+            outcome.offerTieAnswer?.let { adjustments += Adjustment.OfferTieAnswer(ev.sequenceId, ev.event.occurredAt, it) }
+            outcome.offerTieUndo?.let { adjustments += Adjustment.OfferTieUndo(ev.sequenceId, ev.event.occurredAt, it) }
             outcome.context?.let { ctx ->
                 contexts[ctx.sessionId] = ctx
                 touched += ctx.sessionId
@@ -306,6 +313,17 @@ class AnalyticsProjector @Inject constructor(
             // Each apply reads its target row fresh by-PK, so two edits of one row compose in log order.
             // Determinism: a correction always sequences after its target's completion, so a from-zero
             // refold replays this same ascending order and reproduces identical rows.
+            // #1606: a tie answer or its undo changes which offers store resolution may link, so the resolutions
+            // logged before it run first, as they would have in an earlier batch; every other correction keeps the
+            // order below (all corrections, then all resolutions).
+            val pendingResolutions = ArrayDeque(resolutions.sortedBy { it.sequenceId })
+            suspend fun resolveNext() {
+                val task = pendingResolutions.removeFirst()
+                storeResolutionRunner.resolve(task.resolution, beforeSequenceId = task.sequenceId)
+            }
+            suspend fun resolveBefore(sequenceId: Long) {
+                while ((pendingResolutions.firstOrNull()?.sequenceId ?: Long.MAX_VALUE) < sequenceId) resolveNext()
+            }
             (adjustments + receipts).sortedBy { it.sequenceId }.forEach { adj ->
                 val skipped = when (adj) {
                     is Adjustment.ExpenseLogged -> ledgerDao.applyExpenseLogged(adj.fold)
@@ -354,13 +372,21 @@ class AnalyticsProjector @Inject constructor(
                     is Adjustment.ReceiptMatch -> receiptMatchApply.applyMatch(adj.fold) // #1599
                     is Adjustment.ReceiptMatchUndo -> receiptMatchApply.applyUndo(adj.fold)
                     is Adjustment.JobSettlement -> jobSettlementApply.apply(adj.fold) // #1601
+                    is Adjustment.OfferTieAnswer -> {
+                        resolveBefore(adj.sequenceId)
+                        offerTieApply.applyAnswer(adj.fold) // #1606
+                    }
+                    is Adjustment.OfferTieUndo -> {
+                        resolveBefore(adj.sequenceId)
+                        offerTieApply.applyUndo(adj.fold)
+                    }
                 }
                 if (skipped) adjustmentSkips++
             }
             // #159: store resolution reads the just-committed rows for each triggered job and stamps the
-            // storeKey back onto them (resolve-from-rows, F1). sequenceId-ordered (M1) so incremental
-            // fold ≡ from-zero refold.
-            resolutions.sortedBy { it.sequenceId }.forEach { storeResolutionRunner.resolve(it.resolution) }
+            // storeKey back onto them (resolve-from-rows, F1). sequenceId-ordered (M1), and each task sees only the
+            // offers and jobs logged before its trigger (#1763), so incremental fold ≡ from-zero refold.
+            while (pendingResolutions.isNotEmpty()) resolveNext()
             analyticsDao.setWatermark(
                 AnalyticsProjectionStateEntity(watermarkSequenceId = lastSeq, projectorVersion = PROJECTOR_VERSION),
             )
@@ -459,6 +485,8 @@ class AnalyticsProjector @Inject constructor(
         data class ReceiptMatch(override val sequenceId: Long, override val occurredAt: Long, val fold: ReceiptMatchFold) : Adjustment
         data class ReceiptMatchUndo(override val sequenceId: Long, override val occurredAt: Long, val fold: ReceiptMatchUndoFold) : Adjustment
         data class JobSettlement(override val sequenceId: Long, override val occurredAt: Long, val fold: JobSettlementFold) : Adjustment
+        data class OfferTieAnswer(override val sequenceId: Long, override val occurredAt: Long, val fold: OfferTieAnswerFold) : Adjustment
+        data class OfferTieUndo(override val sequenceId: Long, override val occurredAt: Long, val fold: OfferTieUndoFold) : Adjustment
     }
 
     /** A #159 store-resolution trigger carrying its source event's [sequenceId] for the seq-ordered
@@ -524,17 +552,25 @@ class AnalyticsProjector @Inject constructor(
      * The one restart-correct context for a stored session row: the row plus the sets and anchors the folds read
      * (delivered and receipted job ids, the last drop's odometer, the last offer's frozen cost basis). Every DB load
      * goes through here, the inferred close included (#1517), so a fold sees the same context whichever path loaded it.
+     *
+     * A lost or corrupt `legStateJson` decodes to an empty [LegState]: pending legs and job budgets are gone, so miles
+     * recover only from readings seen after the loss. The minutes high-water is restored from the machine rows, so time
+     * a stored completion already received is never allocated again.
      */
     private suspend fun hydrate(session: SessionRecordEntity): SessionFoldContext {
         val sessionId = session.sessionId
-        val lastDelivery = analyticsDao.lastDeliveryInSession(sessionId)
+        val decoded = LegStateCodec.decode(session.legStateJson)
+        val legState = if (decoded.completionHighWater != null) decoded else {
+            decoded.copy(completionHighWater = analyticsDao.machineCompletionHighWaterInSession(sessionId))
+        }
         return session.toContext(
             deliveredJobIds = analyticsDao.deliveredJobIdsInSession(sessionId).toSet(),
             receiptedJobIds = analyticsDao.receiptedJobIdsInSession(sessionId).toSet(),
-            prevDropOdometer = lastDelivery?.odometerAtCompletion,
+            prevDropOdometer = analyticsDao.lastMachineCompletionOdometerInSession(sessionId),
             lastEvaluatedCostPerMile = analyticsDao.lastOfferCostPerMileInSession(sessionId),
             lastEvaluatedFuelPerMile = analyticsDao.lastOfferFuelPerMileInSession(sessionId),
             lastEvaluatedNonFuelPerMile = analyticsDao.lastOfferNonFuelPerMileInSession(sessionId),
+            legState = legState,
         )
     }
 
@@ -623,6 +659,7 @@ class AnalyticsProjector @Inject constructor(
         lastEvaluatedCostPerMile: Double?,
         lastEvaluatedFuelPerMile: Double?,
         lastEvaluatedNonFuelPerMile: Double?,
+        legState: LegState,
     ) = SessionFoldContext(
         sessionId = sessionId,
         platform = Platform.fromWire(platform) ?: Platform.Unknown,
@@ -657,14 +694,13 @@ class AnalyticsProjector @Inject constructor(
         // DASH_START that lands in a later batch upgrades it with the real platform/startedAt (F1).
         started = startSource != null,
         startSource = startSource,
-        // #688 phase B: rehydrate the per-leg accumulator; fail-closed to empty on a garbage/null blob.
-        legState = LegStateCodec.decode(legStateJson),
+        legState = legState,
     )
 
     private companion object {
         private const val TAG = "Analytics"
         private const val BATCH_SIZE = 500
-        private const val INFERRED = "inferred"
+        private const val INFERRED = SessionEndSource.INFERRED
 
         /** Supervised-restart backoff bounds after a drain crash (#430 pattern). */
         private const val INITIAL_BACKOFF_MS = 1_000L
@@ -759,6 +795,10 @@ class AnalyticsProjector @Inject constructor(
         // 18: #1516 — offer_records.offerScope/quoteBasis and delivery/pickup_records.jobOfferHashes for the shift timeline
         // 19: #1517: offer_records.unassignedAt from TASK_UNASSIGNED and delivery_records.sourceOfferSeq from MANUAL_DELIVERY
         // 20: #1733 — an offer whose pay never parsed folds unscored (null est pay figures and score, UNKNOWN quality)
-        private const val PROJECTOR_VERSION = 20
+        // 21: #1428 — a legacy PAY_ADJUSTMENT no longer puts pay back onto a SUSPECT_FULL_RECEIPT row
+        // 22: #1330 — an unanchored job budget that measured nothing folds UNKNOWN; a float-noise shortfall stays LEG_SUM
+        // 23: #1763 — store resolution sees only offers and jobs logged before its trigger, so a rebuild links as live did
+        // 24: #1708 — a DASH_STOP's mileage cutoff is the shift's endpoint, and an ended shift's endpoint never advances
+        private const val PROJECTOR_VERSION = 24
     }
 }

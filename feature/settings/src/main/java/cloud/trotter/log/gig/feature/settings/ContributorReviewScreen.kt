@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -28,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -75,7 +77,8 @@ fun ContributorReviewScreen(onBack: () -> Unit, viewModel: ContributorReviewView
 }
 
 /**
- * Stateless apart from whether the Ask the developer sheet is open (Compose tests and screenshots render it).
+ * Stateless apart from whether the Ask the developer sheet or the Delete question is open (Compose tests and screenshots
+ * render them). The Delete question holds the review's id only and closes when that review stops being deletable.
  * [onAskDeveloper] null shows no Ask the developer button. The button and its sheet show only while the review is
  * ready, which needs a standing grant.
  */
@@ -96,6 +99,16 @@ fun ContributorReviewContent(
     if (asking && onAskDeveloper != null && reviewing && state.canAsk) {
         AskDeveloperSheet(onSend = { note -> asking = false; onAskDeveloper(note) }, onDismiss = { asking = false })
     }
+    // The review Delete would remove; null once it is sent, revoked, hidden by a shift or otherwise not deletable.
+    val deletable = state.review?.id?.takeIf { reviewing && state.phase == ReviewPhase.READY }
+    var deleting by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(deletable) { if (deleting != deletable) deleting = null }
+    if (deleting != null && deleting == deletable) {
+        ReviewDeleteDialog(
+            onConfirm = { if (deleting == deletable) { deleting = null; onDelete() } },
+            onDismiss = { deleting = null },
+        )
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -108,7 +121,7 @@ fun ContributorReviewContent(
             )
         },
         bottomBar = {
-            if (reviewing) ReviewButtons(state, onSend, onDelete, onAskDeveloper?.let { { asking = true } })
+            if (reviewing) ReviewButtons(state, onSend, { deleting = deletable }, onAskDeveloper?.let { { asking = true } })
         },
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
@@ -273,6 +286,17 @@ private fun ReviewButtons(state: ReviewUiState, onSend: () -> Unit, onDelete: ()
             }
         }
     }
+}
+
+/** Delete removes the review and its words from the phone, so it asks first; the dialog names no word. */
+@Composable
+fun ReviewDeleteDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        text = { Text(stringResource(R.string.census_review_screen_delete_confirmation)) },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.census_review_screen_delete_cancel)) } },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.census_review_screen_delete)) } },
+    )
 }
 
 /** #1627: the line an Ask the developer that sent nothing leaves on the screen. */

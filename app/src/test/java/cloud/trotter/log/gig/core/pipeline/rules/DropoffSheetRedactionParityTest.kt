@@ -1,5 +1,6 @@
 package cloud.trotter.log.gig.core.pipeline.rules
 
+import cloud.trotter.log.gig.core.pipeline.CustomerTextMarkers
 import cloud.trotter.log.gig.core.pipeline.rules.CaptureRedactionCorpusTest.Companion.MASK_HEX
 import cloud.trotter.log.gig.core.pipeline.rules.CaptureRedactionCorpusTest.Companion.PLAIN_MASK
 import cloud.trotter.log.gig.core.pipeline.rules.CaptureRedactionCorpusTest.Companion.WHOLE_MASK_HEX
@@ -147,6 +148,13 @@ class DropoffSheetRedactionParityTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun `the recognized belt's venue anchor is the workflow sheet's own bytes (#1320)`() {
+        val (_, sheetRedact) = dropoffRedactEntries().single { it.first == "doordash.screen.dropoff_workflow_sheet" }
+        val venue = sheetRedact.flatMap { predicateValues(it["find"]!!, "hasFollowingSiblingTextMatchesRegex") }
+        assertEquals(listOf(CustomerTextMarkers.VENUE_CITY_LINE_PATTERN), venue)
     }
 
     /** Every `hasIdSuffix` value anywhere in a redact entry's predicate tree (`comment` skipped). */

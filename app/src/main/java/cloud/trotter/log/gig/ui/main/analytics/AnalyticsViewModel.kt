@@ -8,7 +8,6 @@ import cloud.trotter.log.gig.core.data.analytics.CorrectionRepository
 import cloud.trotter.log.gig.core.data.analytics.LedgerRepository
 import cloud.trotter.log.gig.core.data.analytics.RecapRepository
 import cloud.trotter.log.gig.core.data.analytics.RecordsStatusRepository
-import cloud.trotter.log.gig.core.data.analytics.ShiftChecksRepository
 import cloud.trotter.log.gig.core.data.analytics.currentLocalDateFlow
 import cloud.trotter.log.gig.core.data.settings.AppPreferencesRepository
 import cloud.trotter.log.gig.core.state.StateManagerV2
@@ -18,12 +17,9 @@ import cloud.trotter.log.gig.domain.analytics.AnalyticsWindows
 import cloud.trotter.log.gig.domain.analytics.DeliveryRecord
 import cloud.trotter.log.gig.domain.analytics.PeriodEconomics
 import cloud.trotter.log.gig.domain.analytics.SessionRecord
-import cloud.trotter.log.gig.domain.analytics.checks.ShiftCheck
-import cloud.trotter.log.gig.domain.analytics.recap.DayFacts
-import cloud.trotter.log.gig.domain.analytics.recap.RecapComparisons
-import cloud.trotter.log.gig.domain.analytics.recap.RecapDay
-import cloud.trotter.log.gig.domain.analytics.recap.RecapDays
 import cloud.trotter.log.gig.domain.analytics.recap.RecapMeasure
+import cloud.trotter.log.gig.ui.main.analytics.recap.RecapWeek
+import cloud.trotter.log.gig.ui.main.analytics.recap.RecapWeekReader
 import cloud.trotter.log.gig.state.shiftRunning
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -53,10 +49,8 @@ import javax.inject.Inject
  * Home writes this week before it opens Recap. The week resolves against [currentLocalDateFlow], so it re-anchors at
  * local midnight without a per-second tick.
  *
- * **The day series** is [RecapRepository.days] judged by the pure [RecapDays] (the five marks and the one "has this
- * day happened" rule), and the comparison is the pure [RecapComparisons] over it, held back while a shift runs
- * ([shiftRunning], the one owner the bubble reads too). **Shifts to check** come from [ShiftChecksRepository], whose
- * `ShiftChecks.of` is the only judge.
+ * **The day series, the comparison and the shifts to check** come from [RecapWeekReader], the one reader Home's week
+ * card shares; the comparison is held back while a shift runs ([shiftRunning], the one owner the bubble reads too).
  *
  * Privacy: economics, counts and the app's name only; no customer data reaches this state.
  */
@@ -65,7 +59,7 @@ import javax.inject.Inject
 class AnalyticsViewModel @Inject constructor(
     private val analyticsRepository: AnalyticsRepository,
     private val recapRepository: RecapRepository,
-    private val shiftChecksRepository: ShiftChecksRepository,
+    private val recapWeekReader: RecapWeekReader,
     private val ledgerRepository: LedgerRepository,
     private val correctionRepository: CorrectionRepository,
     private val appPreferencesRepository: AppPreferencesRepository,
@@ -111,14 +105,10 @@ class AnalyticsViewModel @Inject constructor(
                 shiftRunning = isRunning,
                 economics = data.economics,
                 lastWeekEconomics = data.lastWeekEconomics,
-                days = data.days,
-                lastWeekDays = data.lastWeekDays,
-                comparison = RecapComparisons.of(data.days, data.lastWeekDays, m, isRunning),
-                shiftsToCheck = data.days.flatMap { day ->
-                    day.shifts.mapNotNull { shift ->
-                        data.checks[shift.sessionId]?.takeIf { it.isNotEmpty() }?.let { ShiftToCheck(day.date, shift, it) }
-                    }
-                },
+                days = data.recap.days,
+                lastWeekDays = data.recap.lastWeekDays,
+                comparison = data.recap.comparison(m, isRunning),
+                shiftsToCheck = data.recap.shiftsToCheck,
                 spending = data.spending,
                 noSessionDeliveries = data.noSessionDeliveries,
             )
@@ -133,34 +123,23 @@ class AnalyticsViewModel @Inject constructor(
 
     /** One week's reads and the week before's, re-anchored together so no figure shows under another week's label. */
     private fun weekData(week: AnalyticsWindow, today: LocalDate): Flow<WeekData> {
-        val lastWeek = AnalyticsWindows.step(week, -1)
-        val withChecks = recapRepository.days(week).flatMapLatest { facts ->
-            val ended = facts.flatMap { it.shifts }.filter { it.endedAt != null }.map { it.sessionId }
-            shiftChecksRepository.checks(ended).map { checks -> facts to checks }
-        }
         return combine(
             analyticsRepository.periodEconomics(week),
-            analyticsRepository.periodEconomics(lastWeek),
-            withChecks,
-            recapRepository.days(lastWeek),
+            analyticsRepository.periodEconomics(AnalyticsWindows.step(week, -1)),
+            recapWeekReader.read(week, today),
             combine(ledgerRepository.spending(week), analyticsRepository.noSessionDeliveries(week)) { s, o -> s to o },
-        ) { economics, lastEconomics, (facts, checks), lastFacts, (spending, orphans) ->
+        ) { economics, lastEconomics, recap, (spending, orphans) ->
             WeekData(
                 week = week,
                 today = today,
                 economics = economics,
                 lastWeekEconomics = lastEconomics,
-                days = recapDays(week, today, facts),
-                lastWeekDays = recapDays(lastWeek, today, lastFacts),
-                checks = checks,
+                recap = recap,
                 spending = spending,
                 noSessionDeliveries = orphans,
             )
         }
     }
-
-    private fun recapDays(week: AnalyticsWindow, today: LocalDate, facts: List<DayFacts>): List<RecapDay> =
-        RecapDays.of(requireNotNull(week.startDate), today, facts)
 
     /** A failed read's state, after logging it. Cancellation is never a failed read. */
     private fun <T> failedRead(e: Throwable, failed: T): T {
@@ -225,9 +204,7 @@ class AnalyticsViewModel @Inject constructor(
         val today: LocalDate,
         val economics: PeriodEconomics,
         val lastWeekEconomics: PeriodEconomics,
-        val days: List<RecapDay>,
-        val lastWeekDays: List<RecapDay>,
-        val checks: Map<String, List<ShiftCheck>>,
+        val recap: RecapWeek,
         val spending: Double,
         val noSessionDeliveries: List<DeliveryRecord>,
     )

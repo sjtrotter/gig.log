@@ -88,6 +88,20 @@ sealed interface Observation : cloud.trotter.log.gig.domain.model.state.StateEve
          * never serialized into a capture envelope.
          */
         val matchedShape: String? = null,
+        /**
+         * When the screen's tree was READ (#1056), on the same clock as [timestamp]; null when unknown (a hand-built
+         * or replay-harness frame), and then [timestamp] stands in. [timestamp] is when the frame was classified, which
+         * can be later: a tree read before a resume and still buffered is classified after it. The settle gate's
+         * freshness test reads this so such a frame cannot confirm a park re-based by the resume.
+         */
+        val acquiredAt: Long? = null,
+        /**
+         * #1708: gig.log's GPS odometer total in miles, read once when the state manager admitted this frame
+         * (`StateManagerV2`) and journaled with it; a replay reads the journaled value and never samples. Null when
+         * the odometer had not loaded, or for a hand-built, replay-harness or pre-#1708 journal frame. A number, never
+         * a location. The stale-shift rule freezes it as the shift's mileage cutoff (`OdometerWitness`).
+         */
+        val odometerMiles: Double? = null,
     ) : FlowObservation
 
     /** A click/tap event classified by the click pipeline. */
@@ -262,12 +276,14 @@ enum class TimeoutType {
     /**
      * Expires a presented offer whose overlay can vanish without emitting a frame (#438 B3 /
      * vet H1). Armed by EffectMap on offer push ([cloud.trotter.log.gig.core.state.OfferEffects],
-     * the [GRACE_COMMIT] mechanism — NEVER inside a reducer), deadline `presentedAt +
-     * countdown*1000` else a 120s de-facto TTL; cancelled on resolution. The fire carries the
-     * offer's `offerHash` in its [Observation.Timeout.payload] and resolves BY hash, and NO-OPS on
-     * an accept-latched / accepted-pending-consumption offer — both TTLs land inside the accept
-     * grace, and timing-out an accepted survivor would log a false `OFFER_TIMEOUT` and destroy the
-     * mint (the #526 regression the survival rule prevents).
+     * the [GRACE_COMMIT] mechanism — NEVER inside a reducer), deadline the card's countdown end
+     * else `presentedAt` + a 120s de-facto TTL, carried as `deadlineMs`; cancelled on resolution.
+     * The fire carries the presentation's instance key and `offerHash` in its
+     * [Observation.Timeout.payload] and resolves by instance (by hash for a pre-#1119 timer), and
+     * NO-OPS on an accept-latched / accepted-pending-consumption offer — both TTLs land inside the
+     * accept grace, and timing-out an accepted survivor would pool a live accept and destroy the
+     * mint (the #526 regression the survival rule prevents). Crash recovery re-arms it for a
+     * restored card and times out one already past it (#1076).
      */
     OFFER_EXPIRY,
 
@@ -292,9 +308,11 @@ enum class TimeoutType {
          * COMMITS, it does not merely no-op) or log a spurious `Timer Expired` WARN into the
          * shareable log. The recovery reconcile is their sole authoritative armer.
          *
-         * `OFFER_EXPIRY` and `SETTLE_UI` are deliberately absent: they belong to an offer and to a
-         * deferred UI action, neither of which the recovery re-arms, so they keep replaying exactly
-         * as they did — the gap is #1076's, not this set's.
+         * `OFFER_EXPIRY` joined in #1076: the presented offer is region state, and the recovery
+         * re-arms its expiry at the card's own deadline (or times the card out), so a replayed arm
+         * has nothing to add. `SETTLE_UI` is deliberately absent: a deferred tap lives only in its
+         * timer's payload and is not recovered (the journal stores no screen targets, so the
+         * replay never re-emits its arm).
          */
         val REGION_TIMERS: Set<TimeoutType> = setOf(
             GRACE_COMMIT,
@@ -302,6 +320,7 @@ enum class TimeoutType {
             SESSION_PAY_SETTLE,
             SESSION_PAUSED_SAFETY,
             STORELESS_HOLD,
+            OFFER_EXPIRY,
         )
     }
 }

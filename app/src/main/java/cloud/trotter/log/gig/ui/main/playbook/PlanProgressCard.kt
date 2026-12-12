@@ -7,10 +7,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -22,27 +21,21 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import cloud.trotter.log.gig.R
 import cloud.trotter.log.gig.core.designsystem.component.AppCard
-import cloud.trotter.log.gig.core.designsystem.component.AppChip
 import cloud.trotter.log.gig.core.designsystem.theme.AppTheme
 import cloud.trotter.log.gig.core.designsystem.time.rememberNow
 import cloud.trotter.log.gig.domain.analytics.PlanProgress
-import cloud.trotter.log.gig.domain.analytics.PlanWindowState
-import cloud.trotter.log.gig.domain.analytics.PlannedWindowProgress
 import cloud.trotter.log.gig.domain.analytics.WeeklyPlanGrade
 import cloud.trotter.log.gig.domain.analytics.WeeklyPlanSchedule
 import cloud.trotter.log.gig.domain.format.Formats
 import cloud.trotter.log.gig.domain.format.formatMonthDay
-import cloud.trotter.log.gig.domain.format.hourRangeLabel
-import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.TextStyle
-import java.util.Locale
 
 /**
  * **This week's plan, with live progress** (#1024 section C) — `5h worked in your windows · $118 kept
- * of the $280 you planned for`, and one hairline row per window that marks itself done as the week runs.
+ * of the $280 you planned for`, and how many scheduled hours are left as the week runs. The windows themselves
+ * are on the Weekly Plan screen, one tap away (#1513 retired the More numbers tier that listed them here).
  *
  * This is the visible half of the grading loop: the Sunday notification only earns its place if the
  * plan is worth following in the days before it, and a plan the driver cannot check against reality
@@ -50,22 +43,20 @@ import java.util.Locale
  *
  * **Reactive by rule 2, and on ONE clock.** The state holds the anchor ([grade]); the card reads the
  * device clock through [rememberNow] and derives the local **date and hour from that single instant**,
- * so it re-derives exactly when an hour boundary crosses (a window flipping to *done*) rather than on
+ * so it re-derives exactly when an hour boundary crosses (a window's hours passing) rather than on
  * every tick. Taking the date from a flow while taking the hour from a ticker would let the two
  * disagree across local midnight — reporting "all scheduled hours have passed" during the first minute
  * of a day the plan does not describe — and across a time-zone change (#1024 review F2).
  *
  * **Every state states its reason (§9).** No plan saved → say so and offer to build one, never an empty
  * plan that reads as a bad week. Plan saved but not started → say that, rather than reporting `0h of
- * 12h` as if the driver were already behind. A window whose hours passed with nothing logged says "no
- * time logged" — measured, not scored. And the two hour figures are labelled apart: hours **worked**
+ * 12h` as if the driver were already behind. And the two hour figures are labelled apart: hours **worked**
  * are measured presence, hours **scheduled** are clock positions; subtracting one from the other is
  * meaningless, so the copy never invites it.
  */
 @Composable
 fun PlanProgressCard(
     grade: WeeklyPlanGrade?,
-    showMore: Boolean,
     onOpenPlan: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -103,13 +94,6 @@ fun PlanProgressCard(
         }
 
         PlanHeadline(progress)
-        if (showMore && progress.windows.isNotEmpty()) {
-            Spacer(Modifier.height(12.dp))
-            progress.windows.forEachIndexed { index, window ->
-                if (index > 0) HorizontalDivider(color = c.line)
-                PlanWindowRow(window)
-            }
-        }
         if (progress.keptOutsideWindows > 0.0) {
             Spacer(Modifier.height(10.dp))
             Text(
@@ -130,7 +114,7 @@ fun PlanProgressCard(
                 onClickLabel = stringResource(R.string.playbook_plan_open_click_label),
                 role = Role.Button,
                 onClick = onOpenPlan,
-            ),
+            ).minimumInteractiveComponentSize(),
         )
     }
 }
@@ -185,70 +169,6 @@ private fun PlanHeadline(progress: PlanProgress) {
     )
 }
 
-/** `Mon 9–11a · done · $42 kept` — one hairline row per planned window, with its measured outcome. */
-@Composable
-private fun PlanWindowRow(progress: PlannedWindowProgress) {
-    val c = AppTheme.colors
-    val window = progress.window
-    val weekday = DayOfWeek.of(window.dayIndex.coerceIn(0, 6) + 1)
-        .getDisplayName(TextStyle.SHORT, Locale.getDefault())
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "$weekday ${hourRangeLabel(window.startHour, window.endHourExclusive)}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (progress.state == PlanWindowState.UPCOMING) c.text2 else c.text,
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = windowDetail(progress),
-                style = MaterialTheme.typography.bodySmall,
-                color = if (progress.missed) c.warn else c.neutral,
-            )
-        }
-        Spacer(Modifier.width(8.dp))
-        StateChip(progress.state)
-    }
-}
-
-/**
- * What a row says under its hours: a finished or running window reports what it actually kept; an
- * upcoming one reports only what it projected (frozen at save time), because it has measured nothing
- * yet and rendering `$0.00 kept` would read as a loss.
- */
-@Composable
-private fun windowDetail(progress: PlannedWindowProgress): String = when {
-    progress.missed -> stringResource(R.string.playbook_plan_window_missed)
-    progress.state == PlanWindowState.UPCOMING -> stringResource(
-        R.string.playbook_plan_window_projected_format,
-        Formats.money(progress.projectedKept),
-    )
-    else -> stringResource(
-        R.string.playbook_plan_window_kept_format,
-        Formats.money(progress.actualKept),
-        Formats.decimal(progress.actualHours),
-    )
-}
-
-@Composable
-private fun StateChip(state: PlanWindowState) {
-    val c = AppTheme.colors
-    when (state) {
-        PlanWindowState.DONE -> AppChip(text = stringResource(R.string.playbook_plan_window_done))
-        PlanWindowState.IN_PROGRESS -> AppChip(
-            text = stringResource(R.string.playbook_plan_window_now),
-            color = c.good,
-            container = c.goodBg,
-        )
-        // An upcoming window carries no chip — a row of "upcoming" pills is noise, and its detail
-        // line already says it has only a projection.
-        PlanWindowState.UPCOMING -> Unit
-    }
-}
-
 /** No plan for this week: say so, and point at the one screen that can fix it. */
 @Composable
 private fun NoPlanBody(onOpenPlan: () -> Unit) {
@@ -272,13 +192,13 @@ private fun NoPlanBody(onOpenPlan: () -> Unit) {
                 onClickLabel = stringResource(R.string.playbook_plan_open_click_label),
                 role = Role.Button,
                 onClick = onOpenPlan,
-            ),
+            ).minimumInteractiveComponentSize(),
         )
     }
 }
 
 /**
- * One minute. The only thing the ticker drives here is an hour boundary (a window flipping to *done*),
+ * One minute. The only thing the ticker drives here is an hour boundary (a window's hours passing),
  * so a per-second tick would recompose 60× for no visible change — and a per-hour tick would be late by
  * up to an hour on the one transition the card exists to show.
  */

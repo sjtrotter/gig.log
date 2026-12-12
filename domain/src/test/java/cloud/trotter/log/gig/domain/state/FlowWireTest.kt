@@ -18,14 +18,6 @@ class FlowWireTest {
     }
 
     @Test
-    fun `SUPPORTED_FLOWS contains task active`() {
-        assertTrue(
-            "task:active must be a supported flow (auto-derived from Flow.entries)",
-            "task:active" in StateMachineContract.SUPPORTED_FLOWS,
-        )
-    }
-
-    @Test
     fun `every Flow wire round-trips`() {
         for (flow in Flow.entries) {
             assertEquals("round-trip for ${flow.wire}", flow, Flow.fromWire(flow.wire))

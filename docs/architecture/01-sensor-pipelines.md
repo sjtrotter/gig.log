@@ -11,13 +11,25 @@
 `AccessibilityNodeMapper` normalizes window content into an immutable `UiNode` tree (defined in
 `:domain`). Per-event-type sub-pipelines (`ContentChangedPipeline` — coalesced as one burst, #1148,
 `StateChangedPipeline`, `WindowsChangedPipeline`, plus click handling in `AccessibilityPipeline`)
-and a parallel `NotificationPipeline` (informational notification rules such as the #1090 paused-dash push carry no state and emit a DEBUG `Rule LOG` line only — see §3; `NotificationListener` → `NotificationFilter` →
+and a parallel `NotificationPipeline` (informational notification rules such as the #1090 paused-dash push carry no state and emit a DEBUG `Rule LOG` line only — see §3; `NotificationListener` → `NotificationIntake` → `NotificationFilter` →
 `NotificationMapper`) emit `PipelineEvent`s. `AccessibilityPipeline.output()` drops in stages:
 a fail-closed **rulesets-not-loaded** gate (#432), then **sensitive**/**noise** (the shared content
 gate, #399), then **disabled-platform** (defense-in-depth), then **UNKNOWN** (captured to disk for
 triage, never forwarded to the state machine). Snapshots are attributed to the window's *real*
 package (not the event's), so our own overlay is dropped (#4 / PR #334). Frame admission is
-`FrameGate` (identity dedup + content-hash rolling suppression of UNKNOWN frames, #360). Its UNKNOWN suppressor
+`FrameGate` (identity dedup + content-hash rolling suppression of UNKNOWN frames, #360). **Readmission (#1056):** `AccessibilityPipeline` implements `:domain`'s
+`ScreenReadmission`; the effect engine calls it on a same-session resume with the resume instant (the park's re-based
+`since`). It marks the gate (`FrameGate.readmitAfter(platform, after)`) and asks `AccessibilitySource.requestResample()`
+for a re-read: one package-less `TYPE_WINDOW_STATE_CHANGED` envelope carrying `resampleAfter` (the requesting resume's
+instant), which `StateChangedPipeline` resolves like any event (an event's window and package are log fields only;
+`PlatformForegrounds` ignores it) and tags `Trigger.Reason.RESAMPLE` with the same instant. The first recognized frame of that platform READ strictly after the mark is admitted even if
+identical, and spends the mark; a frame read at or before it (in flight from before the resume) is deduped as usual and
+never spends it. Strict on both sides, so the gate never spends the mark on a frame the settle gate would refuse
+(`seenAt > since`), and the re-read's stamp is floored at its OWN request's `after + 1` so it always clears both. The
+floor rides the snapshot, never a shared field: an older re-read that finishes after a newer resume keeps its lower floor
+and cannot spend the newer mark. Read time is `PipelineEvent.Screen.timestamp`, stamped on each
+sub-pipeline's coroutine right after its tree read and before the merge buffer, and carried onto the observation as
+`Observation.Screen.acquiredAt`. UNKNOWN suppression and the notification pipeline's gate are untouched. Its UNKNOWN suppressor
 (`UnknownSuppressor`: a 32-hash LRU, 200 frames per burst across every platform, re-armed after 30 quiet minutes,
 #597) gates the diagnostic stream: recognition health, the shadow worker, the parse-shortfall count, the census
 publisher and its boundary read, and the census envelope hold. What a debug build SAVES to disk has its own limit
@@ -31,7 +43,17 @@ on admission), so the cap counts files on both paths. The limiter runs after the
 spends no slot, and a disk-only write the bus dedups gives its slot back. Logs (tag `Pipeline`): one WARN per platform per burst at the cap, one DEBUG per
 distinct skipped layout (its hash hex, as in the file name; at most 512 per platform per burst), one DEBUG at re-arm;
 `PipelineStats` reports `unknownCaptureSkipped{dup,cap}`. Capture file names end `__<hash hex>__<captureId prefix>`
-(`CaptureFileNames`). Envelope
+(`CaptureFileNames`). **A parse-less rule whose anchors outlive its surface hides new screens (#1342).** A parse-less
+rule's identity is its target alone, so `FrameGate` suppresses every later frame it claims, however different. The
+DoorDash side-nav drawer rule required only `side_nav_content_container` and the words ratings / promos / preferences,
+which stay in the main window's tree with the drawer closed; every main-window frame no earlier rule took filed as the
+drawer, and a new surface there (the 10-18 "Pause offers from this store" flow) never reached UNKNOWN, capture or the
+census. The rule now also requires the open drawer's scrim: the content container itself takes a click (`isClickable`,
+or ACTION_CLICK without it). A closed or mid-slide frame is UNKNOWN, captured and published under the UNKNOWN gates
+above. `FrameGate` and `Observation.identity()` are unchanged (a tree discriminator on recognized identity was the
+other direction #1342 named, a hot-path change left undone). One consequence: a closed-drawer frame no longer moves
+`lastIdentity`, so a known screen redrawn unchanged after it stays suppressed, as across any UNKNOWN interlude.
+`AccessibilityPipelineDedupTest` pins the drawer → distinct UNKNOWN surfaces → capture and census path. Envelope
 assembly is the shared `CaptureWriter` (#361), which also applies **rule-declared capture
 redaction** (#598): a recognized rule's `redact` block masks customer name/address/gate-code node
 text in the serialized envelope only, so recognized captures are PII-hashed-at-edge on disk. The
@@ -59,7 +81,11 @@ key — and the rule-INDEPENDENT
 **short-token floor** (#889), which degrades any sub-4-char token's suffix to plain `[redacted]`
 (the floor bounds LENGTH where `plainMask` bounds alphabet). `normalize: customerName` entries are
 EXEMPT from the floor: their hex must stay equal to the first 4 hex of the `customerNameHash` the
-parse already persists (#623/#733). `dropoff_reminder`'s `Deliver to door of` slot plain-masks.
+parse already persists (#623/#733). A screen redact entry may declare `stripSuffixRegex` (#1217): a trailing match
+(it must reach the token's end) is removed from the hash preimage after the prefix strip and trim and before
+`normalize`. It changes only which part of the masked remainder is hashed, never what masks; an unevaluable pattern
+or an empty result masks plain `[redacted]` (keepPrefix still honoured). Compile-rejected beside `plainMask`.
+`dropoff_reminder`'s `Deliver to door of` slot plain-masks.
 The subpremise family (`Apt <n>` fused or `Apt/Suite: <n>`
 label-split) is ratcheted by a **structural scan** over both platforms' generated assets — any
 redact entry whose own predicate/keepPrefix strings name `Apt` or a `subpremise_line` id
@@ -81,7 +107,7 @@ account clause is the #599 Crimson marker text, so both go, while the arrival it
 recognized lifecycle signal. The `crimson_balance` BALANCE push remains a priority-0 sensitive
 BLOCK; this rule only ever sees the deposit shape).
 Hard-won enumeration rules baked into the ruleset (receipts in #885/#886/#992–#995/#985/#1309): a
-recognized rule that forgets to redact has NO backstop (`ID_MARKERS` is UNKNOWN-only by design),
+recognized rule that forgets to redact had NO backstop (`ID_MARKERS` was UNKNOWN-only until the #1320 belt below),
 which is why #992's `pickup_wait_survey` and its recurrence #1031 (`pickup_issue_menu`, whose four
 `For <customer> • <store>` sub-flow siblings all carried one) are fixed by copying the sibling
 entry verbatim so the mask hex stays equal across the sub-flow; the shared id-less **name shape**
@@ -95,7 +121,11 @@ slot over-masks toward privacy (#985's timeline order-detail sheet,
 `doordash.screen.timeline_task_detail`, is anchored on its own chrome — `Copy address` text AND
 `Close sheet` contentDescription, BOTH required — and masks the merchant render too; store NAMES
 stay raw); a receipt-scan camera is NOT in the blocked document-image family — recognize-and-redact
-like the #463 ID-CHECK screens (dev ruling, #995); the **combined-frame class** means a redact only
+like the #463 ID-CHECK screens (dev ruling, #995) — **except Instacart's (#1730)**: there the shopper pays at the
+store with Instacart's card, so the receipt camera, its OCR review (the receipt's date and total) and the receipt
+barcode scanner are the shopper's own purchase record and a document-image surface, and
+`instacart.screen.sensitive.known` blocks them with the checkout's payment step (`1. Select payment`); DoorDash's
+receipt scan photographs the store's order receipt and stays recognize-and-redact; the **combined-frame class** means a redact only
 protects the frames its OWN rule wins, so a banner that can inflate over another rule's frame
 (`arriving_at_title`) is declared by EVERY rule in `dropoff.json5` plus `navigation_generic`, pinned
 by a parity test (#993); and a name entry enumerates every conjugation a surface renders —
@@ -133,7 +163,7 @@ host fragment plus ANY stable sheet row (either prism CTA title on its own `text
 node, the id-less `Apt/Suite` row in any spelling, or the Call/Message pair); recognize-only at
 priority 143 with the same rejects, so the wider anchor moves no lifecycle classification — what it
 DOES move is `FrameGate.lastIdentity`, capture routing (the frame files under the rule, not UNKNOWN)
-and, with that, the `ID_MARKERS` backstop, which is UNKNOWN-only: so the review added
+and, with that, the `ID_MARKERS` backstop, which was then UNKNOWN-only (#1320 added the recognized belt): so the review added
 `dropoff_pre_arrival`'s id-anchored entries to the sheet's block as a belt (an id-bearing render
 this rule wins keeps every deliberate decision), and ordered pre-arrival's fused `Apt ` plain entry
 AHEAD of the new name shape (`Apt B` is `<word> <capital>` too — a 26-value alphabet must not hash)
@@ -214,7 +244,9 @@ cannot break it and the help sheet's same-worded menu row cannot claim it; the `
 masks with `keepPrefix: ["Contact "]` + `normalize: customerName`, `Contact support` excluded; priority 161,
 behind every other dropoff rule), `pickup_order_picker` (#1139 — the stacked-job "Select an Order" picker,
 `header` id + text AND an `instructions` row; each row's `For <name> by <h:mm>` masks whole behind the
-kept `For `, keyed to the customer's hash; `instructions` is deliberately NOT added to `ID_MARKERS` — generic
+kept `For `, keyed to the customer's hash (#1217: the entry's `stripSuffixRegex` drops the ` by <h:mm>` due time
+from the hash preimage, so a first-name-only `For John by 12:28` keys to the pickup card's `john`, not `john b`;
+`PickerCustomerMaskTest`); `instructions` is deliberately NOT added to `ID_MARKERS` — generic
 id — so an UNKNOWN render is the recorded residual), and the `pickup_resolution_options` anchor widened to
 the 8.99.20 sheet (#1128 — `What do you want to do next?` header + the `Ask the store to place the order` /
 `Order not found in system` options; the existing `For ` redact masks the fused line). All three are
@@ -241,6 +273,34 @@ redact. A prefix-less UNKNOWN-path SHAPE scrub (hypothesis 2) was REJECTED: the 
 matches a committed non-customer node, the `shopping_wrong_item` item name "Max & Miles Potted Premium
 Succulent, Each". `UberTripRadarBoardRedactTest` pins the redact over the committed
 fixtures, and `FlowlessRecognitionNeutralityTest` pins that the rule is flow-less.
+**The Uber trip belt (#1727, #1726).** Uber draws the trip view, the Earnings pages and the idle map in one window
+(`rootView`), so any Uber screen rule can win a frame that carries another surface's nodes. Three recognized
+`active_trip` frames of 2026-11-29 shipped customer text raw: the navigation line (`ub__nav_maneuver_text`, a house
+number and street on the drop-off leg), the on-job card's id-less `Customer note: <note>` line, and the drop-off line
+of an add-on offer card drawn inside the trip view before its Accept button rendered (so `offer` did not win). The
+belt is twelve redact entries that EVERY non-sensitive Uber screen rule declares byte-for-byte, comments aside: the
+Trip Details static-map URL (`lat%3A…`, plain mask, text or description), `Customer note: ` (label kept, note plain),
+`ub__nav_maneuver_text`, `ub__current_street_name_tv` (the street the dasher is on; masked as `splash` already masked
+it, because on a drop-off it is the customer's street), and the Trip Radar board's cross-street entry and the offer
+card's `, <City>` tail entry, verbatim, plus `active_trip`'s own destination entries (the nav destination views, `key_info_label`, the `map_marker_pin_head` description, the id-less first-name + last-initial, and a new id-less street line, digit-led with a capitalized or numbered (`5th`) street word after an optional compass letter, case-sensitive inside `(?-i:)` so trip times, point counts and `2 X Cheeseburger` item lines stay), so a rule that wins a frame over the on-job card masks what `active_trip` masks. The plain entries sit first in each block and the rest last, so a rule's own
+entries keep their precedence. Accepted over-mask: on a pickup leg the navigation line and current street name the
+route to the store (on `pickup_verification_items` also the nav destination, which #825 had left raw), and the tail entry also masks the card's bare `City, ST` line, which `active_trip` used to keep.
+`UberTripBeltRedactTest` reads `uber.screen.trip_details`' redact as the belt, fails on any member missing an entry,
+runs every member's compiled redact over the trip view's nodes, and checks the envelope the real `CaptureWriter`
+writes for the 11-29 frames and for the add-on card once Accept draws (`offer` wins and masks the trip view).
+**Uber Trip Details and Activity Feed (#1726).** Both Earnings pages were UNKNOWN, and Trip Details carries the
+drop-off street and city on one line and a static-map image whose text is a URL with the pickup and drop-off
+coordinates. `uber.screen.trip_details` (priority 142) and `uber.screen.activity_feed` (143) are recognize-only (no
+`state`, `parse` or `bind`) and carry the belt. Anchors: the page's own header node (text `Trip Details`, description
+`Trip Details Header`) beside `trip_details_container`, and `webview_root_layout` beside the `Uber | Activity Feed`
+title, so neither id alone is an anchor. Trip Details also requires a rendered web view (a WebView with children):
+the header-only loading frame stays UNKNOWN, because the committed negative frame d50161, filed as a home-dashboard
+partial, is exactly that loading frame and carries nothing but chrome. Like `doordash.screen.earnings` (#1670), both pages and
+`uber.screen.earnings_activity` reject a copy of `uber.screen.sensitive.catchall`'s term list, so a banking term on
+an Earnings page falls through to the block (`UberTripDetailsRecognitionTest` pins the copy). Trip Details is not
+parsed: see `02-rule-engine.md` § Uber Trip Details. One fielded frame (the page with the bottom navigation drawn)
+lives under `fixtures/uber_trip_details/`, not the golden corpus: its `Inbox, 8 new notifications` description makes
+the unpartitioned golden classifier pick `doordash.screen.notifications_view`; production partitions by platform.
 **8.95.6 id-less sheets, round 2 (#1079).** Two more recognize-only rules (no `state`/`parse`/`bind`;
 both in `FlowlessRecognitionNeutralityTest`) take frames off the UNKNOWN path where the #910 `ID_MARKERS`
 backstop was the primary control: `dropoff_alcohol_warning_sheet` (priority 162 — behind every dropoff sibling, so a combined frame that also carries `dropoff_customer_unavailable`'s (161) chrome stays with that rule and its redact (Astra r1 of PR #1245) — the alcohol-flow "Scan
@@ -260,6 +320,56 @@ entry, and `pickup_navigation` gets its first redact block (`address_subpremise_
 
 **Pickup sheet: merchant instructions and the store name (#1397, #1396).** The merchant's pickup instructions (`instructions_line_2_expanded` and its `_collapsed` twin) are free text the merchant writes, and a fielded one named the customer. Every pickup-section screen rule, plus `waiting_for_offer` and the recognize-only belt rules, masks both ids whole-node `plainMask` as the FIRST entry of its `redact`; the ids are `CONTENT` rows in `ID_MARKERS`, so UNKNOWN frames are scrubbed too. `instructions_title` (the merchant name) stays raw. Pinned by `PickupInstructionBodyRedactTest`. Separately, `pickup_pre_arrival` parses `storeName` only from the `user_name` whose preceding sibling is the `Pickup from` label: a mid-render frame that drew the customer card first had stored the customer's name as the store (`PickupPreArrivalStoreNameTest`).
 
+**Instacart order screens: block and blanket mask (#1730, debug build).** An accepted batch's screens reached
+UNKNOWN capture with customer text the UNKNOWN backstops cannot see: a bare first name (chat header), `First L.`
+without a lead-in, a city line without a comma, `Message <name>` / `Call <name>` descriptions and free chat text. Two
+controls. (1) The checkout's payment step and the receipt camera, its OCR review and its barcode scanner are
+`instacart.screen.sensitive.known` branches (`sensitive.checkout_payment`, `sensitive.receipt_capture`, the id-only
+`sensitive.receipt_scan`); the four text anchors are `SensitiveMarkerData.KEYWORDS`, so the rules-independent scan
+drops them with no rule loaded (no `FILTER_REV` bump: adding keywords only withholds more). The checkout's sparse
+first frame (Close / Chat / More Options + Done) has no Instacart-specific anchor and is the documented residual,
+pinned in `UNKNOWN/negative/`. (2) Seven recognize-only rules (`instacart.screen.order_*`, priority 40-46, no
+`state`, no parse) each carry a blanket redact, both entries `plainMask`: the anchor nodes with `keepExact` (a field
+whose whole value is one of the rule's anchor labels stays; every other field of that node masks), then every node, so
+every string on the frame masks except the anchor labels themselves (gather bags keeps its `Gather ` and `Check for
+these items` prefixes through `keepPrefix` entries ahead of them) and the masked envelope re-classifies. The keep is
+per field, never per node: a `state` or hint beside an anchor's label masks. The chat thread keeps its picker labels
+only on a TextView that is not screen-reader focusable, so a message reading `Take photo` masks. A redact `find` is a
+per-node predicate, so selecting a container (`android:id/content`) would mask that node only; the match-all second
+entry is what reaches every node. The Messages list's `list_communication_row_title_textview` /
+`list_communication_row_message_textview` are `ID_MARKER_TABLE` rows (EXACT, like `tvTitle` / `tvLastMessage`) for
+an UNKNOWN render, which also put them in the DoorDash recognize-only belts. Residual: a tap on a blocked receipt or
+checkout window is classified against the last NON-sensitive screen (`ObservationClassifier` never caches a
+sensitive frame as click context), so the click envelope (debug only) is written with that screen's redact and the
+node-level marker scans, not dropped. Pinned by `InstacartOrderPrivacyTest` (real `CaptureWriter` envelopes),
+`InstacartOrderScreensReplayTest` and `FlowlessRecognitionNeutralityTest`.
+
+
+**Notification intake: already-showing notifications and removals (#1714).** `NotificationListener` is the Android
+shell; `NotificationIntake` (a singleton, so its state outlives a rebind) decides what reaches `NotificationSource`.
+A live post of an enabled platform is relayed as before. On every connect the intake starts one job, cancelled on
+disconnect and on `onDestroy`, that waits for a pipeline subscriber (`NotificationSource.awaitSubscriber`) and a live
+rule generation (`ObservationClassifier.awaitReady`, backed by `JsonRuleInterpreter.loaded`, set in `publish`), then
+collects `PlatformPreferences.enabledPackages`: the first value reads `getActiveNotifications()` for every enabled
+package, a later value reads it only for the packages just added, and a removal from the set reads nothing. The
+package check reads the current enabled set before anything reads extras: per notification in the intake, after
+the active-set query returns, and again at the head of `NotificationPipeline` (`NotificationFilter.isRelevant`). A read failure logs a `Pipeline` WARN with the exception class only.
+**An already-showing notification is effect-inert.** It is emitted as `NotificationPost(alreadyShowing = true)` and
+`NotificationPipeline` runs it through the rules-loaded, relevance, content (sensitive/noise), disabled-platform and
+UNKNOWN gates, capture and the census publisher like any post, then drops it with a DEBUG `Notification already
+showing: recognized <target>, not relayed` line: it never reaches `PipelineV2`, so it cannot create an offer, speak,
+tap or move the lifecycle. An old offer push read on connect is recognition evidence only. It also neither reads nor
+moves `FrameGate`, so it cannot suppress the next live post. Versions are stamped in memory (notification key and
+`postTime`): a live post stamps its version when it can reach the pipeline (a subscriber and live rules), and a read of
+the active set emits only versions not stamped yet, so a listener that rebinds 100+ times a day classifies each
+showing notification once; a changed `postTime` is a new version. A live post is always relayed, even when the active
+set read its version first (it was posted as the listener connected). Stamps are pruned on removal, when a package
+is disabled, and for keys a read no longer finds showing. **Removals are diagnostic only:**
+`onNotificationRemoved(sbn, rankingMap, reason)` writes one `Pipeline` DEBUG line for an enabled package (package,
+an 8-hex sha256 prefix of the key, clearable/ongoing flags, channel id and the numeric `REASON_*` code) and reads no
+extras or text; it emits no observation, mode hint or event, and no shift end may rest on a removal until its life is
+measured. Pinned by `NotificationListenerTest` (the intake against the real classifier) and
+`NotificationPipelineSensitiveOrderingTest`; `NotificationNeutralityTest` is unchanged.
 
 **Mapper linkage backstop (#1164, #909 family):** both `AccessibilitySource` snapshot paths AND the click path share ONE seam, `mapNodeOrNull`. It drops a frame on an API-MISMATCH `LinkageError` only (`IncompatibleClassChangeError` — `NoSuchMethodError`/`NoSuchFieldError`/`AbstractMethodError` — and `NoClassDefFoundError`), counts every refusal (`mapperLinkageRefusals`, summary only when non-zero), and WARNs once per process under `Pipeline` with the error CLASS simple name only (a message is not PII-safe by construction); every other `Error` (`VerifyError`, `ExceptionInInitializerError`, `VirtualMachineError`) still propagates to the supervisor. An ordinary mapping `Exception` at the same seam is counted under `mappingFailures` and logged at DEBUG only (class name only; this WIDENED the counter to the window paths, which never counted before #1293 — the click path's count was restored) (review follow-up, PR #1303: #1293 had routed the click path through the seam and silently dropped the counter it used to get from the click path's own catch).
 
@@ -297,12 +407,17 @@ capture. **Recognized clicks are text-marker scrubbed too (review X2):** the old
 rule-matched click is an app-vocabulary button whose labels carry no PII" held for text/desc, not for
 a Compose button's click-action label / hint / tooltip, so `CaptureWriter.captureClick` now runs the
 `CustomerTextMarkers` text scrub on EVERY click envelope (byte-identical unless a marker hits;
-`ID_MARKERS` stays UNKNOWN-only), and — review Z1 — the `SensitiveTextMarkers` dasher-banking DROP
+`ID_MARKERS` then stayed UNKNOWN-only; #1320 adds it to recognized clicks), and — review Z1 — the `SensitiveTextMarkers` dasher-banking DROP
 too: both backstops now run on every click, recognized included (a click can be classified during
 the #1104 stale-screen window on a DasherDirect sheet whose Compose button reads "Transfer $… to
 bank" in its action label). A recognized SCREEN is still not dropped on that scan. Both decisions
 have one owner each in `CaptureWriter` (`droppedOnSensitiveMarker`, `scrubCustomerPii`, review Z3);
-their WARNs (tag `Pipeline`) carry the marker's `MarkerLogId` + the rule id only. **The click label is a bind label (review W3):** `UiLabelNode` and
+their WARNs (tag `Pipeline`) carry the marker's `MarkerLogId` + the rule id only. **The sensitive-drop WARN is one
+per run, not per frame (#1778; a banking screen left open 78 minutes wrote 1,681):** `SensitiveDropRun` keys a run by
+(`what`, marker id, rule id), WARNs its first drop (`… — entering a drop run`) and every 100th, logs the rest at DEBUG,
+and ends it with one INFO (`Capture drop run ended: <what>, marker id '<id>', N frames over S s`, observation
+timestamps) on a different-key drop or a clean call for the same `what` (a recognized screen passes the screen
+checks). Every frame is still dropped and counted. **The click label is a bind label (review W3):** `UiLabelNode` and
 the fire-time `ownLabelsOf` both add it (one live read, `NodeClick.clickActionLabelOrNull`, no IPC).
 The corpus-wide additive claim is pinned by `CorpusNodeFieldsAdditiveTest` (X4). The TalkBack receipt the fields rest on: **no hidden Compose identifier
 exists** — TalkBack has no `AndroidComposeView`/`testTag` handling; the best anchors for an id-less
@@ -330,11 +445,79 @@ skeleton never ships as word slots what the envelope masked. The class half also
 (the chat rules declare that class too); on-device the live flag is the authority. Astra r2: an INPUT's value is
 "already masked" only when it IS a mask token (`MaskTokens.isMask` — a typed trailing "[redacted]" is user text),
 and the two recognized-path scrubs compose (a marker hit never switches the unvetted-input scrub off).
-Residuals filed as #1228, not built here: the redact DSL has no descendant/ancestor selector, so a COMPOSITE input on a
-RECOGNIZED frame (draft in a child TextView under an id-less EditText) masks only the parent; and `isEditable`
-is not a node predicate yet, so a rule cannot declare the flag half. An id-row node showing only its placeholder
-(`message_input` with a hint) still trips the id scan — the documented fail-closed id posture (#1160 ZZ1), an
-over-scrub, not a leak.
+An id-row node showing only its placeholder (`message_input` with a hint) still trips the id scan — the documented
+fail-closed id posture (#1160 ZZ1), an over-scrub, not a leak.
+
+**#1228 — text inputs on RECOGNIZED frames own their subtree.** The #919 residuals: a composite input (the hint on
+an id-less input, the draft in a child TextView) masked only the parent, and a rule could not select the editable
+flag. A screen redact entry may now declare `maskSubtree: true` (with `plainMask: true` and no keep or hash-shaping
+option), and `isEditable` is a node predicate. In `CompiledRedact.maskNode` a node selected by a `maskSubtree` entry
+owns its subtree: it and every descendant mask every present scrubbable field to plain `[redacted]` (absent fields stay
+absent; ids, classes and structure stay), and no entry is evaluated inside it, so a later `keepExact` cannot reopen a
+descendant. A selector that throws `RegexEvaluationFailed` at or before the last `maskSubtree` entry masks the node's
+whole subtree plain. `chat` and `chat_conversation` list their input entries FIRST, all `maskSubtree`: `isEditable`,
+`message_input`, the `EditText` class and the `AutoCompleteTextView` class. The four recognize-only belts
+(`pickup_order_picker`, `pickup_going_to_store_sheet`, `dropoff_alcohol_warning_sheet`,
+`dropoff_customer_unavailable`) carry their `message_input` entry `maskSubtree`, second after the instruction-body
+entry so no id-less entry can claim the box first. The click envelope inherits the screen redact as before, so a tap
+whose node contains the input masks the subtree too; a tapped child serialized without its input ancestor is outside
+this mechanism. Every reader of the mask agrees by construction: `RuleRedactionFields.of` (the matched skeleton's
+rule-withheld fields) and `ShadowMaskScan` both read `CompiledRedact.apply`, and the shadow pricing reads the same `CompiledRedact.select`
+decision, so it evaluates no `find` and charges no digest under an owned node, a failure-owned one included. Other recognized surfaces with composite `EditText`s in the corpus (delivery and task
+feedback, shopping item, barcode-scan issue) keep their existing redacts; Instacart's order chat already masks every
+node. Pinned by `RedactMaskSubtreeTest`, `ChatComposeRedactionTest`, `RichNodePredicateTest`, `ShadowMaskScanTest`.
+
+**#1320 — the recognized-frame belt.** Only the `redact` of the rule that wins a frame runs, so an overlay inflated over
+a surface whose rule out-ranks the overlay's own (a combined frame) lost the overlay's masks: `dropoff_pre_arrival`
+(73) winning a frame under `pickup_issue_menu` (113), `dropoff_issue_resolution` (114) or `dropoff_help_menu` (133)
+shipped their `For <customer> • <store>` header raw. Copying every overlay's entries into every rule that can out-rank
+it was the per-rule-memory pattern review loops kept rediscovering, so the fix is rule-independent and capture-time
+only: recognition precedence, lifecycle and parse output are unchanged. `CaptureWriter.scrubCustomerPii` runs
+`CustomerTextMarkers.scrubRecognized(original, envelope)` on every recognized screen envelope and on every click
+envelope whose click or screen a rule recognized (an UNKNOWN tap on a recognized screen included), AFTER the winning
+rule's redact and the text-marker scrub. Per node, on the envelope: a runtime `ID_MARKERS` id, or a venue pair (the
+id-less line directly above a city/ZIP line, and that city line), has every non-empty field that does not already end with a mask token
+(`MaskTokens.endsWithMask`) replaced by plain `[redacted]` — a rule's hash or kept-prefix output stays byte-for-byte
+and a raw companion field beside it masks; an `ID_MARKER_TABLE` row with `ownsSubtree` (`message_input`) masks its node
+and every descendant, #1228's `maskSubtree` semantics, keeping only exact mask tokens (`MaskTokens.isMask`; a typed
+trailing `[redacted]` is user text) and absent fields absent, because a composite box draws its draft in a child that
+a winner without an input entry (73, 64, 61) never selected; any other field that is a structured attribution
+(`domain.privacy.CustomerAttribution`: `For <non-blank customer> • <non-blank store>` or `For <customer> by <h:mm>`,
+never a bare `For `, and not when the customer slot is already a mask) keeps `For ` and masks the rest; and a
+`Contact <First L>` title (`PiiShapes.isContactNameTail`, the #1127 intake gate) keeps `Contact ` and masks the rest
+(`Contact support` / `Contact Customer` stay). The venue line is selected on the ORIGINAL tree and paired by preorder
+index (redaction rewrites fields, never structure), because the winner may already have masked the city line it is
+anchored on (the state-less `Sampleton,  78200` render `dropoff_pre_arrival`'s state-requiring venue entry misses);
+its anchor regex is `dropoff_workflow_sheet`'s own bytes (`CustomerTextMarkers.VENUE_CITY_LINE_PATTERN`, pinned by
+`DropoffSheetRedactionParityTest`). The city line is masked too, failing closed: `dropoff_navigation` (61), whose city
+mask needs an id, kept an id-less `Sampleton, 78200` raw while 73 and 64 hid the gap with their own ZIP entries. The
+accepted cost: the same shape matches a store's address on an offer card, a store number such as `Taco Bell - 031131`
+and the notifications list's event line, and those lose their debug triage text the way a merchant under `user_name`
+does. Text inputs without a table id are not judged (a rule keeps authority over an input; #1228's input subtrees are
+already all masks). A hit counts `recognizedBeltScrubs` (summary suffix,
+absent at zero) and logs one line under `Pipeline` with fixed reason tokens and the rule id only (`name-id`, `id`,
+`attribution`, `contact`, `venue`): WARN when a reason is a customer slot by construction, DEBUG when only reused ids
+fired. Accepted cost: a reused id's non-customer value (the merchant in a pickup `user_name`, the dasher's greeting,
+`description_text_view` chrome, `pickup_navigation`'s merchant address, #886) is masked in debug captures too; there is
+no raw-value opt-out. A fixture committed from such an envelope can lose that text, and a rule anchored on it would
+then replay differently (an intake nuisance, not a leak). The doctrine change: a slot the belt owns no longer has to be
+copied into every out-ranking rule; the copies already in the ruleset stay, because they keep the normalized customer
+hash (`dropoff_pre_arrival`'s `Contact` entries mask to the customer's hex, the belt to plain `[redacted]`). Slots
+outside the belt (an id-less name with no lead-in, a quoted note, a unit line) still follow the #993 doctrine.
+Residuals: UNKNOWN screen envelopes do not run the attribution, `Contact` or venue checks (an UNKNOWN click runs the
+first two through the #1703 tapped-name scan below); a
+first-name-only `Contact <name>` under a winner without a `Contact` entry; a tapped node captured without the sibling
+its venue line is anchored on. The same `CustomerAttribution` detector closes #1217's intake companion gap:
+`PiiShapes.customerLeadIn` returns `For ` for a structured attribution (after the unconditional and gated prefixes;
+deliberately not a `GATED_NAME_PREFIXES` key, whose keys the census authoring vocabulary mirrors and refuses as anchor
+text), so intake masks it, the committed-corpus guard (FIX 4) flags it, and the census withholds it (one golden slot
+moved, the picker's `For John by 12:28`, from `mixed` to `withheld`). Every committed `For ` value was audited: the
+promo `For the next N days` and the produce `For loose produce, …` chrome stay outside. Pinned by
+`RecognizedCaptureBeltTest`, `CombinedRecognizedCaptureTest` (`dropoff_navigation`, `dropoff_pre_arrival` and `dropoff_handoff` winners ×
+the issue's overlay shapes, through the production ruleset and the real `CaptureWriter`, screen plus recognized and
+UNKNOWN click envelopes, winner and parse unchanged), `CaptureBackstopCorpusTest` (raw-tree hits audited by file and
+preorder index, production hits a subset, an injected overlay masked in every recognized tree with every original node
+byte-identical) and `CustomerAttributionTest`.
 
 **#1116 — the UNKNOWN address-block backstop (`UnknownAddressBackstop`, `:core:pipeline`):** DoorDash's
 Timeline order-detail sheet on 8.97.8 / 8.99.20 renders without `Copy address`, so it falls UNKNOWN, and its
@@ -363,16 +546,41 @@ count taken once per list, scopes marked as preorder intervals through one diffe
 runs a separate recursive UNKNOWN simulation over the committed corpus (sessions + `UNKNOWN/negative/`
 included) with an audited per-node hit list (every hit is a real address block on a recognized fixture —
 production never runs the detector there) and injects a synthetic block into every tree for recall.
-Residuals (not claimed): unquoted free text outside a block, a lone street or city line, a city line ahead
-of its street, a one-line full address, a tapped node captured without its block, and — confirmed by the
+Residuals (not claimed): unquoted free text outside a block, a lone city line, a city line ahead
+of its street, the note or code of a tapped node captured without its block, and — confirmed by the
 PR #1277 review — a separate unit line (`Apt 4B`) between the street and the city (it breaks the pair, so
-the whole block stays raw), a unit line or an UNQUOTED note inside a qualifying block (only street, city,
+the unit and city lines stay raw; the street line itself is masked as a lone address line since #1671), a unit line or an UNQUOTED note inside a qualifying block (only street, city,
 quote-led and short-code nodes are selected), and a field-bearing wrapper (a city wrapper with its own
 `Address` description is not a city line, so no pair forms). Review r1 also fixed: a pair carried by the
 projected root itself (one node with `street\ncity`, or such a tapped node) is selected, and the scope never
 widens past a parent that carries its own non-block text (a `Stop 1` header) or a branching sibling
 container (review r2: `box("Delivery details", "Hand it to me")` beside the pair). A merchant address
 or a numeric label inside a qualifying UNKNOWN block may be masked: an accepted privacy bias.
+
+**#1671, #1703 — an address on its own line, and a tapped name.** A lone street line (the drop-off pin's label over
+the offer card's map right after an accept, with no `City, ST ZIP` line after it) persisted raw on an UNKNOWN frame,
+while the census already withheld the same value as `STREET`/`BARE_STREET`. `UnknownAddressBackstop.select` now also
+selects every node with a field that `PiiShapes.isLoneAddressLine` reads as an address on its own: a street line
+(`isStreetLine`), a value carrying a one-line `FULL_ADDRESS`, `<street>, <city>, <state>, USA` with no house number
+(Uber's Trip Details drop-off line) and `<A> & <B>, <City>` (the offer card's cross-street drop-off line, the Trip Radar
+board's ` & ` + `, ` structure with the offer card's city tail), wherever it sits, plain-masked like a block node. The
+two new patterns are contextual helpers, never `VALUE_SHAPES` members or census filters. Accepted collateral, debug
+triage text on UNKNOWN frames only: a store's address (offer cards, pickup navigation, Instacart's batch-offer map pin,
+so a fixture committed from such a capture loses the store address its replay would parse), a product line that opens
+with a count and a suffix word (`2 ct …`, `1 X Dr. Pepper`), an ETA such as `15 min Drive` and an item name of the
+`<A> & <B>, <Word>` shape; `12 min (3.4 mi)`, `9 items`, `Shop & Deliver` and `Terms & Conditions` stay. No rule
+anchor is digit-led or of the cross-street shape, so recognition is untouched. An UNKNOWN click (its screen
+recognized or not) also runs the tapped-name scan over the tapped node's subtree (`CustomerTextMarkers.maskTappedName`,
+after the return-line mask): a `For <customer> • <store>` / `For <customer> by <h:mm>` attribution keeps `For ` and a
+`Contact <First L>` title keeps `Contact ` (the belt's own helper), and any other field carrying the census name shape
+(`PiiShapes.hasNameShape`: whole-value first name + last initial, or the embedded form, so `Riley S. (1A2B3C)` on an
+order-card button) becomes `[redacted]`. It is click-only because on a whole screen the same shape matches chrome
+(`Circle K`, `Section A7`, `I arrived`); on a tap the collateral is a label ending in a capital letter (`Plan B`) and
+the dasher's own greeting name. The UNKNOWN WARN gains `tappedName=<bool>`. Residuals: a street with no house number
+and no country or city tail (`Main St` alone, `Main St & Elm St` with no city); a bare first name on a tap; the name
+shape on an UNKNOWN screen. Pinned by `UnknownAddressBackstopTest`, `TappedNameBackstopTest` and
+`CaptureBackstopCorpusTest` (the audited lone-line hits on the committed corpus, the injected lone lines, and a
+zero-hit pin plus an injected name over every committed click envelope).
 The same PR closes the UNKNOWN half of the #994 return task line: the bare `Return ` prefix stays out of
 `MARKERS` (it is DoorDash's `Return to dash` chrome, #1064), and a GATED runtime lead-in
 (`ReturnTaskLine`) masks only the NAME between `Return ` and ` to <store>` to plain `[redacted]` on
@@ -388,6 +596,25 @@ character (`CaptureScrubTest`). The runtime gate is deliberately wider than the 
 stays the intake's one owner). `CaptureBackstopCorpusTest` asserts no recognized fixture trips it after its
 rule's redact and audits its raw-tree hits (one: the #994 decoy on a recognized timeline fixture).
 
+**A sensitive screen blocks its platform's click context (#1693).** `ObservationClassifier` keeps one
+screen context per platform for that platform's clicks (#438 item 2): the last recognized screen's target, rule
+and generation. A screen classified sensitive used to leave the previous screen's context in place, so a tap on
+the dasher's own banking sheet classified as if it landed on the screen it was opened from: a `screenIs` click
+rule for that screen could match a same-id button and send its intent to the state machine, and the click
+envelope inherited that screen's `redact` and target. Now a sensitive frame writes `ScreenContext.Blocked` for its
+platform, and until the next screen of that platform the content gate admits replaces it, the platform's clicks
+read NO context: `screenTarget`/`screenRuleId` are null, a `screenIs` rule cannot match, and the click's redaction
+source is `RuleGeneration.EMPTY`. An UNKNOWN frame does not lift the block (UNKNOWN never wrote context), and only
+a frame passing `passesContentGates` writes one, so a noise frame leaves whatever was there, the block included. Clicks
+are not dropped and context-free click rules classify as before (whether every tap on a sensitive screen should be
+dropped is #1402's open question). The capture side is unchanged code: `CaptureWriter.captureClick` still runs the
+`SensitiveTextMarkers` drop on every click first, and with a null `screenRuleId` it inherits no screen redact and
+treats the click as having no screen authority (a recognized click masks its text inputs, #919; an UNKNOWN click
+gets the full UNKNOWN scrub). Census click evidence (#1634) is unaffected: it classifies the tap's own window with
+`clickGeneration` and never reads the cached context; a tap that used to match the stale `screenIs` rule is now
+UNKNOWN and reaches `publishClick`, which refuses a sensitive window as `BLOCKED`. Other platforms' contexts are
+untouched. Pinned by `SensitiveScreenClickContextTest`.
+
 **Two #910 additions close the SPLIT-NODE class**
 (marker and PII in different nodes — a `user_name_label` reading `"Delivery for"` beside a BARE
 `user_name`): (1) a **click envelope inherits the SCREEN rule's `redact`** —
@@ -402,13 +629,13 @@ an enumerated, cross-platform-DATA list of view-id suffixes whose node VALUE is 
 carries app chrome on other surfaces, so listing it is a deliberate UNKNOWN-path over-scrub, and
 #1397's `instructions_line_2_{expanded,collapsed}`, the merchant's free-text pickup instructions),
 `hasIdSuffix` semantics, scrubbed
-on the **UNKNOWN screen + click envelopes only** (a recognized frame keeps its rule's deliberate
+on the **UNKNOWN screen + click envelopes** (and, since #1320, on recognized ones after the winning rule's redact — the belt below; before it a recognized frame kept its rule's deliberate
 decisions — #886 leaves `pickup_navigation`'s MERCHANT address raw — so an id scan there would
 fight the ruleset; scrubbing the dasher's own `user_name` greeting on an UNKNOWN frame is the
 accepted fail-toward-privacy cost). UNKNOWN frames and UNKNOWN clicks remain the documented
 debug-only exception (behind the non-debug builds' `NoOpCaptureBus` #346 + the `SensitiveTextMarkers` drop
 backstop + the #806 scrub + the #910 id scan); the residual (a name-at-start body, an id-less
-address/gate-code line with no customer lead-in outside an address block, #1116) persists on UNKNOWN frames until the surface is
+gate-code line with no customer lead-in outside an address block, #1116) persists on UNKNOWN frames until the surface is
 recognized (#806 direction 1). The on-disk `captures/` directory is excluded from every Android backup channel in BOTH storage domains (`external` and `file`, since `DiskCaptureBus` falls back to `filesDir`) — legacy full backup, cloud backup and device transfer — so a plaintext debug envelope cannot ride a backup or a device transfer (#1202, pinned by `CensusVariantBindingTest`). The UNKNOWN-notification diagnostic in `ObservationClassifier` is DEBUG only when the push carries text; a text-less push (the ~1 Hz ongoing-dash notification) logs at VERBOSE (#1001, principle 7). `PipelineV2.events` is a HOT `shareIn` stream — one upstream pass recognized (#806 direction 1). Family-wide bounded-alphabet hygiene (#1126): EVERY id-anchored `address_line_2` / `bottom_sheet_address_line_2` redact entry in `dropoff.json5` is `plainMask` (city/ST/ZIP is a bounded alphabet — the #1122 grade), and every `Building Name` label-sibling HASH entry is preceded by the digit-bearing plain entry; `DropoffSheetRedactionParityTest` scans the generated dropoff family for both. Every DoorDash rule that carries the #1039 `Apt/Suite` subpremise entries also carries the Building Name pair after them, digit plain mask before the hash, pinned by the same parity test (#1650). `PipelineV2.events` is a HOT `shareIn` stream — one upstream pass
 feeds all collectors, so side effects (captures, dedup state) can never double-run (#361). The
 merged upstream is supervised — a crash logs + counts a restart and resubscribes with backoff
@@ -1412,12 +1639,23 @@ disabled platforms never enter the census. `PipelineStats.onParseShortfall(short
 grains: a per-rule count rendered as `parseShortfall{<ruleId>=n,…}` on the periodic summary (loudest
 8, `+k more`, rule ids and counts only, P7) and one WARN per rule per process under the
 `ParseHealth` tag. Keyed by rule id ONLY (P8), and inert. The dasher-visible notice is #1560's, which
-reads the same shortfalls (next paragraph). A rule whose one evidence field is legitimately optional trips
-benignly (`dash_along_the_way`, `idle_map`, `set_dash_end_time` in the committed corpus; in the field
-(09-06/09-07 pulls, DoorDash 8.95.6) also `waiting_for_offer` — its `earnings_pill` is a CAROUSEL that
-alternates the dash total with a `Weekly goal` render, on which `sessionPay` is correctly null — and
-`pickup_shopping` on a pre-render frame), which is
-why the WARN is a once-per-process breadcrumb rather than an alarm; **#1093 added the bind half**:
+reads the same shortfalls (next paragraph). **#1049: a named parse field may be declared `optional: true`**, a
+field that is legitimately empty on some healthy frames. It is still extracted, but it is left out of
+`parseEvidenceFields` whether or not it resolves (so a resolved optional field cannot hide a dead one beside it), and
+a rule whose every non-constant field is optional cannot report total rot: optional-only rules give up total-rot
+coverage on purpose. The flag is a strict JSON boolean, on a named `parse.fields` entry only (a nested expression
+carrying it fails to load), and never on a field the branch's resolved shape requires
+(`REQUIRED_FIELDS_BY_SHAPE`, branch inheritance included): the partial trigger stays. `ParseFieldOptionality` owns
+the check; `ParseExpressionCompiler` strips the flag before compiling the expression, and `RemoteRuleAdmission`
+judges a notification customer field the same way. The annotated sites are `waiting_for_offer.sessionPay` (the
+`earnings_pill` is a CAROUSEL that alternates the dash total with a `Weekly goal` render, on which `sessionPay` is
+correctly null; 180 of the 2026-09-15 census, DoorDash 8.97.8, were the field-less "Looking for offers" variant) and
+`.waitTimeEstimate` (branch 1 draws no wait card), `dash_along_the_way.spotSaveDeadline` and `idle_map.sessionType`
+(a `conditionalEnum` with no `else`). `set_dash_end_time.zoneName` (an empty `starting_point_name` on committed
+frames) and `pickup_shopping`'s item counts (a pre-render frame, 09-06/09-07 pulls, DoorDash 8.95.6) stay unannotated:
+those are skeleton frames, and their shortfall is a lead to read. So every `parseShortfall` entry is read as a
+possible defect, with no rule skipped (`OptionalParseFieldCorpusTest`). The WARN stays a once-per-process
+breadcrumb rather than an alarm; **#1093 added the bind half**:
 `Ruleset.shortfallOf` also lists every OPTIONAL `bind` target that resolved null on the matched
 branch (`ParseShortfall.unresolvedOptionalBindings`, sorted bind names — a mandatory miss already
 skipped the rule), and `PipelineStats.onParseShortfall` counts those under their own
@@ -1479,7 +1717,8 @@ once-per-process trip and leaves only with the process; it does not recover by r
 frames per burst and re-arms only after a 30-minute gap, so past the cap no UNKNOWN frame reaches the
 monitor and a rate could not tell recovery from a live break. (b) Parse rot counts **shape-required
 field** rot only (`REQUIRED_FIELDS_BY_SHAPE`: offer, post_task, session_ended); total rot of shapes
-with no required fields waits for #1049 (benign nulls such as the `waiting_for_offer` carousel). Rot is
+with no required fields is not counted here; #1049's `optional` cleaned the census baseline and left this rule
+unchanged. Rot is
 counted in **occurrences, one per visit**: a rotted offer that falls to UNKNOWN is admitted once per
 countdown tick, because UNKNOWN frames dedup by content hash, so frames would over-count one card. An
 occurrence of rule R starts on a rot frame whose platform's previous admitted frame ("distinct" =
@@ -1522,6 +1761,25 @@ so a muted or denied notice still reaches the dasher. `RecognitionHealthNotifier
 actions: "Check for new rules" (one check per tap) and "Keep rules up to date", which opens Settings > Recognition
 rules (`02-rule-engine.md` § The rules client). Log lines (tag `RecognitionHealth`, PII-free): WARN on a rot
 trip, INFO on a clear, a notice and a close, one WARN per process for a failed load or save.
+
+**#1715: no UNKNOWN cause for a platform without rules.** A platform whose rules are not in the live generation
+(Instacart in a build that does not bundle them) admits only UNKNOWN frames, so #937's ratio reads 100 % by design and
+the notice was noise. `RecognitionHealthMonitor` now runs two `RecognitionHealth` windows. The census window samples
+every admitted frame and feeds only `HealthSink.onTrip`, so the daily health report's `admitted`, `unknown` and `trips`
+are as before. The incident window samples only frames whose classifying generation (`Classified.redaction`, passed by
+`AccessibilityPipeline`) recognizes the platform, `Ruleset.recognizingPlatforms`: a rule-id namespace with a branch that
+is neither `sensitive` nor `noise`, since those matches never reach admission. Only the incident window raises the
+UNKNOWN cause, its WARN, the notice and the Home card; a census trip without one logs at DEBUG. The two windows see
+the same frames and trip together only while every admission of the platform is ruled (49 unruled UNKNOWN frames then
+1 ruled one trip the census window and leave one sample in the incident window). A generation that adds a platform's
+rules starts its incident window empty, so the run before the rules cannot trip it. The guarantee is narrow: an unruled
+frame adds no incident sample, so it never trips a NEW UNKNOWN cause. It is skipped, not a reset (ruled samples from
+before a rules removal still count after the rules return), and an incident already open keeps its course on any
+frame: the parse-rot tracker still steps, and a notice held back by the daily limit can post on an unruled frame. No
+platform literal and no build flag decide it (P8). Fail-open: a
+frame without a generation (`RuleGeneration.EMPTY`, or a caller that passes none) or a failed read counts as ruled,
+because a missed real notice is the silent death #937 exists to catch. The census server's own alarms still see the
+`trips` of a platform without rules; ruling them out is the server's call (its `ruleCounts` are empty for such a row).
 
 **#1571: the parse sample in the health report.** `ParseRotTracker.step` also returns **eligible attempts**, the
 visits behind the daily health report's per-rule `parseShortfall` field. Visits on both sides, so the ratio does not

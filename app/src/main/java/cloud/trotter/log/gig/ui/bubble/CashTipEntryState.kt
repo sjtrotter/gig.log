@@ -41,10 +41,10 @@ internal class CashTipEntryState(
         open = true
     }
     fun select(id: Long) { selectedDeliveryId = id; page = CashTipPage.COMPACT }
+    /** An amount button always adds to the entered amount; [sign] only decides what the confirm does with it (#1482). */
     fun add(cents: Long) {
         require(cents >= 0)
-        totalCents = if (sign == CashTipSign.PLUS) totalCents + cents.coerceAtMost(MAX_CENTS - totalCents)
-            else (totalCents - cents).coerceAtLeast(0)
+        totalCents += cents.coerceAtMost(MAX_CENTS - totalCents)
     }
     fun other() { otherAmount = ""; page = CashTipPage.OTHER_AMOUNT }
     fun digit(n: Int) { otherAmount = MoneyEntry(otherAmount).digit(n).digits }

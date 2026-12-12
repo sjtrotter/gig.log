@@ -1,0 +1,957 @@
+{
+  "captureId": "00000000-0000-4000-8000-000000000000",
+  "pipelineId": "accessibility.window",
+  "schemaId": "uinode.v1",
+  "timestamp": 1796002344170,
+  "platform": "uber",
+  "ruleId": "uber.screen.active_trip",
+  "classificationName": "active_trip",
+  "metadata": {
+    "engineVersion": 1,
+    "rulesetFormatVersion": 2,
+    "rulesetReleaseTag": "dev",
+    "pipelineVersions": {
+      "accessibility": 1,
+      "accessibility.window": 1,
+      "accessibility.click": 1,
+      "accessibility.long_click": 1,
+      "accessibility.scroll": 1,
+      "accessibility.focus": 1,
+      "notification": 1
+    },
+    "stateMachineApiVersion": "1.0",
+    "appVersion": "0.233.1+c6dd0b74",
+    "deviceFingerprint": "vendor/device/device:16/BUILD.000000.000/1:user/release-keys",
+    "platformAppVersion": "4.607.10000"
+  },
+  "payload": {
+    "class": "android.widget.FrameLayout",
+    "isEnabled": true,
+    "bounds": {
+      "left": 0,
+      "top": 0,
+      "right": 1080,
+      "bottom": 2400
+    },
+    "children": [
+      {
+        "class": "android.widget.LinearLayout",
+        "isEnabled": true,
+        "bounds": {
+          "left": 0,
+          "top": 0,
+          "right": 1080,
+          "bottom": 2400
+        },
+        "children": [
+          {
+            "class": "android.widget.FrameLayout",
+            "isEnabled": true,
+            "bounds": {
+              "left": 0,
+              "top": 0,
+              "right": 1080,
+              "bottom": 2400
+            },
+            "children": [
+              {
+                "id": "com.ubercab.driver:id/action_bar_root",
+                "class": "android.widget.LinearLayout",
+                "isEnabled": true,
+                "bounds": {
+                  "left": 0,
+                  "top": 0,
+                  "right": 1080,
+                  "bottom": 2400
+                },
+                "children": [
+                  {
+                    "id": "android:id/content",
+                    "class": "android.widget.FrameLayout",
+                    "isEnabled": true,
+                    "bounds": {
+                      "left": 0,
+                      "top": 0,
+                      "right": 1080,
+                      "bottom": 2400
+                    },
+                    "children": [
+                      {
+                        "id": "com.ubercab.driver:id/rootView",
+                        "class": "android.widget.FrameLayout",
+                        "isEnabled": true,
+                        "bounds": {
+                          "left": 0,
+                          "top": 0,
+                          "right": 1080,
+                          "bottom": 2400
+                        },
+                        "children": [
+                          {
+                            "class": "android.view.ViewGroup",
+                            "isEnabled": true,
+                            "bounds": {
+                              "left": 0,
+                              "top": 0,
+                              "right": 1080,
+                              "bottom": 2400
+                            },
+                            "children": [
+                              {
+                                "class": "android.widget.FrameLayout",
+                                "isEnabled": true,
+                                "bounds": {
+                                  "left": 0,
+                                  "top": 0,
+                                  "right": 1080,
+                                  "bottom": 2400
+                                },
+                                "children": [
+                                  {
+                                    "class": "android.widget.FrameLayout",
+                                    "isEnabled": true,
+                                    "bounds": {
+                                      "left": 0,
+                                      "top": 0,
+                                      "right": 1080,
+                                      "bottom": 2400
+                                    },
+                                    "children": [
+                                      {
+                                        "id": "com.ubercab.driver:id/online_view_container",
+                                        "class": "android.view.ViewGroup",
+                                        "isEnabled": true,
+                                        "bounds": {
+                                          "left": 0,
+                                          "top": 0,
+                                          "right": 1080,
+                                          "bottom": 2400
+                                        }
+                                      },
+                                      {
+                                        "class": "android.widget.LinearLayout",
+                                        "isEnabled": true,
+                                        "bounds": {
+                                          "left": 0,
+                                          "top": 0,
+                                          "right": 1080,
+                                          "bottom": 2400
+                                        },
+                                        "children": [
+                                          {
+                                            "id": "com.ubercab.driver:id/system_banner_container",
+                                            "class": "android.widget.FrameLayout",
+                                            "isEnabled": true,
+                                            "visible": false,
+                                            "bounds": {
+                                              "left": 0,
+                                              "top": 0,
+                                              "right": 1080,
+                                              "bottom": 0
+                                            }
+                                          },
+                                          {
+                                            "id": "com.ubercab.driver:id/glide_container",
+                                            "class": "android.widget.FrameLayout",
+                                            "isEnabled": true,
+                                            "bounds": {
+                                              "left": 0,
+                                              "top": 0,
+                                              "right": 1080,
+                                              "bottom": 2400
+                                            },
+                                            "children": [
+                                              {
+                                                "id": "com.ubercab.driver:id/glide_background_container",
+                                                "class": "android.widget.FrameLayout",
+                                                "isEnabled": true,
+                                                "bounds": {
+                                                  "left": 0,
+                                                  "top": 0,
+                                                  "right": 1080,
+                                                  "bottom": 2400
+                                                },
+                                                "children": [
+                                                  {
+                                                    "id": "com.ubercab.driver:id/rxmap",
+                                                    "class": "android.view.ViewGroup",
+                                                    "isEnabled": true,
+                                                    "bounds": {
+                                                      "left": 0,
+                                                      "top": 0,
+                                                      "right": 1080,
+                                                      "bottom": 2400
+                                                    },
+                                                    "children": [
+                                                      {
+                                                        "id": "com.ubercab.driver:id/annotations",
+                                                        "class": "android.view.ViewGroup",
+                                                        "isEnabled": true,
+                                                        "bounds": {
+                                                          "left": 0,
+                                                          "top": 0,
+                                                          "right": 1080,
+                                                          "bottom": 2400
+                                                        }
+                                                      },
+                                                      {
+                                                        "id": "com.ubercab.driver:id/map",
+                                                        "class": "android.widget.FrameLayout",
+                                                        "isEnabled": true,
+                                                        "bounds": {
+                                                          "left": 0,
+                                                          "top": 0,
+                                                          "right": 1080,
+                                                          "bottom": 2400
+                                                        },
+                                                        "children": [
+                                                          {
+                                                            "class": "android.widget.FrameLayout",
+                                                            "isClickable": true,
+                                                            "isEnabled": true,
+                                                            "clickAction": true,
+                                                            "focusable": true,
+                                                            "bounds": {
+                                                              "left": 0,
+                                                              "top": 0,
+                                                              "right": 1080,
+                                                              "bottom": 2400
+                                                            },
+                                                            "children": [
+                                                              {
+                                                                "class": "android.view.TextureView",
+                                                                "isEnabled": true,
+                                                                "bounds": {
+                                                                  "left": 0,
+                                                                  "top": 0,
+                                                                  "right": 1080,
+                                                                  "bottom": 2400
+                                                                }
+                                                              },
+                                                              {
+                                                                "class": "android.widget.FrameLayout",
+                                                                "isEnabled": true,
+                                                                "bounds": {
+                                                                  "left": 0,
+                                                                  "top": 0,
+                                                                  "right": 1080,
+                                                                  "bottom": 2400
+                                                                },
+                                                                "children": [
+                                                                  {
+                                                                    "id": "com.ubercab.driver:id/map_marker",
+                                                                    "class": "android.view.ViewGroup",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "focusable": true,
+                                                                    "srFocusable": true,
+                                                                    "bounds": {
+                                                                      "left": 720,
+                                                                      "top": 459,
+                                                                      "right": 800,
+                                                                      "bottom": 604
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_pin_head",
+                                                                        "class": "android.view.ViewGroup",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                          "left": 720,
+                                                                          "top": 459,
+                                                                          "right": 800,
+                                                                          "bottom": 539
+                                                                        },
+                                                                        "children": [
+                                                                          {
+                                                                            "id": "com.ubercab.driver:id/leading_custom_view",
+                                                                            "class": "android.widget.FrameLayout",
+                                                                            "isEnabled": true,
+                                                                            "bounds": {
+                                                                              "left": 742,
+                                                                              "top": 459,
+                                                                              "right": 778,
+                                                                              "bottom": 539
+                                                                            },
+                                                                            "children": [
+                                                                              {
+                                                                                "class": "android.widget.ImageView",
+                                                                                "isEnabled": true,
+                                                                                "bounds": {
+                                                                                  "left": 742,
+                                                                                  "top": 459,
+                                                                                  "right": 778,
+                                                                                  "bottom": 539
+                                                                                }
+                                                                              }
+                                                                            ]
+                                                                          }
+                                                                        ]
+                                                                      },
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_needle_view",
+                                                                        "class": "android.view.View",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                          "left": 756,
+                                                                          "top": 537,
+                                                                          "right": 765,
+                                                                          "bottom": 566
+                                                                        }
+                                                                      },
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_anchor",
+                                                                        "class": "android.view.View",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                          "left": 742,
+                                                                          "top": 564,
+                                                                          "right": 778,
+                                                                          "bottom": 600
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "com.ubercab.driver:id/map_marker",
+                                                                    "class": "android.view.ViewGroup",
+                                                                    "isClickable": true,
+                                                                    "isEnabled": true,
+                                                                    "clickAction": true,
+                                                                    "focusable": true,
+                                                                    "srFocusable": true,
+                                                                    "bounds": {
+                                                                      "left": 343,
+                                                                      "top": 798,
+                                                                      "right": 423,
+                                                                      "bottom": 943
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_pin_head",
+                                                                        "class": "android.view.ViewGroup",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                          "left": 343,
+                                                                          "top": 798,
+                                                                          "right": 423,
+                                                                          "bottom": 878
+                                                                        },
+                                                                        "children": [
+                                                                          {
+                                                                            "id": "com.ubercab.driver:id/leading_custom_view",
+                                                                            "class": "android.widget.FrameLayout",
+                                                                            "isEnabled": true,
+                                                                            "bounds": {
+                                                                              "left": 365,
+                                                                              "top": 798,
+                                                                              "right": 401,
+                                                                              "bottom": 878
+                                                                            },
+                                                                            "children": [
+                                                                              {
+                                                                                "class": "android.widget.ImageView",
+                                                                                "isEnabled": true,
+                                                                                "bounds": {
+                                                                                  "left": 365,
+                                                                                  "top": 798,
+                                                                                  "right": 401,
+                                                                                  "bottom": 878
+                                                                                }
+                                                                              }
+                                                                            ]
+                                                                          }
+                                                                        ]
+                                                                      },
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_needle_view",
+                                                                        "class": "android.view.View",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                          "left": 379,
+                                                                          "top": 876,
+                                                                          "right": 388,
+                                                                          "bottom": 905
+                                                                        }
+                                                                      },
+                                                                      {
+                                                                        "id": "com.ubercab.driver:id/map_marker_anchor",
+                                                                        "class": "android.view.View",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                          "left": 365,
+                                                                          "top": 903,
+                                                                          "right": 401,
+                                                                          "bottom": 939
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  }
+                                                                ]
+                                                              }
+                                                            ]
+                                                          }
+                                                        ]
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "id": "com.ubercab.driver:id/online_view",
+                                        "class": "android.widget.FrameLayout",
+                                        "isEnabled": true,
+                                        "bounds": {
+                                          "left": 0,
+                                          "top": 0,
+                                          "right": 1080,
+                                          "bottom": 2400
+                                        },
+                                        "children": [
+                                          {
+                                            "id": "com.ubercab.driver:id/on_job_view",
+                                            "class": "android.widget.FrameLayout",
+                                            "isEnabled": true,
+                                            "bounds": {
+                                              "left": 0,
+                                              "top": 0,
+                                              "right": 1080,
+                                              "bottom": 2400
+                                            }
+                                          },
+                                          {
+                                            "id": "com.ubercab.driver:id/container",
+                                            "class": "android.widget.RelativeLayout",
+                                            "isEnabled": true,
+                                            "bounds": {
+                                              "left": 0,
+                                              "top": 0,
+                                              "right": 1080,
+                                              "bottom": 2400
+                                            },
+                                            "children": [
+                                              {
+                                                "id": "com.ubercab.driver:id/pulse_view",
+                                                "class": "android.view.View",
+                                                "isEnabled": true,
+                                                "bounds": {
+                                                  "left": 0,
+                                                  "top": 136,
+                                                  "right": 1080,
+                                                  "bottom": 2400
+                                                }
+                                              },
+                                              {
+                                                "id": "com.ubercab.driver:id/primary_touch_area",
+                                                "class": "android.widget.LinearLayout",
+                                                "isEnabled": true,
+                                                "bounds": {
+                                                  "left": 0,
+                                                  "top": 1418,
+                                                  "right": 1080,
+                                                  "bottom": 2400
+                                                },
+                                                "children": [
+                                                  {
+                                                    "class": "androidx.cardview.widget.CardView",
+                                                    "isClickable": true,
+                                                    "focusable": true,
+                                                    "bounds": {
+                                                      "left": 36,
+                                                      "top": 1454,
+                                                      "right": 1044,
+                                                      "bottom": 2311
+                                                    },
+                                                    "children": [
+                                                      {
+                                                        "class": "android.widget.LinearLayout",
+                                                        "isEnabled": true,
+                                                        "bounds": {
+                                                          "left": 36,
+                                                          "top": 1454,
+                                                          "right": 1044,
+                                                          "bottom": 2311
+                                                        },
+                                                        "children": [
+                                                          {
+                                                            "class": "android.widget.LinearLayout",
+                                                            "isEnabled": true,
+                                                            "bounds": {
+                                                              "left": 36,
+                                                              "top": 1454,
+                                                              "right": 1044,
+                                                              "bottom": 1801
+                                                            },
+                                                            "children": [
+                                                              {
+                                                                "class": "android.widget.FrameLayout",
+                                                                "isEnabled": true,
+                                                                "bounds": {
+                                                                  "left": 72,
+                                                                  "top": 1490,
+                                                                  "right": 1008,
+                                                                  "bottom": 1774
+                                                                },
+                                                                "children": [
+                                                                  {
+                                                                    "class": "android.widget.LinearLayout",
+                                                                    "isEnabled": true,
+                                                                    "bounds": {
+                                                                      "left": 72,
+                                                                      "top": 1490,
+                                                                      "right": 1008,
+                                                                      "bottom": 1774
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "class": "android.view.ViewGroup",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                          "left": 72,
+                                                                          "top": 1490,
+                                                                          "right": 1008,
+                                                                          "bottom": 1568
+                                                                        },
+                                                                        "children": [
+                                                                          {
+                                                                            "class": "android.widget.LinearLayout",
+                                                                            "isEnabled": true,
+                                                                            "selected": true,
+                                                                            "bounds": {
+                                                                              "left": 72,
+                                                                              "top": 1490,
+                                                                              "right": 430,
+                                                                              "bottom": 1568
+                                                                            },
+                                                                            "children": [
+                                                                              {
+                                                                                "class": "android.widget.ImageView",
+                                                                                "isEnabled": true,
+                                                                                "selected": true,
+                                                                                "bounds": {
+                                                                                  "left": 90,
+                                                                                  "top": 1511,
+                                                                                  "right": 126,
+                                                                                  "bottom": 1547
+                                                                                }
+                                                                              },
+                                                                              {
+                                                                                "text": "Add a delivery",
+                                                                                "class": "android.widget.TextView",
+                                                                                "isEnabled": true,
+                                                                                "selected": true,
+                                                                                "bounds": {
+                                                                                  "left": 144,
+                                                                                  "top": 1490,
+                                                                                  "right": 430,
+                                                                                  "bottom": 1568
+                                                                                }
+                                                                              }
+                                                                            ]
+                                                                          },
+                                                                          {
+                                                                            "class": "android.widget.LinearLayout",
+                                                                            "isEnabled": true,
+                                                                            "selected": true,
+                                                                            "bounds": {
+                                                                              "left": 448,
+                                                                              "top": 1490,
+                                                                              "right": 660,
+                                                                              "bottom": 1568
+                                                                            },
+                                                                            "children": [
+                                                                              {
+                                                                                "text": "Exclusive",
+                                                                                "class": "android.widget.TextView",
+                                                                                "isEnabled": true,
+                                                                                "selected": true,
+                                                                                "bounds": {
+                                                                                  "left": 448,
+                                                                                  "top": 1490,
+                                                                                  "right": 660,
+                                                                                  "bottom": 1568
+                                                                                }
+                                                                              }
+                                                                            ]
+                                                                          }
+                                                                        ]
+                                                                      },
+                                                                      {
+                                                                        "class": "android.widget.LinearLayout",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                          "left": 72,
+                                                                          "top": 1568,
+                                                                          "right": 398,
+                                                                          "bottom": 1696
+                                                                        },
+                                                                        "children": [
+                                                                          {
+                                                                            "text": "+ $9.50",
+                                                                            "class": "android.widget.TextView",
+                                                                            "isEnabled": true,
+                                                                            "bounds": {
+                                                                              "left": 72,
+                                                                              "top": 1568,
+                                                                              "right": 398,
+                                                                              "bottom": 1696
+                                                                            }
+                                                                          }
+                                                                        ]
+                                                                      },
+                                                                      {
+                                                                        "class": "android.view.ViewGroup",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                          "left": 72,
+                                                                          "top": 1696,
+                                                                          "right": 1008,
+                                                                          "bottom": 1774
+                                                                        },
+                                                                        "children": [
+                                                                          {
+                                                                            "class": "android.widget.LinearLayout",
+                                                                            "isEnabled": true,
+                                                                            "selected": true,
+                                                                            "bounds": {
+                                                                              "left": 72,
+                                                                              "top": 1696,
+                                                                              "right": 511,
+                                                                              "bottom": 1774
+                                                                            },
+                                                                            "children": [
+                                                                              {
+                                                                                "text": "Guaranteed (incl. tip)",
+                                                                                "class": "android.widget.TextView",
+                                                                                "isEnabled": true,
+                                                                                "selected": true,
+                                                                                "bounds": {
+                                                                                  "left": 72,
+                                                                                  "top": 1696,
+                                                                                  "right": 511,
+                                                                                  "bottom": 1774
+                                                                                }
+                                                                              }
+                                                                            ]
+                                                                          }
+                                                                        ]
+                                                                      }
+                                                                    ]
+                                                                  }
+                                                                ]
+                                                              }
+                                                            ]
+                                                          },
+                                                          {
+                                                            "class": "android.widget.ImageView",
+                                                            "isEnabled": true,
+                                                            "bounds": {
+                                                              "left": 36,
+                                                              "top": 1801,
+                                                              "right": 1044,
+                                                              "bottom": 1803
+                                                            }
+                                                          },
+                                                          {
+                                                            "class": "android.widget.FrameLayout",
+                                                            "isEnabled": true,
+                                                            "bounds": {
+                                                              "left": 36,
+                                                              "top": 1803,
+                                                              "right": 1044,
+                                                              "bottom": 1912
+                                                            },
+                                                            "children": [
+                                                              {
+                                                                "class": "android.widget.LinearLayout",
+                                                                "isEnabled": true,
+                                                                "bounds": {
+                                                                  "left": 72,
+                                                                  "top": 1830,
+                                                                  "right": 1008,
+                                                                  "bottom": 1894
+                                                                },
+                                                                "children": [
+                                                                  {
+                                                                    "class": "android.widget.LinearLayout",
+                                                                    "isEnabled": true,
+                                                                    "bounds": {
+                                                                      "left": 72,
+                                                                      "top": 1830,
+                                                                      "right": 605,
+                                                                      "bottom": 1894
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "class": "android.widget.ImageView",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                          "left": 72,
+                                                                          "top": 1835,
+                                                                          "right": 125,
+                                                                          "bottom": 1888
+                                                                        }
+                                                                      },
+                                                                      {
+                                                                        "text": "+ 8 min (+ 0.4 mi) total",
+                                                                        "class": "android.widget.TextView",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                          "left": 143,
+                                                                          "top": 1830,
+                                                                          "right": 605,
+                                                                          "bottom": 1894
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  }
+                                                                ]
+                                                              }
+                                                            ]
+                                                          },
+                                                          {
+                                                            "class": "android.widget.ImageView",
+                                                            "isEnabled": true,
+                                                            "bounds": {
+                                                              "left": 36,
+                                                              "top": 1912,
+                                                              "right": 1044,
+                                                              "bottom": 1914
+                                                            }
+                                                          },
+                                                          {
+                                                            "class": "android.widget.FrameLayout",
+                                                            "isEnabled": true,
+                                                            "bounds": {
+                                                              "left": 36,
+                                                              "top": 1914,
+                                                              "right": 1044,
+                                                              "bottom": 2133
+                                                            },
+                                                            "children": [
+                                                              {
+                                                                "class": "android.widget.LinearLayout",
+                                                                "isEnabled": true,
+                                                                "bounds": {
+                                                                  "left": 72,
+                                                                  "top": 1932,
+                                                                  "right": 1008,
+                                                                  "bottom": 2115
+                                                                },
+                                                                "children": [
+                                                                  {
+                                                                    "class": "android.widget.LinearLayout",
+                                                                    "isEnabled": true,
+                                                                    "bounds": {
+                                                                      "left": 72,
+                                                                      "top": 1932,
+                                                                      "right": 1008,
+                                                                      "bottom": 2115
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "class": "android.widget.LinearLayout",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                          "left": 72,
+                                                                          "top": 1932,
+                                                                          "right": 1008,
+                                                                          "bottom": 2044
+                                                                        },
+                                                                        "children": [
+                                                                          {
+                                                                            "class": "android.widget.ImageView",
+                                                                            "isEnabled": true,
+                                                                            "bounds": {
+                                                                              "left": 72,
+                                                                              "top": 1941,
+                                                                              "right": 125,
+                                                                              "bottom": 1994
+                                                                            }
+                                                                          },
+                                                                          {
+                                                                            "class": "android.widget.LinearLayout",
+                                                                            "isEnabled": true,
+                                                                            "bounds": {
+                                                                              "left": 143,
+                                                                              "top": 1932,
+                                                                              "right": 1008,
+                                                                              "bottom": 2044
+                                                                            },
+                                                                            "children": [
+                                                                              {
+                                                                                "class": "android.widget.LinearLayout",
+                                                                                "isEnabled": true,
+                                                                                "bounds": {
+                                                                                  "left": 143,
+                                                                                  "top": 1932,
+                                                                                  "right": 1008,
+                                                                                  "bottom": 2044
+                                                                                },
+                                                                                "children": [
+                                                                                  {
+                                                                                    "text": "Potbelly Sandwich Works (281 & Encino DT | 496)",
+                                                                                    "class": "android.widget.TextView",
+                                                                                    "isEnabled": true,
+                                                                                    "bounds": {
+                                                                                      "left": 143,
+                                                                                      "top": 1932,
+                                                                                      "right": 1008,
+                                                                                      "bottom": 2044
+                                                                                    }
+                                                                                  }
+                                                                                ]
+                                                                              }
+                                                                            ]
+                                                                          }
+                                                                        ]
+                                                                      },
+                                                                      {
+                                                                        "class": "android.widget.LinearLayout",
+                                                                        "isEnabled": true,
+                                                                        "bounds": {
+                                                                          "left": 72,
+                                                                          "top": 2044,
+                                                                          "right": 1008,
+                                                                          "bottom": 2115
+                                                                        },
+                                                                        "children": [
+                                                                          {
+                                                                            "class": "android.widget.ImageView",
+                                                                            "isEnabled": true,
+                                                                            "bounds": {
+                                                                              "left": 72,
+                                                                              "top": 2053,
+                                                                              "right": 125,
+                                                                              "bottom": 2106
+                                                                            }
+                                                                          },
+                                                                          {
+                                                                            "class": "android.widget.LinearLayout",
+                                                                            "isEnabled": true,
+                                                                            "bounds": {
+                                                                              "left": 143,
+                                                                              "top": 2051,
+                                                                              "right": 1008,
+                                                                              "bottom": 2107
+                                                                            },
+                                                                            "children": [
+                                                                              {
+                                                                                "class": "android.widget.LinearLayout",
+                                                                                "isEnabled": true,
+                                                                                "bounds": {
+                                                                                  "left": 143,
+                                                                                  "top": 2051,
+                                                                                  "right": 904,
+                                                                                  "bottom": 2107
+                                                                                },
+                                                                                "children": [
+                                                                                  {
+                                                                                    "text": "Sample Rd & Example Ln, Sample City",
+                                                                                    "class": "android.widget.TextView",
+                                                                                    "isEnabled": true,
+                                                                                    "bounds": {
+                                                                                      "left": 143,
+                                                                                      "top": 2051,
+                                                                                      "right": 904,
+                                                                                      "bottom": 2107
+                                                                                    }
+                                                                                  }
+                                                                                ]
+                                                                              }
+                                                                            ]
+                                                                          }
+                                                                        ]
+                                                                      }
+                                                                    ]
+                                                                  }
+                                                                ]
+                                                              }
+                                                            ]
+                                                          },
+                                                          {
+                                                            "class": "android.widget.FrameLayout",
+                                                            "isEnabled": true,
+                                                            "bounds": {
+                                                              "left": 72,
+                                                              "top": 2151,
+                                                              "right": 1008,
+                                                              "bottom": 2275
+                                                            },
+                                                            "children": [
+                                                              {
+                                                                "class": "android.widget.Button",
+                                                                "isEnabled": true,
+                                                                "focusable": true,
+                                                                "bounds": {
+                                                                  "left": 72,
+                                                                  "top": 2151,
+                                                                  "right": 1008,
+                                                                  "bottom": 2275
+                                                                }
+                                                              },
+                                                              {
+                                                                "class": "android.view.View",
+                                                                "isEnabled": true,
+                                                                "bounds": {
+                                                                  "left": 72,
+                                                                  "top": 2151,
+                                                                  "right": 1008,
+                                                                  "bottom": 2275
+                                                                }
+                                                              }
+                                                            ]
+                                                          }
+                                                        ]
+                                                      },
+                                                      {
+                                                        "class": "android.widget.Button",
+                                                        "isClickable": true,
+                                                        "focusable": true,
+                                                        "bounds": {
+                                                          "left": 902,
+                                                          "top": 1490,
+                                                          "right": 1008,
+                                                          "bottom": 1596
+                                                        }
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "windowContext": {
+    "windowId": 35060,
+    "windowType": 1,
+    "windowLayer": 0,
+    "isActive": true,
+    "isFocused": true,
+    "totalWindowCount": 5
+  }
+}

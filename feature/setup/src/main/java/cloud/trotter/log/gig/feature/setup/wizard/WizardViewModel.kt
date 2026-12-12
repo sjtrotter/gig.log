@@ -8,6 +8,7 @@ import cloud.trotter.log.gig.core.data.fuel.FuelPriceRepository
 import cloud.trotter.log.gig.core.data.settings.AppPreferencesRepository
 import cloud.trotter.log.gig.core.data.state.AppStateRepository
 import cloud.trotter.log.gig.core.data.strategy.StrategyRepository
+import cloud.trotter.log.gig.core.data.vehicle.ActivateOn
 import cloud.trotter.log.gig.core.data.vehicle.GarageRepository
 import cloud.trotter.log.gig.core.data.vehicle.VehiclesUnreadableException
 import cloud.trotter.log.gig.core.data.vehicle.VehicleRepository
@@ -21,6 +22,7 @@ import cloud.trotter.log.gig.domain.model.vehicle.*
 import cloud.trotter.log.gig.feature.setup.wizard.model.GasPriceSource
 import cloud.trotter.log.gig.feature.setup.wizard.model.SaveFailure
 import cloud.trotter.log.gig.feature.setup.wizard.model.SaveStatus
+import cloud.trotter.log.gig.feature.setup.wizard.model.VehicleSaveChoice
 import cloud.trotter.log.gig.feature.setup.wizard.model.WizardState
 import cloud.trotter.log.gig.feature.setup.wizard.model.WizardStep
 import cloud.trotter.log.gig.feature.setup.wizard.model.toEconomyDraft
@@ -35,6 +37,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -85,6 +88,16 @@ class WizardViewModel @Inject constructor(
     /** The save's outcome (#1473): the completion sheet opens only on [SaveStatus.Saved] or [SaveStatus.Failed]. */
     val saveStatus = _saveStatus.asStateFlow()
 
+    /**
+     * The Garage's active vehicle, live (#1474). With one, the save asks the dasher whether setup updates it or adds
+     * a new vehicle; null on a first run with nothing active, where the save adds one and makes it active.
+     */
+    val activeVehicle: StateFlow<Vehicle?> = garageRepository.garage.map { it.active }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** The vehicle choice of the last save, so a Retry writes the same vehicle. */
+    private var vehicleChoice: VehicleSaveChoice? = null
+
     private var garageDraftLoaded = false
 
     init {
@@ -117,7 +130,7 @@ class WizardViewModel @Inject constructor(
 
             val currentProtectMode = strategyRepository.protectStatsMode.first()
             val currentStrategy =
-                if (currentProtectMode) OfferStrategy.PROTECT_STATUS else OfferStrategy.MANUAL
+                if (currentProtectMode) OfferStrategy.PROTECT_STATUS else OfferStrategy.CHERRY_PICKER
 
             val rules = strategyRepository.scoringRules.first()
             val minPayoutRule = rules.filterIsInstance<ScoringRule.MetricRule>()
@@ -154,8 +167,8 @@ class WizardViewModel @Inject constructor(
                     maxItems = maxItemsRule?.targetValue ?: 15.0f,
 
                     // Personal Economy v2 (#145)
-                    wear = storedEconomy.vehicleInputs?.disclosure?.wear ?: currentState.wear,
-                    fixed = storedEconomy.vehicleInputs?.disclosure?.fixed ?: currentState.fixed,
+                    wear = storedEconomy.wear,
+                    fixed = storedEconomy.fixed,
                     phonePlanTotal = storedEconomy.phonePlanTotal,
                     phonePlanLines = storedEconomy.phonePlanLines,
                     phoneBusinessPercent = storedEconomy.phoneBusinessPercent,
@@ -429,11 +442,17 @@ class WizardViewModel @Inject constructor(
      * Runs the save and reports its outcome in [saveStatus] (#1473). A second call while one runs is ignored. A
      * vehicle failure still writes the targets and costs and reports [SaveFailure.VEHICLE]; any other write that
      * throws reports [SaveFailure.SETTINGS]. A failed save leaves [state] and the vehicle draft as they were, so a
-     * Retry runs the same save: a vehicle the failed try already added is the active vehicle by then, so the retry
-     * updates it instead of adding a second one.
+     * Retry (no [choice]) runs the same save with the last choice: a vehicle the failed try already added is updated
+     * instead of a second one added.
+     *
+     * #1474: with an [activeVehicle], nothing is saved until the dasher has made a [choice]; a first run with none
+     * adds a vehicle and makes it active.
      */
-    fun save() {
+    fun save(choice: VehicleSaveChoice? = null) {
         if (!garageDraftLoaded || _saveStatus.value == SaveStatus.Saving) return
+        val target = choice ?: vehicleChoice
+            ?: if (activeVehicle.value == null) VehicleSaveChoice.AddNew else return
+        vehicleChoice = target
         _saveStatus.value = SaveStatus.Saving
         val finalState = _state.value
         val vehicle = vehicleDraft.state.value
@@ -444,7 +463,7 @@ class WizardViewModel @Inject constructor(
         viewModelScope.launch {
             _saveStatus.value = try {
                 if (!finalState.keepRulesUpToDate) saveRulesChoice(false)
-                val vehicleSaved = saveVehicle(finalState, vehicle)
+                val vehicleSaved = saveVehicle(finalState, vehicle, target)
                 saveSettings(finalState, vehicle)
                 if (vehicleSaved) SaveStatus.Saved else SaveStatus.Failed(SaveFailure.VEHICLE)
             } catch (cancelled: CancellationException) {
@@ -471,19 +490,22 @@ class WizardViewModel @Inject constructor(
         if (_saveStatus.value is SaveStatus.Failed) _saveStatus.value = SaveStatus.Idle
     }
 
-    /** True when the wizard's vehicle was written; a failure is logged by class name only. */
-    private suspend fun saveVehicle(finalState: WizardState, vehicle: VehicleDraftState): Boolean = try {
-        // Capture the save target now; later switches do not redirect this draft.
-        val garage = garageRepository.garage.first()
-        if (!garage.readable) throw VehiclesUnreadableException()
-        val activeVehicle = garage.active
+    /**
+     * True when the wizard's vehicle was written to the vehicle [choice] names; a failure is logged by class name
+     * only. The target is fixed when the save starts, so a switch during it does not redirect this draft.
+     */
+    private suspend fun saveVehicle(
+        finalState: WizardState, vehicle: VehicleDraftState, choice: VehicleSaveChoice,
+    ): Boolean = try {
+        if (!garageRepository.garage.first().readable) throw VehiclesUnreadableException()
         val profile = finalState.toVehicleProfile(vehicle).withGas(fuelType = finalState.fuelType)
-        val previous = activeVehicle?.profile
-        if (previous == null || previous.vehicleType != profile.vehicleType ||
-            previous.year != profile.year || previous.make != profile.make || previous.model != profile.model) {
-            garageRepository.addVehicle(null, System.currentTimeMillis(), profile, activateOn = cloud.trotter.log.gig.core.data.vehicle.ActivateOn.ALWAYS)
-        } else {
-            check(garageRepository.updateProfile(activeVehicle.id, profile))
+        when (choice) {
+            is VehicleSaveChoice.Update -> check(garageRepository.updateProfile(choice.vehicleId, profile))
+            VehicleSaveChoice.AddNew -> {
+                val added = garageRepository.addVehicle(null, System.currentTimeMillis(), profile, ActivateOn.ALWAYS)
+                // A Retry updates the vehicle this save added instead of adding a second one.
+                vehicleChoice = VehicleSaveChoice.Update(added.id)
+            }
         }
         true
     } catch (cancelled: CancellationException) {

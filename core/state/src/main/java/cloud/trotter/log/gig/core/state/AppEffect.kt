@@ -2,6 +2,7 @@ package cloud.trotter.log.gig.core.state
 
 import cloud.trotter.log.gig.domain.action.ActionTrigger
 import cloud.trotter.log.gig.domain.action.RuleAction
+import cloud.trotter.log.gig.domain.action.OfferTapBinding
 import cloud.trotter.log.gig.domain.config.EvidenceCategory
 import cloud.trotter.log.gig.domain.evaluation.OfferEvaluation
 import cloud.trotter.log.gig.domain.model.cards.FlowCardSnapshot
@@ -9,8 +10,10 @@ import cloud.trotter.log.gig.domain.state.AcceptedOfferEconomics
 import cloud.trotter.log.gig.domain.state.Job
 import cloud.trotter.log.gig.domain.state.PendingOffer
 import cloud.trotter.log.gig.domain.state.Platform
+import cloud.trotter.log.gig.domain.model.chat.ChatLineKind
 import cloud.trotter.log.gig.domain.model.chat.ChatPersona
 import cloud.trotter.log.gig.domain.model.event.AppEvent
+import cloud.trotter.log.gig.domain.model.offer.PickupLeg
 import cloud.trotter.log.gig.domain.model.offer.ParsedOffer
 import cloud.trotter.log.gig.domain.pipeline.TimeoutType
 import cloud.trotter.log.gig.domain.pipeline.NodeRef
@@ -81,6 +84,8 @@ sealed class AppEffect {
          * travels WITH the effect instead of being re-derived at the edge.
          */
         val sessionId: String? = null,
+        /** What the line says, so a reader drops by kind and never matches [text] (#1351). */
+        val kind: ChatLineKind = ChatLineKind.NOTE,
     ) : AppEffect() {
         override val effectKey: String? get() =
             dedupeScope?.let { "bubble:$it:${persona.id}:${text.hashCode()}" }
@@ -138,8 +143,9 @@ sealed class AppEffect {
          * #1054 round 4, by every region-timer arm in `ModeEffects.diffDeadlineTimer`: a stepper
          * deadline IS a wall-clock instant (`obs.timestamp` is stamped from
          * `System.currentTimeMillis()` at capture), so handing it over makes a tail-REPLAYED arm
-         * land on time instead of a full window late. `OFFER_EXPIRY` and `SETTLE_UI` do not yet —
-         * they stay on #1076.
+         * land on time instead of a full window late. The `OFFER_EXPIRY` and `SETTLE_UI` arms carry
+         * it too since #1076, so every arm the state machine emits sets it (a settle arm is still
+         * never replayed: the journal stores no screen targets).
          */
         val deadlineMs: Long? = null,
     ) : AppEffect()
@@ -155,10 +161,20 @@ sealed class AppEffect {
         val platform: Platform? = null,
     ) : AppEffect()
 
-    data object StartOdometer : AppEffect()
-    data object StopOdometer : AppEffect()
-    data object PauseOdometer : AppEffect()   // pause GPS while stationary; session total preserved
-    data object ResumeOdometer : AppEffect()  // resume GPS after stationary pause
+    /**
+     * #1056: look at [platform]'s screen again. Emitted when a session comes back Online on the SAME
+     * session (a confirmed resume out of Paused, or an Offline-to-Online heal of a graced offline). The
+     * frame gate drops a screen identical to the last admitted one, so without this an unchanged idle pill
+     * never reaches the machine after a timer-confirmed resume, and a running total parked before the
+     * pause, re-based UNCONFIRMED, can never get the fresh sighting that confirms it (#1055 H1).
+     *
+     * [after] is the resume edge's `obs.timestamp`, the instant the park was re-based to (`since`): only a frame
+     * read strictly after it may spend the re-admission, the same strict test the park's confirmation uses.
+     *
+     * Unkeyed: repeating it costs one extra admitted frame. External, so a recovery replay skips it: the
+     * restarted process's gate is empty anyway.
+     */
+    data class ReadmitScreen(val platform: Platform, val after: Long) : AppEffect()
 
     /**
      * #556: a Shop & Deliver pickup just completed — fold its measured pace ([itemsShopped] over
@@ -204,6 +220,23 @@ sealed class AppEffect {
         val parsedOffer: ParsedOffer,
         val offerHash: String,
         val platform: Platform,
+        /**
+         * #1729: the offer's store leg, set exactly when its rule declares `distanceBasis: "delivery_leg"`. The edge
+         * resolves the trip distance from it (a bounded wait and a lookup); null resolves to the parsed miles at once.
+         */
+        val pickupLeg: PickupLeg? = null,
+        /** #1729: the presentation that asked; a result that waited lands only on it (`ObservationPayload.EvaluationResult`). */
+        val instanceKey: String? = null,
+        /**
+         * #1729: the same presentation's frame that first showed the store's address. It hands that address to the
+         * evaluation already waiting for it and is never evaluated on its own; the engine drops it otherwise.
+         */
+        val addressRefresh: Boolean = false,
+        /**
+         * #1773: the one retry for a presentation whose request died with the process. A full evaluation, but its store
+         * leg comes from the in-memory cache only (no lookup is sent); without one, the parsed miles.
+         */
+        val recoveryRetry: Boolean = false,
     ) : AppEffect()
 
     /**
@@ -294,6 +327,11 @@ sealed class AppEffect {
      * AUTOMATION fire must be covered by a granted capability at the engine's
      * consent gate, while a USER fire is its own consent (#417); integrity
      * checks (tier, package, label, throttle) apply to both.
+     *
+     * [offer] (#1239) is the offer an offer-control tap ([RuleAction.actsOnOffer]) was armed for:
+     * its hash, presentation key, presentation instance and evaluation version. An AUTOMATION fire
+     * of such an action is refused when it is null or no longer the platform's live presented
+     * offer at dispatch. A USER fire carries it but is not gated on it.
      */
     data class PerformRuleAction(
         val action: RuleAction,
@@ -301,6 +339,7 @@ sealed class AppEffect {
         val targetRef: NodeRef,
         val sourceRuleId: String?,
         val trigger: ActionTrigger,
+        val offer: OfferTapBinding? = null,
     ) : AppEffect()
 
     /**

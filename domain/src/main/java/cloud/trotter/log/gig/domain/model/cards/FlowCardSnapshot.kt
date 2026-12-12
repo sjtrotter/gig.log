@@ -1,5 +1,6 @@
 package cloud.trotter.log.gig.domain.model.cards
 
+import cloud.trotter.log.gig.domain.evaluation.evaluatedMiles
 import cloud.trotter.log.gig.domain.evaluation.OfferEvaluation
 import cloud.trotter.log.gig.domain.evaluation.OfferQuality
 import cloud.trotter.log.gig.domain.evaluation.scoredFor
@@ -127,7 +128,8 @@ sealed class FlowCardSnapshot {
                     payAmount = parsedOffer.payAmount,
                     quoteBasis = parsedOffer.quoteBasis,
                     incrementalMinutes = parsedOffer.timeToCompleteMinutes.takeIf { parsedOffer.quoteBasis == OfferQuoteBasis.INCREMENTAL },
-                    distanceMiles = parsedOffer.distanceMiles,
+                    // #1729: the evaluation's miles when it measured them (a delivery-leg offer's include the store).
+                    distanceMiles = parsedOffer.evaluatedMiles(evaluation),
                     itemCount = parsedOffer.itemCount,
                     // #882: the display-store SSOT, not the raw per-order names — on an Uber
                     // multi-order card the per-order name is the type chip ("Delivery (2)") held

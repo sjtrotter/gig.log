@@ -2,8 +2,26 @@ package cloud.trotter.log.gig.replay
 
 import cloud.trotter.log.gig.core.database.analytics.AnalyticsProjectionStateEntity
 import cloud.trotter.log.gig.core.state.AppEffect
+import cloud.trotter.log.gig.core.state.OdometerReader
+import cloud.trotter.log.gig.domain.capture.ReplayMetadata
+import cloud.trotter.log.gig.domain.location.StoreLegLookup
+import cloud.trotter.log.gig.domain.location.StoreLegOutcome
+import cloud.trotter.log.gig.domain.location.StoreLegResult
+import cloud.trotter.log.gig.domain.model.event.AppEventCodec
 import cloud.trotter.log.gig.domain.model.event.AppEventType
+import cloud.trotter.log.gig.domain.model.event.payload.SessionStopPayload
+import cloud.trotter.log.gig.domain.model.offer.OfferScope
+import cloud.trotter.log.gig.domain.model.offer.ParsedOffer
+import cloud.trotter.log.gig.domain.model.offer.PickupAddress
+import cloud.trotter.log.gig.domain.model.offer.PickupLeg
+import cloud.trotter.log.gig.domain.model.order.OrderType
+import cloud.trotter.log.gig.domain.model.order.ParsedOrder
+import cloud.trotter.log.gig.domain.pipeline.Observation
 import cloud.trotter.log.gig.domain.state.DestructiveKind
+import cloud.trotter.log.gig.domain.state.Flow
+import cloud.trotter.log.gig.domain.state.Mode
+import cloud.trotter.log.gig.domain.state.OdometerWitness
+import cloud.trotter.log.gig.domain.state.ParsedFields
 import cloud.trotter.log.gig.domain.state.PlatformRegion
 import cloud.trotter.log.gig.domain.state.Platform
 import cloud.trotter.log.gig.test.util.DoorDashFullDashJourney
@@ -14,7 +32,11 @@ import cloud.trotter.log.gig.test.util.DoorDashFullDashJourney.RECEIPT_EXPANDED_
 import cloud.trotter.log.gig.test.util.E2ESessionReplay
 import cloud.trotter.log.gig.test.util.ReplayApplication
 import cloud.trotter.log.gig.test.util.ReplayEdges
+import cloud.trotter.log.gig.ui.bubble.BubbleManager
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -53,6 +75,12 @@ import java.io.File
  * are not run again: the offer is spoken once across both processes and the accept is not
  * re-clicked. (A physical effect itself cannot be made exactly-once across a crash; what is pinned
  * is that recovery never re-issues one.)
+ *
+ * #1708 adds an Uber shift ended late after a silence: the mileage cutoff it records is the journaled reading of its
+ * last online screen, which the restart replays and never samples again.
+ *
+ * #1773 adds a cut in an Instacart batch (synthesized recognizer output, no field text) while its store-leg evaluation
+ * waits at the edge: the restored offer is evaluated exactly once, by the retry its first card frame asks for.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = ReplayApplication::class)
@@ -162,6 +190,187 @@ class CrashRestartE2ETest {
         )
     }
 
+    @Test
+    fun `pendingStoreLegEvaluationRecoversOnce - a crash while the store leg is looked up evaluates the restored offer once`() {
+        storeLegCrash(severPresentation = false) { cut ->
+            assertEquals("the original request reached the lookup and was still waiting", listOf(ADDRESS), cut.firstLookup.asked)
+        }
+    }
+
+    @Test
+    fun `a crash before the evaluation request ran is not evaluated by the replay, only by the retry`() {
+        storeLegCrash(severPresentation = true) { cut ->
+            assertTrue("the request died in the queue", cut.firstLookup.asked.isEmpty())
+            assertTrue(
+                "non-vacuous: the tail replay re-issued the request (recovering)",
+                cut.second.executor.trace.any { it.recovering && it.effect is AppEffect.EvaluateOffer },
+            )
+        }
+    }
+
+    @Test
+    fun `staleMileageWitnessSurvivesRestart - a stale shift's cutoff is the journaled reading, never a replay sample`() {
+        val durable = ReplayEdges.DurableStores(File(tmp.root, "stale-miles.db"))
+        var liveMiles = 100.0
+        val first = E2ESessionReplay(app, UBER_START_MS, durable, odometerReader = OdometerReader { liveMiles })
+        var second: E2ESessionReplay? = null
+        try {
+            first.start()
+            first.observe(uber(UBER_START_MS + 1_000L, Mode.Online))
+            liveMiles = 110.0
+            first.observe(uber(UBER_LAST_ONLINE_MS, Mode.Online))
+            val shift = checkNotNull(uberRegion(first).session) { "the Uber shift started\n${first.trace()}" }
+            assertEquals(OdometerWitness(UBER_LAST_ONLINE_MS, 110.0), uberRegion(first).lastOnlineEvidence)
+            first.advanceTo(UBER_LAST_ONLINE_MS + 60_000L)
+            first.crash()
+
+            var reads = 0
+            val restarted = E2ESessionReplay(
+                app, UBER_RESTART_MS, durable, odometerReader = OdometerReader { reads++; 999.0 },
+            ).also { second = it }
+            restarted.start()
+            assertEquals("the restore replayed the journal without sampling the live odometer", 0, reads)
+            assertEquals(
+                "the restored shift's evidence is the journaled reading",
+                OdometerWitness(UBER_LAST_ONLINE_MS, 110.0), uberRegion(restarted).lastOnlineEvidence,
+            )
+
+            restarted.observe(uber(UBER_OFFLINE_MS, Mode.Offline))
+            assertEquals("the live frame is read once", 1, reads)
+            restarted.advanceTo(UBER_OFFLINE_MS + 15_000L)
+            restarted.drain()
+            assertNull("the stale end committed\n${restarted.trace()}", uberRegion(restarted).session)
+
+            val stop = restarted.rows("SELECT eventPayload FROM app_events WHERE eventType = 'DASH_STOP'").single()
+                .let { AppEventCodec.decodePayload(AppEventType.DASH_STOP, it.getValue("eventPayload")!!) as SessionStopPayload }
+            assertEquals(shift.sessionId, stop.sessionId)
+            assertEquals("the end is the offline frame", UBER_OFFLINE_MS, stop.endedAt)
+            assertEquals(OdometerWitness(UBER_LAST_ONLINE_MS, 110.0), stop.mileageCutoff)
+            val endpoint = restarted.rows("SELECT lastOdometer FROM session_records WHERE sessionId = '${shift.sessionId}'")
+                .single().getValue("lastOdometer")!!.toDouble()
+            assertEquals("the shift's miles end at the cutoff, not the 999 read after the restart", 110.0, endpoint, 1e-9)
+        } finally {
+            (second ?: first).close()
+        }
+    }
+
+    /** An Uber idle screen ("Finding trips" online, the offline home offline), synthesized recognizer output. */
+    private fun uber(at: Long, hint: Mode) = Observation.Screen(
+        timestamp = at, captureId = null, ruleId = "${Platform.Uber.wire}.screen.synthetic",
+        metadata = ReplayMetadata.EMPTY, flow = Flow.Idle, modeHint = hint, parsed = ParsedFields.None,
+    )
+
+    private fun uberRegion(replay: E2ESessionReplay): PlatformRegion =
+        replay.manager.state.value.regions.platforms.getValue(Platform.Uber)
+
+    /** The store lookup the engine asks: [leg] never answers, and the cache holds nothing (a cold process). */
+    private class HeldLookup : StoreLegLookup {
+        override val enabled = MutableStateFlow(true)
+        override val available = true
+        val asked = mutableListOf<PickupAddress>()
+        val warmed = mutableListOf<PickupAddress>()
+        val cacheReads = mutableListOf<PickupAddress>()
+        private val never = CompletableDeferred<StoreLegResult>()
+
+        override suspend fun leg(address: PickupAddress, budgetMs: Long): StoreLegResult {
+            asked += address
+            return never.await()
+        }
+
+        override fun warm(address: PickupAddress) {
+            warmed += address
+        }
+
+        override suspend fun cachedLeg(address: PickupAddress): StoreLegResult {
+            cacheReads += address
+            return StoreLegResult(StoreLegOutcome.NOT_CACHED)
+        }
+    }
+
+    private class StoreLegCut(val second: E2ESessionReplay, val firstLookup: HeldLookup)
+
+    /**
+     * An Instacart batch is presented and the process dies [CRASH_MS] while its evaluation waits at the edge (or, with
+     * [severPresentation], before the engine ran any of the presentation's effects). The relaunched app restores, the
+     * same card is shown again with no reopen, and it is evaluated exactly once: one evaluation landed, one received
+     * row, one chat line, one spoken read and the heads-up, all on the original presentation.
+     */
+    private fun storeLegCrash(severPresentation: Boolean, beforeChecks: (StoreLegCut) -> Unit) {
+        val durable = ReplayEdges.DurableStores(File(tmp.root, "store-leg.db"))
+        val firstLookup = HeldLookup()
+        val first = E2ESessionReplay(app, IC_START_MS, durable, storeLegLookup = firstLookup)
+        var second: E2ESessionReplay? = null
+        try {
+            first.start()
+            first.observe(instacart(IC_START_MS + 1_000L, Flow.Idle))
+            assertTrue("the shift start is snapshotted, so the restart replays the batch over it", first.rowCount("app_state_snapshots") > 0)
+            first.executor.severed = severPresentation
+            first.observe(batchCard(CARD_MS))
+            first.advanceTo(CRASH_MS)
+            val before = checkNotNull(ic(first).presentedOffer()) { "the batch is presented\n${first.trace()}" }
+            assertNull("no evaluation before the crash", before.evaluation)
+            first.crash()
+
+            val secondLookup = HeldLookup()
+            val restarted = E2ESessionReplay(app, RESTART_MS, durable, storeLegLookup = secondLookup).also { it.start() }
+            second = restarted
+            beforeChecks(StoreLegCut(restarted, firstLookup))
+            val restored = checkNotNull(ic(restarted).presentedOffer()) { "the restore kept the batch\n${restarted.trace()}" }
+            assertNull(restored.evaluation)
+            assertFalse("its request died with the process", restored.evaluationRequested)
+
+            restarted.observe(batchCard(RESTART_MS + 1_000L))
+            restarted.advanceTo(RESTART_MS + 5_000L)
+            restarted.observe(batchCard(RESTART_MS + 5_500L))
+            restarted.advanceTo(RESTART_MS + 9_000L)
+
+            val offer = checkNotNull(ic(restarted).presentedOffer()) { restarted.trace() }
+            assertEquals("the original presentation", before.instanceKey, offer.instanceKey)
+            assertEquals(CARD_MS, offer.presentedAt)
+            assertEquals("a cold start has no cached leg: the parsed miles", 3.4, offer.evaluation!!.distanceMiles, 1e-9)
+
+            val live = restarted.executor.trace.filter { !it.recovering }.map { it.effect }.filterIsInstance<AppEffect.EvaluateOffer>()
+            assertEquals("one request after the restart, the retry: ${restarted.trace()}", 1, live.size)
+            assertTrue(live.single().recoveryRetry)
+            assertEquals("the retry read the cache once", listOf(ADDRESS), secondLookup.cacheReads)
+            assertTrue("and sent nothing", secondLookup.asked.isEmpty() && secondLookup.warmed.isEmpty())
+            assertEquals(
+                "one evaluation landed across both processes", 1,
+                restarted.rows(
+                    "SELECT sequenceId FROM observations WHERE pipelineId = 'internal.loopback' AND payloadJson LIKE '%offer_evaluated%'",
+                ).size,
+            )
+            assertEquals("one received row", 1, restarted.eventTypes().count { it == AppEventType.OFFER_RECEIVED.name })
+            assertEquals("spoken once", 1, first.tts.spoken.size + restarted.tts.spoken.size)
+            assertEquals("one chat line", 1, restarted.bubble.calls("postOfferChat").size)
+            assertTrue("the heads-up is up", BubbleManager.offerNotificationId(BATCH_HASH) in restarted.activeNotificationIds())
+        } finally {
+            (second ?: first).close()
+        }
+    }
+
+    private fun instacart(at: Long, flow: Flow, parsed: ParsedFields = ParsedFields.None, rule: String = "synthetic") =
+        Observation.Screen(
+            timestamp = at, captureId = null, ruleId = "${Platform.Instacart.wire}.screen.$rule",
+            metadata = ReplayMetadata.EMPTY, flow = flow, modeHint = Mode.Online, parsed = parsed,
+        )
+
+    private fun batchCard(at: Long) = instacart(
+        at, Flow.OfferPresented,
+        ParsedFields.OfferFields(
+            parsedOffer = ParsedOffer(
+                offerHash = BATCH_HASH, offerScope = OfferScope.STANDALONE, payAmount = 12.05, distanceMiles = 3.4,
+                timeToCompleteMinutes = 35L,
+                orders = listOf(ParsedOrder(0, OrderType.PICKUP, "Store A", 1, false, emptySet())),
+            ),
+            pickupLeg = PickupLeg(ADDRESS),
+        ),
+        rule = "batch_offer",
+    )
+
+    private fun ic(replay: E2ESessionReplay): PlatformRegion =
+        replay.manager.state.value.regions.platforms.getValue(Platform.Instacart)
+
     // ── The driver ──────────────────────────────────────────────────────────────────────────────
 
     /**
@@ -232,11 +441,12 @@ class CrashRestartE2ETest {
                 restarted.executor.trace.none { it.recovering && it.effect is AppEffect.PerformRuleAction },
             )
 
-            // The odometer: re-established for the live dash after the restore, shut down at its end.
-            assertTrue(
-                "the first live observation after the restore restarted GPS for the live dash",
-                restarted.executor.trace.any { !it.recovering && it.effect is AppEffect.StartOdometer },
-            )
+            // The odometer (#917): driven by the restored state itself, never by the replayed history, and shut down at
+            // the dash's end.
+            val restored = restarted.odometerInstalls.filter { (_, isRestore) -> isRestore }
+            assertEquals("the odometer saw the restored state once and no replayed step", 1, restored.size)
+            assertTrue("…first, before any live observation", restarted.odometerInstalls.first().second)
+            assertTrue("…with the live dash in it", restored.single().first.liveSessionIds.isNotEmpty())
             assertTrue("GPS produced fixes after the restart", restarted.location.fixesEmitted > 0)
             assertEquals("…and nothing collects GPS after the dash ended", 0, restarted.location.activeCollectors)
 
@@ -331,5 +541,21 @@ class CrashRestartE2ETest {
 
         /** [baseline], once per JVM. */
         var baselineCache: Outcome? = null
+
+        const val UBER_START_MS = 1_795_000_000_000L
+        const val UBER_LAST_ONLINE_MS = UBER_START_MS + 60_000L
+
+        /** Restarted 31 min into the silence; the offline home lands past Uber's 30-min stale threshold. */
+        const val UBER_RESTART_MS = UBER_LAST_ONLINE_MS + 31 * 60_000L
+        const val UBER_OFFLINE_MS = UBER_RESTART_MS + 10_000L
+
+        const val IC_START_MS = 1_790_000_000_000L
+        const val CARD_MS = IC_START_MS + 30_000L
+
+        /** Inside the store leg's wait: the lookup was asked and has not answered. */
+        const val CRASH_MS = CARD_MS + 1_000L
+        const val RESTART_MS = CARD_MS + 5_000L
+        const val BATCH_HASH = "batch-a"
+        val ADDRESS = PickupAddress.parse("300 Sample St")!!
     }
 }

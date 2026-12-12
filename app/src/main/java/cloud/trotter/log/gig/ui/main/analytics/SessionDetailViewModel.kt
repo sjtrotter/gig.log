@@ -11,6 +11,7 @@ import cloud.trotter.log.gig.core.data.analytics.ShiftTimelineRepository
 import cloud.trotter.log.gig.domain.analytics.checks.ShiftChecks
 import cloud.trotter.log.gig.domain.analytics.receipts.ReceiptMatchPlan
 import cloud.trotter.log.gig.domain.analytics.receipts.ShiftReceipts
+import cloud.trotter.log.gig.domain.analytics.timeline.OfferTiePlan
 import cloud.trotter.log.gig.ui.main.navigation.Screen
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Clock
@@ -313,6 +314,34 @@ class SessionDetailViewModel @Inject constructor(
             } catch (e: Exception) {
                 // P7: ids only.
                 Timber.tag(TAG).w(e, "undoReceiptMatch rejected for match %s", matchCommandId)
+            }
+        }
+    }
+
+    /** #1606: the dasher's Confirm on "Which offer was this delivery from?": the plan exactly as the sheet showed it. */
+    fun confirmOfferTie(plan: OfferTiePlan) {
+        viewModelScope.launch {
+            try {
+                correctionRepository.answerOfferTie(sessionId, plan)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // P7: ids only.
+                Timber.tag(TAG).w(e, "confirmOfferTie rejected for offer seq %d", plan.offerEventSequenceId)
+            }
+        }
+    }
+
+    /** #1606: Undo offer choice on the job sheet. */
+    fun undoOfferTie(jobId: String, offerEventSequenceId: Long) {
+        viewModelScope.launch {
+            try {
+                correctionRepository.undoOfferTie(sessionId, jobId, offerEventSequenceId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // P7: ids only.
+                Timber.tag(TAG).w(e, "undoOfferTie rejected for offer seq %d", offerEventSequenceId)
             }
         }
     }

@@ -108,10 +108,6 @@ class TransitionPolicy @Inject constructor(
     fun acceptGraceMs(platform: Platform): Long =
         graceConfig.forPlatform(platform).acceptGraceMs
 
-    /** #1119 S2: how recent a confirm-sheet sighting demotes a leaving offer on [platform] — [GraceConfig.declineSheetWindowMs]. */
-    fun declineSheetWindowMs(platform: Platform): Long =
-        graceConfig.forPlatform(platform).declineSheetWindowMs
-
     /** #1119 S2: the countdown slack inside which a leave reads as an expiry on [platform] — [GraceConfig.countdownExpirySlackMs]. */
     fun countdownExpirySlackMs(platform: Platform): Long =
         graceConfig.forPlatform(platform).countdownExpirySlackMs

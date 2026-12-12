@@ -32,6 +32,11 @@ data class TimelineOffer(
     val unassignedAt: Long? = null,
     /** #1119 S2: the jobs this offer tied on at its store (`offer_records.ambiguousJobIds`); empty when none. */
     val ambiguousJobIds: List<String> = emptyList(),
+    /**
+     * #1606: the outcome of the row's own source closing event. It differs from [outcome] only after a dasher's tie
+     * answer rewrote the row, so it is the answer's provenance ([OfferTie.answers]). Null when not read.
+     */
+    val sourceOutcome: OfferOutcome? = null,
 )
 
 /** One confirmed pickup of the shift. */

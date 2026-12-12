@@ -65,6 +65,20 @@ the re-based window is the fire itself, committing a figure nothing was on scree
 agreeing read clears the flag without extending the deadline; a different value replaces the park.
 **An equal-value read on a DIFFERENT surface RE-PARKS there** (the keep arm requires
 `flow == pend.flow`), since inheriting the old surface leaves the park owned by a screen that had left.
+**The resume re-admits the screen (#1056).** `FrameGate` drops the unchanged pill behind a timer-confirmed
+resume, so the fresh read that confirms a re-based park never came, and a figure first seen while Paused stayed stale
+until the pill changed. `ModeEffects.diffMode` now emits `AppEffect.ReadmitScreen(platform)` on every non-Online →
+Online edge that keeps the SAME session (a Paused resume, an Offline-to-Online heal), outside any `MODE_TO_ONLINE`
+override; a fresh session needs none because its start clears every park. `SideEffectEngine` routes it to the
+accessibility pipeline's gate (see 01-sensor-pipelines). It is unkeyed and external, so a recovery replay skips it,
+which is safe because a restarted process starts with an empty gate. The pipeline marks its gate and re-reads the
+window, so a frame dropped while the effect was queued is recovered (01-sensor-pipelines). The re-read is the sighting
+#1055 H1 asks for; nothing commits without it (`ResumeReadmissionTest`). **Only a sighting READ after the re-base
+confirms:** the agreeing arm of `settleSessionPay` leaves an unconfirmed park untouched when the read's `seenAt()`
+(`Observation.Screen.acquiredAt`, else `timestamp`) is at or before `since`. Read time, not classification time, because
+a tree read before the resume can be classified after it; at-or-before, so the frame that itself commits a resume never
+confirms (the re-read its `ReadmitScreen` requests does). `acquiredAt` is journalled (`InternalObsPayload`), so a replay
+decides as the live run did.
 **(b) BOTH feeds go through the gate** — the on-dash pill (`IdleFields.sessionPay`) and the receipt's
 "This dash so far" (`PostTaskFields.sessionEarnings`), read off the SAME wheel via
 `parseGlyphCurrency`; for the settled re-render to be admittable at all, `PostTaskFields.dedupeHash`
@@ -147,7 +161,8 @@ contradicting read on the expiring frame supersede it. **There is no re-arm logi
 rounds 1–3's early-wake re-arm, equality carve-out and its `(type, platform)` narrowing were four
 patches on one substitution of coincidence for identity, and all four are deleted. The arms also
 carry `deadlineMs`, so a tail-REPLAYED arm lands on time instead of a full window late
-(`OFFER_EXPIRY`/`SETTLE_UI` do not yet — #1076), and the pause-safety net joined the shared diff as
+(the `OFFER_EXPIRY` and `SETTLE_UI` arms carry it too since #1076; the offer's is re-armed by recovery instead,
+and a settle arm is never replayed, see the recovery paragraph), and the pause-safety net joined the shared diff as
 the fourth region timer (see the recovery paragraph).
 **(f) a contradicting read on the expiring frame supersedes the park** it contradicts, rather than
 committing the stale figure and re-parking the fresh one.
@@ -224,7 +239,15 @@ first. **`PendingDestructive.servedFrom` is what makes that re-base a FIXED POIN
 re-base moves the deadline but not `AppState.timestamp`, so without a second anchor a restart before
 any new observation handed the whole elapsed dead time back as fresh window — a 2.5 s grace restored
 twice became 193 500 ms, and a crash loop stretched it without bound. Idempotence is what makes a crash LOOP safe — each restart
-serves the same remaining window — but the hygiene runs exactly **once** per restore (round 6):
+serves the same remaining window — **and under a wall-clock rollback it takes a third anchor
+(#1083):** `PendingDestructive.servedLastSeen` records the `lastSeen` a restore already counted, and observation time
+counts only past both it and `servedFrom`. A restore at 90 000 over a last observation at 102 000 sets
+`servedFrom` behind `lastSeen`; without the third anchor a second restart with no observation in between
+measured that gap as observed window and committed at once. Clamping `observed` at the deadline (the
+issue's other option) does not fix it: `min(102 000, 98 000) − 90 000` still spends the whole window.
+The stated cost: after such a restore, live observation time stamped before the old `lastSeen` is not
+counted, so the window served can be that much longer, never shorter. A snapshot from before the field
+decodes it null and keeps the old arithmetic. The hygiene runs exactly **once** per restore (round 6):
 `finishRestore` checkpoints and installs the SAME state. Round 5 ran it twice so the served window
 would start at the live boundary, which made the durable base describe a different deadline from the
 one the process was running, and an observation that was a no-op live then COMMITTED when the next
@@ -235,9 +258,28 @@ and stamps `PendingDestructive.windowFrom` with the MOVING observation, so the h
 a stale `servedFrom` sits in the new deadline's future, and `since` — the historical arm instant #732
 stamps the commit at — can be AHEAD of a tighten that landed behind it, both computing zero remaining
 for a window that was never served.
-`AppState.pendingDeadlineTimers()` then **re-arms** exactly two things: that grace, and the
+`AppState.pendingDeadlineTimers()` then **re-arms** that grace, the store-less hold, the
 **pause-safety net** at the platform's own deadline, AS-IS with dead time included (it is the
-platform's countdown on the platform's clock). That net is state now — `PlatformRegion.pauseSafetyDeadline`,
+platform's countdown on the platform's clock), and **the presented offer's `OFFER_EXPIRY`** (#1076)
+at the instant the live arm used (`PendingOffer.expiryDeadline`: the card's countdown end, else
+`presentedAt` + the 120 s TTL), with the presentation's `OfferExpiry` identity. The card's countdown is
+the platform's too, so a card PAST that instant at the restore timed out while the process was dead:
+the hygiene pools it `via EXPIRY_TIMER` at its own deadline, exactly as its fire would have
+(`OfferPool.pooling`, shared with `leavePresentation`), and it then links only to work at its store or
+ends `OFFER_NOT_TAKEN` at the shift end — one outcome per instance. That is decided on the installed
+state, not left to a 1 ms timer fire, because live events buffered during the restore are processed
+before any fire: an accept click among them would latch onto a card long gone from the platform, and
+the next task frame would consume it as an accepted survivor at any store (the phantom accept). A
+buffered refresh of that same card (same hash or presentation key) stamped at or before its deadline
+is then ignored by `pushOrReplaceOffer` (`expiredBefore`, keyed on the card's own `expiryDeadline()`),
+so it cannot mint the card again with a fresh expiry; a frame stamped after it is a real
+re-presentation. The guard applies ONLY to an entry the hygiene pooled (`PooledOffer.restoredAt` set):
+a card pooled by a live expiry is never guarded, because a late fire or a wall-clock rollback can put a
+genuine re-presentation before the deadline. Accepted residual (single-user alpha): the `restoredAt` marker survives snapshots and later restarts, so after a wall-clock rollback below a restored card's old deadline a fresh presentation matching its hash or presentation key is dropped (no evaluation, no notification) until timestamps pass that deadline or the entry leaves the pool; later work still meets the pool's ordinary matching. A card
+a click already decided (a committed decline, an accept latch) keeps its decision and its re-armed
+timer, whose immediate fire resolves it through the ordinary expiry. The issue's other framing (a task
+frame stamping `acceptedAt` on the stale card through destination inference) no longer exists: #1119
+retired that inference, and a card that leaves without a click is pooled. That net is state now — `PlatformRegion.pauseSafetyDeadline`,
 stamped by `applyModeTransition` into Paused and cleared on the way out, armed/cancelled by
 `EffectMap.diffPauseSafetyTimer` like the other three region timers — because before round 4 its
 deadline lived ONLY in the engine's in-memory timer map, so a restore into Paused had no timer of any
@@ -277,16 +319,36 @@ before its reconstructed deadline and is refused, losing that terminal transitio
 be recovered across a wall-clock discontinuity, and the exposure is one process lifetime (the journal
 tail is 48 h; every arm from this build's first run carries an id); and "payload-less means
 pre-round-5" is not strictly true, since the rule-driven timer API can emit a payload-less fire of any
-type (no checked-in rule does so for safety — a provenance residual on #1076). `initialize()` awaits the merge collector's SUBSCRIPTION before
+type (no checked-in rule does so for safety — an open provenance residual, proposed separately from
+#1076). `initialize()` awaits the merge collector's SUBSCRIPTION before
 `restoreState`, because `engine.events` is a `replay = 0` `SharedFlow` and an already-elapsed re-arm
 fires at once — emitted with no subscriber it would be dropped silently. Everything goes out on the
 LIVE path (`recovering = false`) before `_state.value` is set, `durationMs` is the bare 1 ms floor
 (`deadlineMs` is the authority), and one counts-only INFO line reports the re-arms
-(`Recovery re-armed N grace timers`, tag `StateMachine`). Known gaps left open, tracked as **#1076**:
-a tail-replayed `OFFER_EXPIRY` / `SETTLE_UI` still fires late and a restored pending offer gets no
-fresh `OFFER_EXPIRY`. (The third listed gap — "the Offline arm can overwrite a standing
-`TASK_RETIRE` with `SESSION_END`" — is CLOSED by #1078's absorb rule below; the re-based grace
-carries `absorbedRetireSince` across recovery, pinned by `StateManagerV2RecoveryHygieneTest`.)
+(`Recovery re-armed N timers`, tag `StateMachine`); each restored card timed out by the hygiene logs
+one INFO line with its hash. `OFFER_EXPIRY` is a `TimeoutType.REGION_TIMERS` member since #1076, so the
+replay skips its arms and the reconcile is its sole armer. **An offer evaluation in flight is re-asked, not
+replayed** (#1773): the replay runs no `EvaluateOffer`, the hygiene marks a presented offer with no evaluation
+unrequested, and its first card frame after the restore asks once (see "The store leg in the state layer").
+**Deferred-action recovery is still not
+supported:** a `SETTLE_UI` tap (expand earnings, confirm decline) lives only in its timer's payload, and
+`ObservationJournal` stores no screen targets, so the tail replay cannot re-emit its arm and nothing
+re-arms it; a tap pending at the crash is lost and the dasher taps by hand. Its arm carries `deadlineMs`
+since #1076 only so a live arm queued behind other effects does not stretch the wait.
+(The Offline arm's overwrite of a standing `TASK_RETIRE`
+with `SESSION_END`, once listed beside these gaps, is CLOSED by #1078's absorb rule below; the re-based
+grace carries `absorbedRetireSince` across recovery, pinned by `StateManagerV2RecoveryHygieneTest`.)
+
+**The odometer follows installed states, not effects (#917).** `StateManagerV2` hands
+`OdometerArbiter.demand(state)` (the live session ids and whether GPS should run: any live session moving → on,
+every live session parked at an arrived task → paused, none → off; paused and grace-window sessions are live) to
+`OdometerControl.onStateInstalled` right after each live `_state.value` write, before the step's effects are
+enqueued, and for the restored state in `finishRestore` (`restored = true`), never for a replayed tail step. The
+restored demand is taken from the folded state and handed over BEFORE the `awaitProcessed` drain barrier, so a
+worker wedged during the replay cannot keep a live shift's GPS off; the cleaned state's demand follows only if the
+hygiene changed it. No live demand can overtake it: the event loop starts after the restore returns. The level replaces the #438 B5 edge diff (`diffCrossPlatform`) and the first-live-observation recovery
+reconcile (`recoveryReconcilePending`), both removed with the four odometer effects. The call never suspends; the
+`:app` implementation queues each distinct demand on its own worker (§4).
 
 **A shift ended by hand (#1533).** When recognition misses a shift's end, the dasher ends it from Home's
 end-shift sheet. The sheet dispatches `Observation.UiInput(action = end_shift)` carrying `targetPlatform`,
@@ -344,8 +406,9 @@ for 7.5 h no Uber screen arrived, then Uber's offline home armed the ordinary en
 "Finding trips" seven seconds later hit the Offline→Online arm that treats any non-authoritative standing end as a
 transient flash and cancels it. The evening shift merged into the noon one. The rule (`StaleShiftEnd.kt`):
 
-- **Anchor.** `PlatformRegion.lastOnlineEvidenceAt` is the `obs.timestamp` of the live shift's latest own
-  `Observation.Screen` whose flow is non-null and resolves to Online (offers and task flows included). Clicks,
+- **Anchor.** `PlatformRegion.lastOnlineEvidence` is the `OdometerWitness` (`obs.timestamp` plus the frame's
+  odometer total, #1708) of the live shift's latest own `Observation.Screen` whose flow is non-null and resolves to
+  Online (offers and task flows included). Clicks,
   notifications (a promo push), timeouts and flow-less frames never stamp; a foreign platform's observation never
   reaches the region. It never moves backwards and is cleared at both session boundaries (`endSession` and the mint
   in `applyModeTransition`), so each shift measures from its own evidence. `stampOnlineEvidence` runs in the step
@@ -369,12 +432,24 @@ transient flash and cancels it. The evening shift merged into the noon one. The 
   authoritative end stands over a live session, a lapsed Offline-origin start is kept (`startWaitsForEnd`), never
   committed against the old shift; the frame or wake that commits the end commits it next, in the same step, with
   its first-hint `since`. This also covers a summary end whose deadline an absorbed retire pushed past the start's.
-- **Timer-started shifts keep their evidence.** `PendingModeResume.evidenceAt` carries the latest online evidence
+- **Timer-started shifts keep their evidence.** `PendingModeResume.evidence` carries the latest online evidence
   among the screens that armed the start, and the mint installs it as the new shift's anchor.
+- **Miles stop at the last evidence (#1708).** The end time stays the offline frame, but the odometer kept counting
+  through the silence. `StateManagerV2.processEvent` reads the live total once per admitted screen through the
+  injected `OdometerReader` (`:app` binds `OdometerRepository.totalMiles`, null until loaded) and puts it on the frame
+  (`Observation.Screen.odometerMiles`) before the step and the journal append; the journal stores it
+  (`InternalObsPayload.odometerMiles`) and a replay reads it back, never the reader. The stale arm freezes
+  `prev.lastOnlineEvidence` as `PendingDestructive.mileageCutoff` (`installSessionEnd`). The pending is copied, never
+  re-read, so a summary tightening it, recovery hygiene and the snapshot keep it, and next-shift screens that stamp the
+  region's evidence during the grace (the old session is still live) cannot move it; a task frame that cancels the end
+  takes it along. `diffMode` puts it on the stop (`SessionStopPayload.mileageCutoff`, early-offline and summary
+  branches; a manual end and an ordinary end carry none). A frame with no reading (odometer not loaded, a hand-built
+  or pre-#1708 frame) freezes a cutoff with a null total: the shift's miles fold unknown (§5 of the read model), never
+  the late total. No interpolation of unobserved driving; the dasher's miles correction stays the repair path.
+  `StaleShiftEndTest` (freeze, missing reading, next-shift evidence, summary, either wake order, cancel by work),
+  `CrashRestartE2ETest.staleMileageWitnessSurvivesRestart`.
 
-Residuals. Miles: a session's recorded miles are the odometer at commit minus its start anchor, so miles driven
-during the silence stay on the old shift; an odometer witness at each evidence observation is a follow-up beside
-#1507. Replay: a journal tail recorded before this rule shipped replays through it, so a tail holding both a 30-min
+Residuals. Replay: a journal tail recorded before this rule shipped replays through it, so a tail holding both a 30-min
 Uber silence and an offline frame would replay to a different end than the live run recorded (no schema bump; the
 single-user alpha accepts it). A shift started only by flow-less hints has no anchor until its first online screen.
 
@@ -764,13 +839,18 @@ job refuses every re-price.
 
 **The decline sheet demotes, it does not decide (council round 6).** At a frame leave, an entry is DEMOTED when its
 LAST confirm-sheet sighting (`declineSheetSeenAt`, from a screen whose rule declares `state.offerSurface:
-decline_confirm`) is at most `GraceConfig.declineSheetWindowMs` (15 s) before the leave, its countdown was parsed
-(`countdownExpiresAt`) with more than `countdownExpirySlackMs` (3 s) left, and no card frame of the same
+decline_confirm`) is at or before the leave, its countdown was parsed (`countdownExpiresAt`) with more than
+`countdownExpirySlackMs` (3 s) left, and no card frame of the same
 instance arrived after that sighting (`PendingOffer.lastCardFrameAt`, stamped on the
 fresh push and every enrich: the card coming back is the dasher cancelling the sheet). A demoted entry stays in the
 pool, is never a candidate, and ends the shift `OFFER_DECLINED` with `declineEvidence = SHEET_WINDOW`. **The
-timer arm (#1610):** an expiry-timer leave counts ANY sighting, parsed countdown or not (the window and slack
-checks do not apply: the sheet stood until the countdown ran out), and the card-back test still cancels it. Before
+sighting's age is not read (#1398).** `FrameGate` admits a frame only when its identity changes, so an unchanged
+sheet is admitted once and `declineSheetSeenAt` holds its first frame; a dasher who read the sheet for more than 15 s
+before confirming left outside the old `declineSheetWindowMs` (deleted) and the decline was pooled live, ending
+`OFFER_NOT_TAKEN`. The card-back test and the countdown slack already separate a cancelled sheet from a decline,
+and the sighting still commits nothing at the leave. **The
+timer arm (#1610):** an expiry-timer leave counts ANY sighting, parsed countdown or not (the slack
+check does not apply: the sheet stood until the countdown ran out), and the card-back test still cancels it. Before
 #1610 a timer leave never demoted, so on a one-chain shift a run-out decline stayed a candidate all shift and tied
 every later job at its chain; the desk measurement found 12 timer leaves, 5 with a sighting, 1 with the card back
 and 4 demoted, none of them a true accept. **Tie guard:** a sole candidate at a store shared with a demoted entry
@@ -857,9 +937,23 @@ fielded 16-minute wait that folded to 0.0 dwell was exactly this missing anchor.
 dropoff per order AND one PICKUP per distinct store, each dropoff stamped with the minting accept's
 `Task.mintedByOfferHash` (#997's per-drop↔offer provenance HINT, not an identity: placeholders
 activate blind first-open, so the money side treats the drop's reconciled STORE as authoritative and
-consults the stamp only when no store resolved — see §5). Pickup/dropoff screens resolve onto them
-by hint/customer-hash keeping the offer-owned taskId; a stacked pickup that displaces another emits
-`PICKUP_CONFIRMED`; and a dropoff's store is re-attributed from its pickup lineage
+consults the stamp only when no store resolved — see §5). #1776: on a TOTAL card the drop count is the larger of
+the order rows and the card's stated drops (`ParsedOffer.dropoffCount`, used only within 1..`MAX_ADDON_STOPS`), so a
+two-customer shop at one store (one row, two stops) gets two drops and its first delivery no longer closes the job.
+Residual (accepted in review): two customers in one batch whose names hash the same resume onto one drop task (the
+#498 name-hash resume), leaving the second placeholder open; the next STANDALONE accept's whole-job abandon or the
+shift end closes that job.
+Pickup/dropoff screens resolve onto them
+by hint/customer-hash keeping the offer-owned taskId; a stacked pickup displaces another without confirming
+it (`PICKUP_CONFIRMED` comes from the confirm sweep at the pickup→dropoff edge). #1331: when the active pickup holds its own visit and the screen store's
+`StoreKeys.normalizedChain` equals exactly one other pickup's chain (an open placeholder or a displaced,
+unconfirmed visit; "Panera - Corporate" vs an active "Panera Bread"), `chainSiblingPickup` makes it a
+stacked transition at any subflow: the active pickup is displaced with its data and the sibling activates
+or resumes, so alternating order cards never move one visit between slots. A pickup whose data is not
+its own is repaired by the #526 D4a swap guard (`maybeSwapMisboundPickup`), which moves the accumulation
+onto the one other open slot the screen store names (exact chain while the active slot is store-less or
+already holds that chain, else a shared leading token with that hint and none with its own); never on an
+own-chain match or an ambiguous one. A dropoff's store is re-attributed from its pickup lineage
 (`reconcileDropoffStore`, #526/#733/#745) via the **customer-hash join** (normalized,
 cross-surface-stable): the drop's `customerNameHash` joins its pickups — all matches map to ONE
 store → resolve it (exact single-match, unconditional); matches span ≥2 stores → the
@@ -902,6 +996,16 @@ ARRIVED-then-abandoned drop today (pre-existing #1101-class behavior). A delayed
 whichever drop is active; the click's own `screenIs` gate bounds it to a drop-off surface.
 The nullable defaults are additive to kotlinx JSON snapshots; no migration.
 
+**A retire armed for an offer card runs from the card's last frame (#1777).** A `TASK_RETIRE` with
+`armedFromFlow == OfferPresented` measures its leave-grace from when the card is gone, not from when it
+appeared: each further card screen frame moves the deadline to that frame plus `gracePeriodMs` through
+`withWakeIdIfDeadlineMoved` (a new `WakeId`, so the earlier timer's fire is inert) and keeps `since`, the honest
+leave time. The lazy expiry skips such a frame even past the deadline, so it reaches that move instead of
+committing (`heldByOfferCard`, the one predicate both sites read). Before this, an add-on read for more than
+10 s over a shopping pickup retired and confirmed it while the card was up, and the store-less shopping frame
+then minted a second "Unknown" pickup. A card that leaves to a sustained idle still retires the task at `since`;
+a flow-less observation (a tap, a timer) never moves the deadline.
+
 **A stacked job's quote counts at its completion edge (#1458).** A stacked or add-on job's
 `DELIVERY_COMPLETED` rows land at the job's close, never drop by drop, so its quote counts once the whole
 job is judged delivered. The judge is `isJobPhysicallyComplete` at the two edges: T1
@@ -925,6 +1029,10 @@ unassigned, offer-card last retire, single), `CompletenessGapTest`, and `Stacked
 through the engine, Room and the projector). Pre-existing and unchanged: a mid-stack PostTask exit with
 no pay mints its drop inline as NONE and the close can never price it (#1490), and a split receipt
 re-price group can show a transient double count (#1491).
+
+**Per-offer crediting shadow (#1493).** `OfferCreditShadow` logs DEBUG lines prefixed `#1493 shadow` (`link:` at each
+dropoff retire commit or displacement, `credit:` when a proven offer's own drops are all delivered, `write:` at each mint) and has no
+state outputs; its proof rule and variants are in its KDoc.
 
 **Unassign-via-help** (`Flow.TaskUnassigned` = wire `task:unassigned`, #736) is an **inline
 (ungraced) abandon** of the active task: `abandonActiveTask` marks `Task.unassignedAt` and leaves
@@ -956,7 +1064,9 @@ NEW jobId the resume lookup can't reach (documented residual).
 second unassign confirmation was recognized but swallowed by the retro-mark gate, Idle appeared
 5 seconds later, and the next accept was absorbed into the abandoned job. Confirmation wording
 is not scope evidence. The next flow-bearing frame must be the Finding-offers screen, rule-declared
-`state.idleSurface: no_orders` (`IdleSurface.NO_ORDERS`), with `flow: idle` and `modeHint: online`.
+`state.idleSurface: no_orders` (`IdleSurface.NO_ORDERS`), with `flow: idle` and a policy-resolved
+Online mode (`TransitionPolicy.resolveMode`, the seam every other edge reads; for Idle that is the rule's
+`modeHint: online`, #1335).
 Bare `Flow.Idle` is insufficient: `navigation_generic` is also idle, and a full-screen navigation
 frame between confirmation and a surviving order must keep the job. Offline idle screens cannot
 trigger this close either. A bare Looking-for-offers/progress render can flash while a sibling order
@@ -970,8 +1080,21 @@ Any task-flow frame cancels (the simpler retire-grace rule, without checking tas
 absorption; `OfferPresented` neither cancels nor commits, even past the deadline. `PostTask` clears
 the abandon so #596 owns closure. Those frame guards precede lazy expiry. The matching
 `GRACE_COMMIT` wake commits, as does any other non-task frame strictly past the deadline; a frame at
-the deadline does not. Commit calls `abandonActiveJob(region, pend.since)`, marking every still-OPEN
-task with `unassignedAt = pend.since` — the original marked idle instant, never the timer instant.
+the deadline does not. Commit calls `abandonActiveJob(region, pend.since, observedAt)`, marking every
+still-OPEN task with `unassignedAt = pend.since` — the original marked idle instant, never the timer
+instant — while the close's receipt re-price and settlement decisions are stamped at `observedAt`, the
+committing frame, exactly as the `TASK_RETIRE` commit stamps them (#1335). The abandon logs at INFO
+(a milestone: job id, a fixed reason and counts, no raw text).
+**A shift end inside the window absorbs the abandon (#1335).** A dash summary or an Offline frame arms
+`SESSION_END` over the standing `JOB_ABANDON` the way it absorbs a `TASK_RETIRE` (#1078): one builder,
+`installSessionEnd` (which also mints the wake id), records `absorbedAbandonSince`/`absorbedAbandonDeadline`, and the end's deadline is
+floored at the abandon's (at arm and at the summary's tighten; `recoveryHygiene` shifts the floor with the
+deadline). `endSession` then closes the job through `abandonActiveJob` at the abandon's `since` before the
+teardown, so the shift's open tasks end unassigned rather than force-stamped. There is no maturity gate,
+unlike the absorbed retire: the only contradiction an abandon has is a task frame, and that cancels the
+end and the absorbed abandon together, restoring absorption. Residual: an online resume that cancels a
+non-authoritative end drops the absorbed abandon with it (the job stays open), as it drops an absorbed
+retire.
 Recovery uses the generic `recoveryHygiene` remaining-window rebase and `pendingDeadlineTimers`
 re-arm; the kind and original `since` survive, while the wake ID is fresh.
 Open per phase: a dropoff until `isDeliveredEvidenced()` (`completedAt != null`, `unassignedAt == null`,
@@ -1000,6 +1123,37 @@ lifecycle evidence was an unassign without physical progress was rejected: a leg
 while a sibling survives would mint a fresh job and strand the sibling's placeholders. Absorption
 is the preferred failure direction; marked Idle supplies the graced terminal signal (#527).
 
+
+## The store leg in the state layer (#1729)
+
+The state layer only CARRIES the store leg; no step branches on the distance basis or the platform.
+
+- **Transient field.** `ParsedFields.OfferFields.pickupLeg` (set exactly when the offer's rule declares
+  `distanceBasis: "delivery_leg"`, §2) is `@Transient`: no snapshot, journal row or event holds it, and after a
+  restore it is null, so a restored offer evaluates on its parsed miles. The same-hash arm of `pushOrReplaceOffer`
+  already replaces `offerFields`, so the frame that first shows the store's address updates the presented offer in
+  place (same `presentedAt`, same instance).
+- **The address diff.** In `diffOfferLifecycle`'s same-hash block, a presented offer whose `pickupLeg.address` goes
+  null → non-null emits one `EvaluateOffer(addressRefresh = true)`: a hand-over to the evaluation already waiting at
+  the edge (§4), never a second evaluation, and no `OFFER_RECEIVED`, cancel, speak or chat line. An offer with no leg
+  never takes it. It reads parsed data only.
+- **The request carries the presentation.** Every `EvaluateOffer` carries the offer's `pickupLeg` and its
+  `PendingOffer.instanceKey` as plain data.
+- **Pinned landing.** `landOfferEval`: an `EvaluationResult` with a non-null `instanceKey` (a result that waited at
+  the edge) lands ONLY on the pending or pooled offer with that instance key and hash, or is discarded (DEBUG, a hash
+  prefix). It never lands on a later showing of the same economics (the batch left and reopened inside the wait). A
+  result with no instance key (every whole-trip offer) lands exactly as before.
+- **The recovery retry (#1773).** `PendingOffer.evaluationRequested` is `@Transient` and true for every offer the
+  machine builds (a decoded snapshot too). `recoveryHygiene` sets it false on a pending offer with NO evaluation: its
+  request died with the process, and the replay runs none (04, "One offer pipeline"). An evaluation the journal tail
+  replayed keeps it true. `pushOrReplaceOffer`'s same-hash and variant arms set it true, so the first admitted card
+  frame of that presentation after the restore is the edge (false → true, still unevaluated) on which
+  `diffOfferLifecycle` emits ONE `EvaluateOffer(recoveryRetry = true)` for the same instance, carrying that frame's
+  leg. It takes the address hand-over's place on that frame; a later address frame hands over to it as usual. No
+  `OFFER_RECEIVED`, cancel or re-arm beyond the ordinary countdown refresh; presentation time, instance and
+  `firstEvalLandedAt` are untouched, so the landing speaks only if the presentation never did. A confirm-decline
+  sheet frame is not a card frame and asks nothing. Generic: a whole-trip offer takes the same retry on its parsed
+  miles. A variant frame after the restore asks through its own enrich, as live.
 
 ## Arrival re-evaluation (#823 Phase 2)
 

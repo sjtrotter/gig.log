@@ -35,6 +35,13 @@ data class PooledOffer(
      * shift `OFFER_DECLINED` marked as inferred.
      */
     val demoted: Boolean = false,
+    /**
+     * #1076: the restore instant, when crash recovery pooled this card because its expiry passed while the process was
+     * dead; null for every live leave. Only such an entry makes the lifecycle ignore a frame of the same card stamped
+     * at or before its expiry deadline (a refresh buffered across the restore). A live expiry sets no marker: a late
+     * fire or a wall-clock rollback can put a genuine re-presentation in that range.
+     */
+    val restoredAt: Long? = null,
 ) {
     val instanceKey: String get() = offer.instanceKey
 }

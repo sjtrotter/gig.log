@@ -42,6 +42,8 @@
     <string name="census_review_screen_send">Enviar</string>
     <string name="census_review_screen_sending">Enviando</string>
     <string name="census_review_screen_delete">Borrar</string>
+    <string name="census_review_screen_delete_confirmation">¿Borrar esta revisión del teléfono? Después ya no se puede enviar.</string>
+    <string name="census_review_screen_delete_cancel">Cancelar</string>
     <string name="census_review_screen_ask">Preguntar al desarrollador</string>
 
     <string name="census_review_key_text">Texto</string>

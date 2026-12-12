@@ -154,6 +154,26 @@ interface AnalyticsDao {
     @Query("SELECT * FROM delivery_records WHERE sessionId = :sessionId AND eventSequenceId < :beforeSequenceId")
     suspend fun deliveryRecordsInSessionBefore(sessionId: String, beforeSequenceId: Long): List<DeliveryRecordEntity>
 
+    /** #1606: every offer row of a shift, any outcome, by sequence id. */
+    @Query("SELECT * FROM offer_records WHERE sessionId = :sessionId ORDER BY eventSequenceId ASC")
+    suspend fun offerRecordsInSession(sessionId: String): List<OfferRecordEntity>
+
+    /** #1606: [offerRecordsInSession] with each row's source event type; the tie answer's apply reads it in the batch. */
+    @Query(
+        """SELECT o.*, e.eventType AS sourceType FROM offer_records o
+           LEFT JOIN app_events e ON e.sequenceId = o.eventSequenceId
+           WHERE o.sessionId = :sessionId ORDER BY o.eventSequenceId ASC"""
+    )
+    suspend fun offerRecordsWithSourceInSession(sessionId: String): List<OfferRecordWithSource>
+
+    /** #1606: [offersForSession] with each row's source event type, the shift timeline's read (a tie answer's provenance). */
+    @Query(
+        """SELECT o.*, e.eventType AS sourceType FROM offer_records o
+           LEFT JOIN app_events e ON e.sequenceId = o.eventSequenceId
+           WHERE o.sessionId = :sessionId ORDER BY o.decidedAt ASC, o.eventSequenceId ASC"""
+    )
+    fun offersWithSourceForSession(sessionId: String): Flow<List<OfferRecordWithSource>>
+
     /** #1517: a removed hand-added delivery's row; returns the rows deleted. */
     @Query("DELETE FROM delivery_records WHERE eventSequenceId = :eventSequenceId")
     suspend fun deleteDeliveryRecord(eventSequenceId: Long): Int
@@ -200,14 +220,16 @@ interface AnalyticsDao {
      *  orphan NEVER perturbs machine-fold hydration): the v1 decision is "no #159 store resolution
      *  re-run on assign", so a refold's same-batch phase inversion must not enumerate the assigned
      *  orphan's job here and run resolution over it. Pickup rows are never driver-assigned (only
-     *  `delivery_records` carries `sessionAssigned`), so only the delivery UNION arm needs the filter. */
+     *  `delivery_records` carries `sessionAssigned`), so only the delivery UNION arm needs the filter.
+     *  Only rows logged before the trigger [beforeSequenceId] count (#1763). */
     @Query(
         """SELECT DISTINCT jobId FROM (
-              SELECT jobId FROM pickup_records WHERE sessionId = :sessionId
-              UNION SELECT jobId FROM delivery_records WHERE sessionId = :sessionId AND sessionAssigned = 0)
+              SELECT jobId FROM pickup_records WHERE sessionId = :sessionId AND eventSequenceId < :beforeSequenceId
+              UNION SELECT jobId FROM delivery_records WHERE sessionId = :sessionId AND sessionAssigned = 0
+                AND eventSequenceId < :beforeSequenceId)
            ORDER BY jobId ASC"""
     )
-    suspend fun jobIdsForSession(sessionId: String): List<String>
+    suspend fun jobIdsForSession(sessionId: String, beforeSequenceId: Long): List<String>
 
     // ── Store resolution: writes (#159, value-guarded to avoid Room invalidation churn) ──
 
@@ -286,11 +308,12 @@ interface AnalyticsDao {
     /** Nominate the most recent accepted, not-already-claimed offer at-or-before [atOrBefore] in a
      *  session — the temporal fallback (#159 F4). Nomination is NOT a link; the projector stamps only
      *  on brand-token agreement. [acceptedOutcome] is `AppEventType.OFFER_ACCEPTED.name` (bound, not a
-     *  magic literal). */
+     *  magic literal). Only offers logged before the trigger [beforeSequenceId] are candidates, filtered
+     *  before the LIMIT so a later-logged row cannot displace an eligible one (#1763). */
     @Query(
         """SELECT * FROM offer_records
            WHERE sessionId = :sessionId AND outcome = :acceptedOutcome AND decidedAt <= :atOrBefore
-             AND (linkedJobId IS NULL OR linkedJobId = :jobId)
+             AND (linkedJobId IS NULL OR linkedJobId = :jobId) AND eventSequenceId < :beforeSequenceId
            ORDER BY decidedAt DESC, eventSequenceId DESC LIMIT 1"""
     )
     suspend fun nominateOfferForJob(
@@ -298,6 +321,7 @@ interface AnalyticsDao {
         atOrBefore: Long,
         jobId: String,
         acceptedOutcome: String,
+        beforeSequenceId: Long,
     ): OfferRecordEntity?
 
     /** Stamp an offer's storeKey + linkedJobId (the claimed-offer set, #159 F4). Two guards: the claim
@@ -741,16 +765,30 @@ interface AnalyticsDao {
     @Query("SELECT * FROM session_records WHERE sessionId = :id")
     suspend fun sessionRecord(id: String): SessionRecordEntity?
 
-    /** The prevDropAnchor for a mid-session restart: (odometerAtCompletion, completedAt).
-     *
-     *  Filtered `sessionAssigned = 0` (#660 piece 2 posture: a driver-assigned orphan is INVISIBLE to
-     *  machine-fold hydration). A categorized orphan must never become the prevDrop odometer/time anchor
-     *  a later machine `DELIVERY_COMPLETED` reads — its economics were frozen against a different session's
-     *  offer, so anchoring off it would desync incremental fold from a from-zero refold at a batch boundary
-     *  (the refold's in-memory context, whose assign leaves it untouched, never sees the orphan). Inert on
-     *  today's ended-session assigns (an ended session folds no future completion), correct by construction. */
+    /** The session's latest row by sequence, a driver-assigned orphan excluded. */
     @Query("SELECT * FROM delivery_records WHERE sessionId = :id AND sessionAssigned = 0 ORDER BY eventSequenceId DESC LIMIT 1")
     suspend fun lastDeliveryInSession(id: String): DeliveryRecordEntity?
+
+    /**
+     * Restart anchors for the machine fold: the last non-null completion odometer by sequence (the live fold keeps
+     * the last reading through a null-odometer drop) and the maximum completion time (the minutes high-water when
+     * `legStateJson` is lost). Both read machine rows only: a MANUAL row carries no reading and never advances
+     * either anchor, and a driver-assigned orphan (`sessionAssigned = 1`) was folded outside this session. A
+     * driver-corrected machine row still counts through its `originalPayBasis`.
+     */
+    @Query(
+        "SELECT odometerAtCompletion FROM delivery_records WHERE sessionId = :id AND sessionAssigned = 0 " +
+            "AND COALESCE(originalPayBasis, payBasis) <> '" + PayBasis.MANUAL + "' AND odometerAtCompletion IS NOT NULL " +
+            "ORDER BY eventSequenceId DESC LIMIT 1"
+    )
+    suspend fun lastMachineCompletionOdometerInSession(id: String): Double?
+
+    /** The maximum machine completion time in a session; see [lastMachineCompletionOdometerInSession]. */
+    @Query(
+        "SELECT MAX(completedAt) FROM delivery_records WHERE sessionId = :id AND sessionAssigned = 0 " +
+            "AND COALESCE(originalPayBasis, payBasis) <> '" + PayBasis.MANUAL + "'"
+    )
+    suspend fun machineCompletionHighWaterInSession(id: String): Long?
 
     /**
      * One delivery row by its source-event PK — the target of a driver PAY_ADJUSTMENT re-price (#650).

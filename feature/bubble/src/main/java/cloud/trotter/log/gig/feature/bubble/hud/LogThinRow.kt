@@ -36,9 +36,14 @@ internal fun LogThinRow(item: LogItem) {
             LogTime(rememberTimeFormatter()(item.at))
             Box(Modifier.weight(1f)) {
                 when (item) {
-                    is OfferRow -> Text(stringResource(offerRowLabel(item.outcome),
-                        item.store ?: stringResource(R.string.hud_log_offer_unknown_store)),
-                        color = if (item.dimmed) c.neutral else c.text2, fontSize = 14.sp)
+                    is OfferRow -> Row(verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(stringResource(offerRowLabel(item.outcome),
+                            item.store ?: stringResource(R.string.hud_log_offer_unknown_store)),
+                            Modifier.weight(1f, fill = false),
+                            color = if (item.dimmed) c.neutral else c.text2, fontSize = 14.sp)
+                        item.platform?.let { LogPlatformChip(it) }
+                    }
                     is ExpenseRow -> {
                         val category = stringResource(ExpensePick.Expense(item.category).labelResource)
                         val label = item.note?.takeIf { it.isNotBlank() }?.let { "$category · $it" } ?: category
@@ -47,9 +52,12 @@ internal fun LogThinRow(item: LogItem) {
                             item.vehicleName?.let { Text(it, color = c.neutral, fontSize = 12.sp) }
                         }
                     }
+                    // Lead with what the fill-up cost; the price per gallon is the secondary line (#1482).
                     is FuelRow -> Column {
-                        LogText(logTextParts(if (item.pricePerGallon != null) R.string.hud_log_gas_price else R.string.hud_log_gas_total,
-                            listOf(LogTextPart(Formats.money(item.pricePerGallon ?: item.total)))), color = c.neutral)
+                        LogText(logTextParts(R.string.hud_log_gas_total, logFigure(Formats.money(item.total))), color = c.neutral)
+                        item.pricePerGallon?.let {
+                            Text(stringResource(R.string.hud_log_gas_price, Formats.money(it)), style = AppTheme.num.smNum, color = c.neutral)
+                        }
                         item.vehicleName?.let { Text(it, color = c.neutral, fontSize = 12.sp) }
                     }
                     is DispatcherRow -> Text(item.text, color = c.neutral, fontSize = 12.sp)

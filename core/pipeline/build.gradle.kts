@@ -246,7 +246,7 @@ abstract class ReviewRuleWords : DefaultTask() {
         val textKeys = setOf(
             "hasText", "hasTextCaseSensitive", "hasTextContaining", "hasTextStartsWith", "hasAnyText", "hasAnyTextStartsWith",
             "hasPrecedingSiblingText", "allTextContains", "allTextContainsAll", "allTextContainsAny", "anyFieldContains",
-            "hasDesc", "hasDescContaining", "titleContains", "titleEquals", "keepPrefix", "stripPrefix", "stripPrefixes",
+            "hasDesc", "hasDescContaining", "titleContains", "titleEquals", "keepPrefix", "keepExact", "stripPrefix", "stripPrefixes",
             "textAfterLabel", "then", "else", "id", "platform_id",
         )
         val letters = Regex("\\p{L}+")

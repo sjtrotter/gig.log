@@ -66,11 +66,20 @@ enrols the install there at the next daily run. Nothing reaches a server before 
   capture keeps the screen. gig.log does not see Accept, so an accepted batch is still recorded as not taken when the
   shift ends. Like every platform's rules, they block the shopper's payout, card and banking screens without saving
   them; for Instacart these include the payment card page (the card's last four digits) and the Transaction History
-  payout list, which gig.log blocks and never reads earnings from. Walmart Spark still has no rules. Every Instacart screen these rules do not recognize
-  is UNKNOWN, and so is every Walmart Spark screen. In that build such a screen is handled like any UNKNOWN screen:
-  the sensitive-marker backstop first, then a capture envelope kept on the device (§3, §7) and, only with the census
-  switches on, the census outline or capture text (§6). An unrecognized Instacart screen can show a batch's
-  customer or address, and its capture keeps the screen's text as any UNKNOWN capture does (§3).
+  payout list, which gig.log blocks and never reads earnings from. The rules also cover an accepted batch's order
+  screens (#1730). They block the checkout's payment step, the receipt camera, its review (the receipt's date and
+  total as Instacart reads them) and the receipt barcode scanner: these screens are the shopper's own card purchase,
+  and the camera and scanner are document-image surfaces, so they are dropped like a payout screen, never parsed or
+  stored. One residual: the checkout's first frame, while it draws in, shows no payment value and nothing that
+  separates it from other order pages, so it is not blocked. Seven order screens (head to store, the Messages list, a
+  chat thread, the chat camera, the delivery intro, the delivery page and gather bags) are recognized only so that a
+  capture of them replaces every piece of text with `[redacted]` except the screen's own fixed labels: the customer's
+  name and address, the chat messages, the store, the items and the due time are all masked. These rules read no
+  field and record nothing about the order. Walmart Spark still has no rules. Every Instacart screen these rules do
+  not recognize is UNKNOWN, and so is every Walmart Spark screen. In that build such a screen is handled like any
+  UNKNOWN screen: the sensitive-marker backstop first, then a capture envelope kept on the device (§3, §7) and, only
+  with the census switches on, the census outline or capture text (§6). An unrecognized Instacart screen can show a
+  batch's customer or address, and its capture keeps the screen's text as any UNKNOWN capture does (§3).
   `AccessibilityPackageParityTest` pins, per build, the service config and `<queries>` to the registry's readable
   set, the baseline rules to the bound set, and the unbound rules to the builds that read those platforms;
   `:app:verifyBundledRules` checks each build's packaged rules.
@@ -123,17 +132,27 @@ The offer heads-up redesign (#1333 S2g) reads, stores and sends nothing new; the
 A separate `NotificationListenerService` reads the delivery apps' notifications (offer pushes, arrival and
 pause notices, earnings notices) and recognizes them against the same ruleset (`core/pipeline/.../notification`).
 A notification from a package that is not an enabled platform is dropped before anything is read
-(`NotificationListener.onNotificationPosted` checks the enabled-package set; `NotificationFilter.isRelevant` gates
-what is forwarded). Only the platforms the service is bound to (§2.1) can be enabled.
+(`NotificationIntake` checks the enabled-package set; `NotificationFilter.isRelevant` gates what is forwarded). Only
+the platforms the service is bound to (§2.1) can be enabled.
+
+The listener also reads the enabled platforms' notifications already showing when it connects or when a platform is
+turned on (`getActiveNotifications()`). They pass the same sensitive and noise gates, capture and census as a new
+notification, and are never relayed to the state machine, so nothing from them is saved in the history. When an enabled platform's notification is removed, the
+debug log (`app.log`, DEBUG, not in the exported slice) records its package, a short hash of its notification key,
+whether it was clearable or ongoing, its channel id and Android's numeric removal reason; never its title or text.
 
 ### 2.4 Location
 
 `ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION` are used in one place:
 
-- **The on-device odometer** (`core/location`, `OdometerEffectHandler`): GPS fixes are sampled **only while a dash
-  is active** and stop when the dash ends. Each fix is judged by `OdometerFixPolicy` (accuracy, speed and jump
-  limits) before it can move the mileage. A location is never written to a log line — a rejected fix is logged as
-  numbers and a reason, never as a coordinate (`domain/.../OdometerFixPolicy`).
+- **The on-device odometer** (`core/location`, `OdometerRecorder`, `OdometerGps`): GPS fixes are sampled **only while a
+  dash is active** and stop when the dash ends; the location permission is checked again before each start. Each fix
+  is judged by `OdometerFixPolicy` (accuracy, speed and jump limits) before it can move the mileage. A location is
+  never written to a log line — a rejected fix is logged as numbers and a reason, never as a coordinate
+  (`domain/.../OdometerFixPolicy`). While a dash is active the odometer writes one INFO line a minute per dash, and
+  one at each dash's start and end, to the app log and the shareable log (#917): the GPS odometer total and the
+  dash's starting total in meters, the app-made dash id, and whether GPS is collecting and whether it should be. No
+  coordinate, place or third-party text. The shareable log leaves the phone only in a bug report you export (§6).
 
 The gas-price refresh reads no location. The fuel price area (Settings > Costs, `FuelPriceRepository`) is either one
 the dasher picks (the `fuel_price_area` preference) or **Automatic**, the default (`fuel_price_area_auto`). With Auto
@@ -147,6 +166,14 @@ check and never logged (the area's code is logged at DEBUG only). gig.log sends 
 area: the fuel download is the same for every phone and carries neither (§6). Like the other app preferences, the
 area codes are included in Android backup and device transfer (§6).
 
+With **Store distance lookup** on (Settings > General, off by default; #1729), the same odometer fixes also measure
+the drive to a store, on the phone, for an offer whose recognition rule declares that its miles leave out that drive
+(`distanceBasis: "delivery_leg"`; today only the debug build's Instacart batch). The lookup reads the newest raw fix
+accurate to 100 m (`OdometerRepository.latestSensorFix`, kept in memory apart from the mileage reference); it makes no
+location request of its own. It sends the store's street address and a search area built from that fix rounded to
+0.1° (§6); the exact fix never leaves the phone: it picks among the results and measures the drive here
+(`StoreLeg`, `StoreLegRepository`). No fix or coordinate is ever written to a log line.
+
 ### 2.5 What gig.log never processes
 
 Banking apps, messaging, browsers, email, photos, contacts, call logs, any app not in `android:packageNames`
@@ -155,7 +182,7 @@ recognition layer**: the view tree has to be read for a screen to be classified 
 (`AccessibilityNodeMapper`), and a frame that classifies as sensitive is then discarded before any parse,
 persistence or forwarding. That covers DasherDirect / banking balances and transfers, payment screens, the
 dasher's own identity documents, and every document-image capture surface (the license-scan camera, the signature
-pad). The block has two layers: the platform's `sensitive` rules in the ruleset
+pad; in the debug build, Instacart's receipt camera and receipt barcode scanner). The block has two layers: the platform's `sensitive` rules in the ruleset
 (`matchers/rules/doordash/sensitive.json5`) and a rules-independent text-marker backstop (`SensitiveTextMarkers`,
 data from `census-contract`) that drops a frame even when no rule matched. If the rulesets have not loaded, every
 frame is dropped (fail-closed, #432).
@@ -167,7 +194,7 @@ These are recognition and marker filters, not a guarantee that every sensitive l
 A delivery screen names the customer. gig.log needs to tell customers apart (to join a pickup to its drop-off)
 but never needs to know who they are. Customer names and addresses are therefore replaced at the edge by a
 `sha256` digest (`customerNameHash`, `customerAddressHash` — the ruleset's `sha256` parse transform,
-`core/pipeline/.../rules/ParsedFieldsFactory`) before anything is persisted; the parsed customer plaintext is not kept in the event log or analytics tables. The shareable INFO+ log checks every line against known sensitive markers before writing; that finite filter is not a guarantee against every possible name, address or other sensitive detail. Debug capture envelopes are a separate storage surface: recognized screens receive rule redaction, while UNKNOWN screens rely on marker and customer-PII backstops. One of those backstops looks for an address block (#1116): on an UNKNOWN screen, a street line followed by a `City, ST ZIP` line is replaced with `[redacted]`, together with the quoted notes and short number codes in the same block, and a code or quoted note directly above a city line. Other details can still remain in local debug captures, even when upload is off: free text without quotes, inside or outside an address block; a separate unit line such as `Apt 4B` (between the street and the city line it leaves the whole block raw); a street or city line on its own; a city line above its street; a city line inside a container that has its own label; a one-line full address; and a tapped element captured without its address block. On an UNKNOWN screen, the customer's name in a `Return <name> to <store>` task line is also replaced with `[redacted]`; the store name is kept. Whole-display evidence screenshots are raw images (§4). With both developer upload/share toggles enabled and server trust granted, UNKNOWN screen captures can also reach the configured census server, whose operator can read them (§6). The dasher's own first
+`core/pipeline/.../rules/ParsedFieldsFactory`) before anything is persisted; the parsed customer plaintext is not kept in the event log or analytics tables. The shareable INFO+ log checks every line against known sensitive markers before writing; that finite filter is not a guarantee against every possible name, address or other sensitive detail. Debug capture envelopes are a separate storage surface: recognized screens receive rule redaction, while UNKNOWN screens rely on marker and customer-PII backstops. Since #1320 a recognized screen, and a tap on one, also gets a second pass after its rule: whatever the rule left as text is replaced with `[redacted]` when it sits under a view id that holds customer names, addresses, notes or messages, when it is a `For <customer> • <store>` or `For <customer> by <time>` line (`For ` is kept), when it is a `Contact <first name and initial>` step title (`Contact ` is kept), or when it is a line with no view id directly above a city and ZIP line, or that city and ZIP line. A chat box found by its view id is replaced together with everything drawn inside it. Some of those view ids also hold a store's name or address or the dasher's own name on other screens, and the city and ZIP shape also matches a store's address on an offer and a store number; those are replaced too. This covers screens where one screen's rule wins while another screen is drawn over it. Rule redaction replaces a customer's name with `[redacted:<4 hex>]`, the first four hex digits of the same name digest the parse keeps, so one customer masks the same on every screen; on the stacked-order picker (`For <name> by <time>`) the due time is masked with the name but left out of the digest (#1217). On a recognized DoorDash chat screen, and on the recognized pickup and drop-off sheets that mask the chat box by its view id, a text box is replaced with `[redacted]` together with everything drawn inside it: a draft shown in a child element, its placeholder (#1228). On the chat screens a box counts when Android reports it as editable or its view id or class names a text box. A tapped element captured without the text box around it is not covered. One of those backstops looks for an address block (#1116): on an UNKNOWN screen, a street line followed by a `City, ST ZIP` line is replaced with `[redacted]`, together with the quoted notes and short number codes in the same block, and a code or quoted note directly above a city line. On an UNKNOWN screen or tap, an address on a line of its own is replaced with `[redacted]` too (#1671, #1703): a house number and street, a one-line full address, a street, city and state ending in `USA`, and a cross-street line such as `<street> & <street>, <city>`. A store's address, a product line that starts with a count (`2 ct …`) and a drive time such as `15 min Drive` are replaced too. On an UNKNOWN tap, text in the tapped element that has the shape of a first name and last initial (with an order number beside it, for example) is replaced with `[redacted]`; a `For <customer> • <store>` line keeps `For ` and a `Contact <name>` title keeps `Contact `. A label of the same shape, such as `Plan B` or the dasher's own name, is replaced too. Other details can still remain in local debug captures, even when upload is off: free text without quotes, inside or outside an address block; a separate unit line such as `Apt 4B` (between the street and the city line it leaves the city line raw); a city line on its own or above its street; a city line inside a container that has its own label; a street name with no house number and no city or country after it; a customer's name with no lead-in on an UNKNOWN screen, and a first name alone on a tap; and the city line, note or code of a tapped element captured without the rest of its block. On an UNKNOWN screen, the customer's name in a `Return <name> to <store>` task line is also replaced with `[redacted]`; the store name is kept. On an UNKNOWN Instacart Messages list, each row's title (the customer's name) and last-message preview are replaced with `[redacted]` by their view ids. On every recognized Uber Driver screen, the capture masks the navigation line, the street the dasher is on, the customer's note after its `Customer note:` label, the on-job card's destination (the navigation destination, the card's street and name lines, the map pin's address), a drop-off line that ends in a city (`<street> & <street>, <City>`, `<street>, <City>`, and a bare `City, ST` line) and the Trip Details map image, whose address holds the pickup and drop-off coordinates (`matchers/rules/uber.json5`, #1727). Uber's Trip Details page and Earnings Activity feed are recognized only so their captures are masked; gig.log reads nothing from them (#1726). Whole-display evidence screenshots are raw images (§4). With both developer upload/share toggles enabled and server trust granted, UNKNOWN screen captures can also reach the configured census server, whose operator can read them (§6). The dasher's own first
 name and last initial (the main-menu greeting) is processed as the app's own user. Merchant (store) names are kept
 as text: they are the driver's business data, not a person.
 
@@ -218,6 +245,7 @@ traffic for every host with no exception, and `HttpsEndpointGuardTest` checks th
 |---|---|---|---|
 | Gas-price refresh ("Auto gas price", `isGasPriceAuto`, `AppPreferencesDataSource`; the fuel client `FuelPriceRepository`) | **off by default on new installs; an existing setting is kept**; tap the bubble gas price for manual mode, turn off Auto gas price in Settings > Costs, or disable daily updates in setup and save; turning it off stops any request not yet sent at once (`FuelFeedSwitch`) | gig.log's site on GitHub Pages (`https://gig.log.trotter.cloud/feeds/fuel/`), served through GitHub's CDN, Fastly (`FeedClient`, `FeedSource.GigLog`) | a GET of the signed fuel envelope, then of the prices file it names by its sha256; no account, install ID, location, area or cookie; the headers are those of the rules row (a fixed `User-Agent` and, once the site has answered, the `If-None-Match` tag it gave); every phone downloads the same bytes, the prices of all 29 areas, and the area is chosen on the phone (`FuelPriceResolution`). GitHub and Fastly see the phone's IP address, its user agent and the time of each request. **Timing:** daily while it is on (`DailyGasPriceWorker`); in setup, once when setup opens with it saved on (`WizardViewModel.loadExistingSettings`), and one fetch per act when the dasher turns automatic updates on or taps Retry (`OneShotGrant` while it is saved off); turning automatic updates off in setup, or typing a price there, cancels a fetch still running; a bubble refresh; "Use auto price" in the bubble, one fetch, after which auto turns on only if a price arrived and the dasher made no other gas price choice meanwhile. A downloaded generation is checked against the pinned gig.log fuel key before it is used. Nothing is uploaded. |
 | Vehicle list in the setup wizard (`EpaVehicleDataSource`) | asks first (#1258): off until "Look up my vehicle" is tapped; choice is saved | the U.S. EPA public vehicle API (`fueleconomy.gov`) | vehicle-list request after opt-in, including on later setup visits; selected year, make, model and vehicle ID as the user chooses, to retrieve MPG; no account or install ID |
+| Store distance lookup (#1729; Settings > General, `StoreLegSwitch`; the lookup `StoreLegRepository`, the adapter `AndroidStoreGeocoder`) | **off**, on a new install and on an update; turning it off stops any request not yet sent at once and ends every wait | Google, through Android's `Geocoder` (served by Google Play services on a Pixel) | the store's street address as the offer screen's map pin shows it, and a search area whose bounds depend only on this phone's position rounded to 0.1° (a box about 48 miles tall, `StoreLeg.searchBox`); no customer data. gig.log adds no account or install ID; the request is made by Google Play services, under its own terms. Only for an offer whose recognition rule declares that its miles leave out the drive to the store, only when that screen's map shows exactly one titled pin (a pin outside the map is never read, a screen without the map sends nothing, and two or more pins send nothing), and only from a bundled rule: a downloaded rule that reads the address is refused (`RemoteRuleAdmission`). Usually once per store while the app runs: a found store is remembered in memory, and "no match" for 6 hours in that area; a failure is retried on the next offer. The answer picks the store and the drive is measured on the phone. |
 | Recognition rules updates (#640; "Keep recognition rules up to date", Settings > Recognition rules and the setup wizard, `RulesFeedSwitch`; the rules client `RulesFeed`) | **off in every build**; with it off, the rules in use stay (the built-in ones or the last downloaded set) and a request goes only when the dasher taps Check now, or Check for new rules on the recognition notice, one fetch per tap; the notice's Keep rules up to date only opens Settings | gig.log's site on GitHub Pages (`https://gig.log.trotter.cloud/feeds/rules/`), served through GitHub's CDN, Fastly (`FeedClient`, `FeedSource.GigLog`) | a GET of the signed rules envelope, then of each rules file it names by its sha256; no account, install ID, location or cookie; the only headers of gig.log's own are a fixed `User-Agent` and, once the site has answered, the `If-None-Match` tag it gave (gig.log's own site only, #1565); every phone downloads the same bytes. GitHub and Fastly see the phone's IP address, its user agent and the time of each request. **Timing:** with the switch on, a check runs when the dasher opens or returns to a delivery app they turned on: the first accessibility event from that app after 10 minutes with none, by elapsed time (`PlatformForegrounds`; active use never counts again, and no window is read for it), at most once an hour by elapsed time, a stored last check in the future counting as just now (`RulesFeedSwitch.claimForegroundCheck`, persisted), so GitHub and Fastly can tell when this phone's IP address opens a delivery app; the switch's copy and the accessibility service description say so. A downloaded generation is checked against the pinned gig.log rules key and the batch loader before it is used (`VerifiedRulesetBytes.fromFeedFile`); its tap capabilities land undecided. Nothing is uploaded. |
 | Google MPG search | manual button press | Google in the user's browser (`VehicleCard`) | entered vehicle year, make and model plus `mpg`; browser cookies/account settings apply |
 | Text-to-speech (`TtsEffectHandler`) | used for spoken offers | your phone's text-to-speech engine | the offer sentence; the engine may use the network under its own terms |
@@ -533,9 +561,17 @@ identity export. Vehicle/default resets preserve these learned preferences.
   (`https://gig.log.trotter.cloud/feeds/`, `FeedClient`) and the vehicle lookup (`https://www.fueleconomy.gov/`,
   `VehicleNetworkModule`) use HTTPS, and the app targets an SDK at which Android refuses plain HTTP by default. Screenshots (§4) and
   exports (§6) are ordinary files outside that storage, readable by any app the user lets see photos or files.
+- Store distance lookup (#1729): the store's street address is used for the one request and dropped; it is never
+  written to the event log, a state snapshot, a capture (the batch rule masks every description on the screen) or a
+  log line. Found store positions are kept in memory only, up to 64, and are lost when the app stops. An offer's
+  evaluation, which the event log keeps on its outcome row, now includes the drive to the store for such an offer: a
+  distance, not a coordinate, that stays on the phone; the row keeps the platform's own miles beside it.
 - The event log and the analytics tables are a Room database on the device (`core/database`); the read-model
   tables are a rebuildable projection of your own event log. The database is backed up and transferred so your
   history can be restored on a new phone (§6).
+- The bubble's chat lines (the shift notification's messages, shown in the bubble's log) are a table in that
+  database, `chat_messages`: the line's text, its time, who it is from, the shift's id, and what kind of line it is (an app-set label: offer outcome, action acknowledgement, shift summary or note). A line older than 30 days
+  is deleted the next time the app starts (`ChatPruner`, `ChatRetention`). They are sent nowhere.
 - Expenses and fuel fill-ups the dasher logs from the bubble are events in that log and rows in two
   read-model tables (`expense_records`, `fuel_records`): amount, category, gallons, the app's tracked miles at the fill-up, and an optional typed note. gig.log sends none of it anywhere and never writes the note to a
   log at INFO or above. The rows are in the database, so Android backup and device transfer include
@@ -553,6 +589,15 @@ identity export. Vehicle/default resets preserve these learned preferences.
   and is sent nowhere. When you match a receipt to deliveries, that is an event in the same log and rows in
   `receipt_match_rows`: the receipt's id, the delivery ids, and each delivery's pay before and after. It holds no
   customer data and is sent nowhere.
+  When you say which offer a delivery was from (#1606), that is an event in the same log naming the offer, the job
+  and the estimated pay it gives each delivery; the offer's row then reads accepted. It holds no customer data and is
+  sent nowhere.
+- The GPS odometer total beside each screen (#1708): when gig.log takes in a recognized screen it notes its own GPS
+  odometer total (miles, a number, never a location) with that screen in the on-device screen history it replays after
+  a crash, and keeps the latest online screen's total in the saved shift state. When a shift's end is learned late,
+  after a long silence, its end event carries that screen's time and total, and the shift's miles stop there. It stays
+  on the phone, is written to no log at INFO or above, and is in the database that Android backup and device transfer
+  include (§6).
 - Miles you correct for a shift stay on the device (#1535): a `SESSION_MILES_CORRECTION` event in the local
   database and its value on the shift's read-model row. The tracked GPS figure is kept beside it, and the CSV export
   marks each shift's miles as tracked or corrected.
@@ -716,6 +761,72 @@ under `core/pipeline/`, the consent model under `docs/design/rule-capability-con
 
 ## Revision history
 
+- **r46 (2026-12-08)** — §3: on every recognized Uber Driver screen the debug capture masks the trip view's
+  navigation line, the street the dasher is on, the customer's note after its `Customer note:` label, the on-job card's
+  destination (the navigation destination, the card's street, name and `City, ST` lines, the map pin's address), a
+  drop-off line that ends in a city, and the Trip Details map image, whose address holds the pickup and drop-off
+  coordinates (#1727). Uber's Trip Details page and Earnings Activity feed are now recognized, only so their captures
+  are masked; gig.log reads nothing from them and their frames no longer take the UNKNOWN capture or census path
+  (#1726). The in-app claim (`privacy_test_builds_body`: on screens it recognizes, the rules replace the customer
+  details they know about) is unchanged, so no string changes. Receipts created under r45 retain that revision.
+- **r45 (2026-12-07)** — §3: an UNKNOWN debug capture (screen or tap) also replaces an address on a line of its own
+  with `[redacted]`: a house number and street, a one-line full address, a street, city and state ending in `USA`, and
+  a cross-street line with its city; store addresses, count-led product lines and drive times of the same shape too
+  (#1671, #1703). An UNKNOWN tap also replaces a first name and last initial in the tapped element's text (`For ` and
+  `Contact ` lead-ins kept). No in-app string changes. Receipts created under r44 retain that revision.
+- **r44 (2026-12-07)** — §7: each recognized screen gig.log takes in now carries gig.log's GPS odometer total (miles,
+  never a location) in the on-device screen history and the saved shift state, and a shift ended late after a long
+  silence records the total at its last online screen on its end event, where its miles stop (#1708). Nothing new
+  leaves the phone. Receipts created under r43 retain that revision.
+- **r43 (2026-12-07)** — §3: a recognized screen, and a tap on one, gets a second pass after its rule in debug captures: text
+  under customer view ids (a chat box with everything drawn inside it), `For <customer> • <store>` / `For <customer> by <time>`
+  lines, `Contact <name>` step titles and a line directly above a city and ZIP line, with that city line, are replaced with `[redacted]` when the rule left them as text, store names and the
+  dasher's own name under those view ids and a store's address on an offer included (#1320). No in-app string changes. Receipts created under r42 retain that
+  revision.
+- **r42 (2026-12-07)** — §2.4: the odometer's control moved out of the effect queue (#917), and it now writes its
+  readings to the app log and the shareable log: once a minute per active dash and at each dash's start and end, the
+  GPS odometer total and the dash's starting total in meters, the app-made dash id and two on/off flags. No
+  coordinate or place. The location permission is checked again before each GPS start. A new "Recording alerts"
+  notification channel (high importance) says when gig.log stops saving a shift, and its tap restarts the app; the
+  restart clears nothing. Receipts created under r41 retain that revision.
+- **r41 (2026-12-07)** — §3: on a recognized DoorDash chat screen, and on the recognized pickup and drop-off sheets
+  that mask the chat box by its view id, a text box in a debug capture is masked together with everything drawn
+  inside it, so a draft shown in a child element no longer stays raw; on the chat screens Android's editable flag
+  also marks a box (#1228). No in-app string changes. Receipts created under r40 retain that revision.
+- **r40 (2026-12-07)** — §3: a recognized screen's customer-name mask is `[redacted:<4 hex>]`, the first four hex
+  digits of the same name digest the parse keeps, so one customer masks the same on every screen. On the
+  stacked-order picker (`For <name> by <time>`) the due time is masked with the name but left out of the digest
+  (#1217). No in-app string changes. Receipts created under r39 retain that revision.
+- **r39 (2026-12-07)** — §2.3: the notification listener also reads the enabled platforms' notifications already
+  showing when it connects or when a platform is turned on (#1714). They pass the same gates, capture and census as a
+  new notification and are never relayed to the state machine, so nothing from them is saved in the history. A
+  removed notification of an enabled platform leaves one DEBUG line in the on-device log: package, a short hash of
+  its key, its clearable and ongoing flags, channel id and Android's removal reason, never its title or text. The
+  notification access card (`perm_body_listener`, main and debug) now says new notifications it recognizes are saved
+  in your history. Receipts created under r38 retain that revision.
+- **r38 (2026-12-05)** — §2.4, §6, §7: Store distance lookup (#1729), off by default (Settings > General). For an
+  offer whose rule says its miles leave out the drive to the store (today the debug build's Instacart batch), gig.log
+  sends the store's street address from the map pin and a search area from this phone's position rounded to 0.1° to
+  Android's `Geocoder`, served by Google Play services, and measures the drive on the phone from the odometer's own
+  fix. The `Geocoder`, removed for gas prices in r30, returns for this switch only. The exact location is never sent;
+  the address is never stored or logged; store positions are kept in memory only. Offer evaluations now include the
+  drive for such an offer. A downloaded rule may not read the address. The Privacy page's "What leaves your phone"
+  (`privacy_leaves_body`), "What gig.log reads" (`privacy_reads_body`) and test-build section
+  (`privacy_test_builds_body`), the location permission card (`perm_body_location`) and the switch
+  (`general_settings_store_leg_subtitle`) say so. Receipts created under r37 retain that revision.
+- **r37 (2026-12-03)** — §2.1, §2.5, §3: the debug build's Instacart Shopper rules cover an accepted batch's order
+  screens (#1730). They block the checkout's payment step, the receipt camera and its review (the receipt's date and
+  total) and the receipt barcode scanner, which are never parsed or stored; the checkout's first frame while it draws
+  in is a known residual and is not blocked. They recognize seven order screens (head to store, the Messages list, a
+  chat thread, the chat camera, the delivery intro, the delivery page and gather bags) only so that their captures
+  mask every text but the screen's fixed labels; they read nothing and record nothing about the order. On an UNKNOWN
+  frame, the Messages list's row title and preview are masked by view id. The sensitive-marker list gains four
+  Instacart phrases, which the shareable log's scrub also uses. The Privacy page's test-build section
+  (`privacy_test_builds_body`) says so. Receipts created under r35 retain that revision.
+- **r36 (2026-12-03)** — §7: the bubble's chat lines (`chat_messages`, the lines shown in the bubble's log) are no
+  longer kept until you delete them: a line older than 30 days is deleted the next time the app starts (#1333,
+  `ChatPruner`). Everything else keeps its retention. The Privacy page's retention section (`privacy_retention_body`)
+  says so. Receipts created under r35 retain that revision.
 - **r35 (2026-11-29)** — §2.1: the debug build's Instacart Shopper rules also recognize a batch's detail screen
   (#1712). From it gig.log reads the batch total, miles, type and items count and evaluates the batch as an offer,
   with its own time estimate. It does not read the store, the tip split or the "Extra Earnings" badge, never taps

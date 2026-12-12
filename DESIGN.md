@@ -36,22 +36,22 @@ spoken offer follow the bubble's rules, because they are read or heard in the sa
 | Colour | Brand tokens (`AppTheme.colors`) | Material roles (`MaterialTheme.colorScheme`), brand tokens for meaning colours |
 | Numbers | `AppTheme.num.*` styles, sized for a glance, scaled by the driving-mode multiplier | `AppStatTile` and the Material type scale |
 | Font scale | Honoured, with layout tiers at 1.3, 1.5 and 1.8 | Honoured up to 200 %, layouts reflow |
-| Density | One state at a time, a few figures; the body may scroll inside the frame | Lists, charts and tables; the "More numbers" tier reveals the rest |
+| Density | One state at a time, a few figures; the body may scroll inside the frame | Lists, charts and tables; detail sits one screen deeper |
 
 ### Bubble rules
 - **The glance budget.** A glance reads one state and one or two numbers. Each state shows one big figure (the
   earnings hero) and at most one other element that stands out. A label is four words or fewer. The driving digest
   puts the useful limit at about 30 characters per glance.
-- **The frame stays put, with three modes.** In the live and off-shift modes the phase strip, head, top row, hero,
+- **The frame stays put, in four modes.** In the live and off-shift modes the phase strip, head, top row, hero,
   goal pill and dock keep their places and only the body changes; entry sheets rise into the body
-  (`HudSheetHost`). An offer replaces the top row, hero and goal pill with the offer card, and Accept and Decline
-  take the dock's place. The log shows a compact hero above the log.
+  (`HudSheetHost`). An offer replaces the top row, hero, goal pill and body with the offer card, whose Accept and
+  Decline take the dock's place. The log keeps the top row and dock and shows a compact hero above the log.
 - **Primary content fits about 510 dp.** The body may scroll, but what a glance needs sits above the fold.
 - **Thumb reach.** Actions sit in the dock at the bottom, in reach of a thumb. The top of the panel is the
   furthest reach and sits nearest the bubble head, so it holds reads, not frequent actions.
 - **Targets of at least 48 dp, and 64 dp for the dock blocks.**
-- **Sheets, not screens.** An entry (cash tip, expense, fuel, odometer, goal) opens as an inline sheet with no
-  scrim, so the instruments stay visible and live. One sheet is open at a time.
+- **Sheets, not screens.** An entry (cash tip, expense with gas as one of its tiles, odometer, goal) opens as an
+  inline sheet with no scrim, so the instruments stay visible and live. One sheet is open at a time.
 - **Write without asking.** An entry saves on its commit tap; the bubble never asks "Are you sure?". A cash tip,
   expense or fuel entry is followed by the undo strip for 10 seconds. An odometer reading shows a 10-second saved
   notice. A goal change saves at once and is changed back the same way.
@@ -81,13 +81,15 @@ spoken offer follow the bubble's rules, because they are read or heard in the sa
   shows on the three tabs only; switching tabs keeps each tab's place; Recap and Plan open their tab fresh from a
   tab. Off a tab (from a screen below one) the plan notification opens the plan over the current screen, so no
   unsaved edit is lost (#1024, #1447).
-- **Two tiers of detail.** Compact by default; "More numbers" reveals the remaining figures and controls on
-  Plan (#1255). Home and Plan each end with one disclosure for the caveats (`HowNumbersWorkFooter`); Recap, its
-  day page and the shift page have none.
+- **One tier of detail.** A screen shows one set of figures, with no switch for more; detail sits one screen
+  deeper behind a row (Plan's By weekday and See all stores, #1513). Home and Plan each end with one disclosure for
+  the caveats (`HowNumbersWorkFooter`); Recap, its day page and the shift page have none.
 - **Recap** (#1515) is the week: a period bar, the Earned / Est. Profit switch, the total with its completed-days
   comparison (words, never a percent), one bar per weekday with last week's dot (today outlined, a day ahead keeps
   its row with no value), two tiles, Shifts to check, and the rows. A day with one shift opens it; a day with more
   opens the day page.
+- **Home's week card** (#1521) is Recap's week on Earned: the labelled figure and Recap's comparison, no chart, and
+  "1 shift to check" only when a shift needs one. A tap opens Recap on this week.
 - **The shift page** (#1516) is one shift's money above a timeline of its offers and deliveries, in one
   `LazyColumn`: Earned with the cash inside it, three figures (stacked at 200 % text), a money check only against
   an independent total (the app's summary or one the dasher set, never the fallback that equals delivery pay),
@@ -129,9 +131,9 @@ rules with their sources; the rules below are the ones that come up most.
   (`ValueAnimator.areAnimatorsEnabled()`, `core/designsystem/.../motion/ReducedMotion.kt`). Screen changes fade
   through between tabs and slide on a shared axis within a tab, owned by `ScreenTransitions.kt`, and are off under
   reduced motion. They use Material's fade-through and shared-axis timings as tweens, since Material 3 1.4 keeps
-  its motion scheme internal. Home shows a loading body until its first data (#1524); Recap, Plan and the shift
-  page show placeholders shaped like their figures and share the records states: Updating records, Rebuilding
-  records (figures held back) and Couldn't load with Retry (#1512).
+  its motion scheme internal. Home, Recap, Plan and the shift page show placeholders shaped like their figures
+  before their first data and share the records states: Updating records, Rebuilding records (figures held back)
+  and Couldn't load with Retry (#1512, #1448). The Garage does the same for its vehicles (#1448).
 - **Current Material 3 no longer recommends** segmented buttons (use the connected button group), the small FAB,
   and surface tint (use the surface container roles). New work avoids all three.
 - **Chips filter or suggest; buttons finish a task.** An amount that commits an entry is a button.
@@ -243,17 +245,19 @@ adds the gap below, and never leaves it worse.
 
 - **Words under 12 sp:** `labelSmall` is 10 sp and `bodySmall` 11 sp in `AppTypography`, and the `xs` number style
   is 11 sp.
-- **Targets under 48 dp:** keypad keys (38 dp), the offer pop-up's Accept and Decline (36 and 40 dp, in fixed-height
-  rows), expense label chips, goal buttons (44 dp), Recap's switch segments, "More numbers" and needs-a-look rows.
+- **Targets under 48 dp:** the bubble's platform switcher chips.
 - **Numbers outside a number style:** the setup sliders' values (`MetricSliderCard`, Material `displayMedium`) and
   the bubble's gas prices (`GasQuickEdit`, which also reads Material colour roles instead of `AppTheme.colors`).
 - **Bubble text the driving multiplier misses:** the offer card's literal `20.sp` text and `14.sp` countdown label
   (`OfferCard.kt`) skip `glanceSp`.
-- **Fixed-height rows holding text:** `CompactHeroRow` (48 dp) and `GasRow` (56 dp), besides the offer pop-up.
+- **Fixed-height rows holding text:** `GasRow` (56 dp).
+- **Text that stops growing:** the offer pop-up's text grows with the font size up to 160 % in the shade's
+  collapsed row, 120 % in the heads-up and 110 % expanded, so each fits Android's custom-notification height (48, 88
+  and 252 dp); only Accept and Decline grow to 200 % (`OfferPopUpView`).
 - **Missing semantics:** `AppSegmented` exposes no role or selected state.
 - **Goal amounts are chips** (`GoalSheet`) that commit the goal when tapped.
 - **Main-app screens reading brand text tokens directly,** such as `TodayCard`.
-- **Undesigned states:** loading on Ratings and the Garage; paused in the bubble (an empty panel).
+- **Undesigned states:** loading on Ratings (it shows the not-yet-read card until the reading arrives).
 
 ## Settled decisions
 
@@ -283,7 +287,8 @@ adds the gap below, and never leaves it worse.
 - #468 (closed 2026-06-13): design-system names use `App*`, never a platform word.
 - #318: driving mode enlarges the bubble's type by 1.12; the main app never scales.
 - #1024: three destinations: Home is today, Recap is the past, Plan is the next move.
-- #1255: two presentation tiers behind one "More numbers" setting.
+- #1255: two presentation tiers behind one "More numbers" setting; #1513 (2026-12) retired the setting and the
+  switch: one tier, detail one screen deeper.
 - `docs/design/copy-style.md` (adopted 2026-10-06) governs every user-facing word.
 - #1333: the bubble is one read-and-act surface. Profit was the hero, with Earned, Online and Miles in the top row
   (#1443 replaced both: the hero is the shift's earnings and the top row is Online and Miles);

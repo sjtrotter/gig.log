@@ -4,6 +4,7 @@ import cloud.trotter.log.gig.domain.pipeline.Observation
 import cloud.trotter.log.gig.domain.state.DestructiveKind
 import cloud.trotter.log.gig.domain.state.Flow
 import cloud.trotter.log.gig.domain.state.Mode
+import cloud.trotter.log.gig.domain.state.OdometerWitness
 import cloud.trotter.log.gig.domain.state.ParsedFields
 import cloud.trotter.log.gig.domain.state.PendingDestructive
 import cloud.trotter.log.gig.domain.state.PlatformRegion
@@ -83,6 +84,53 @@ internal fun Task.honoredRetireInstant(since: Long): Long =
     if (arrivedAt == null) maxOf(since, completionStepsAt ?: since) else since
 
 /**
+ * #1335 — **the whole-job abandon a `SESSION_END` may absorb**, or null: a standing `JOB_ABANDON` over a
+ * live job. Its own arm already required the unassign and the marked no-orders idle, so no further gate.
+ * `endSession` closes the job as abandoned at its `since` ([PendingDestructive.absorbedAbandonSince]);
+ * a task frame that cancels the end discards it, as that frame would have cancelled the abandon.
+ */
+internal fun PlatformRegion.absorbableAbandon(): PendingDestructive? =
+    pendingDestructive?.takeIf { it.kind == DestructiveKind.JOB_ABANDON && activeJob != null }
+
+/** Absorbing never pulls a commit forward: the end waits for every absorbed pending's own deadline. */
+internal fun absorbedFloor(candidate: Long, vararg absorbedDeadlines: Long?): Long =
+    maxOf(candidate, absorbedDeadlines.filterNotNull().maxOrNull() ?: candidate)
+
+/**
+ * #1335: the ONE installer of a fresh `SESSION_END` over whatever stands in the destructive slot, shared by
+ * [armSessionEndGrace] and the summary arm. It absorbs a standing retire ([absorbableRetire], #1078) or
+ * whole-job abandon ([absorbableAbandon]) instead of discarding it, floors [candidate] at the absorbed
+ * pending's deadline ([absorbedFloor]), and mints the end's wake id through the installer (#1427).
+ */
+internal fun PlatformRegion.installSessionEnd(
+    since: Long,
+    candidate: Long,
+    authoritative: Boolean = false,
+    endFields: ParsedFields.SessionEndedFields? = null,
+    byTap: Boolean = false,
+    mileageCutoff: OdometerWitness? = null,
+): PlatformRegion {
+    val retire = absorbableRetire()
+    val abandon = absorbableAbandon()
+    return withWakeIdIfDeadlineMoved(null, WindowStart.Live(since)) { wakeId ->
+        PendingDestructive(
+            kind = DestructiveKind.SESSION_END,
+            since = since,
+            deadline = absorbedFloor(candidate, retire?.deadline, abandon?.deadline),
+            authoritative = authoritative,
+            endFields = endFields,
+            absorbedRetireSince = retire?.since,
+            absorbedRetireDeadline = retire?.deadline,
+            absorbedAbandonSince = abandon?.since,
+            absorbedAbandonDeadline = abandon?.deadline,
+            wakeId = wakeId,
+            armedByTap = byTap,
+            mileageCutoff = mileageCutoff,
+        )
+    }
+}
+
+/**
  * Arm the NON-authoritative `SESSION_END` grace at [at]: the session stays alive until the grace
  * commits (lazy expiry or its `GRACE_COMMIT` wake), and the commit ends it at [at] (#431).
  *
@@ -91,36 +139,29 @@ internal fun Task.honoredRetireInstant(since: Long): Long =
  * moves `since` or the deadline.
  *
  * [authoritative] (#1698): the offline edge after a stale silence ([StaleShiftEnd]) arms the same
- * grace marked authoritative, so a resume cannot cancel it; the timing is unchanged.
+ * grace marked authoritative, so a resume cannot cancel it; the timing is unchanged. It also freezes the shift's last
+ * online evidence as [mileageCutoff] (#1708).
  *
  * #1078: this arm used to OVERWRITE a standing `TASK_RETIRE` with `SESSION_END` (the loss documented
  * as a #1076 gap) — the retire's evidence simply vanished and the eventual teardown force-stamped an
  * unqualified completion. Absorb the retire's `since` so `endSession` can honor it, through the SAME
  * predicate the summary arm reads ([absorbableRetire]). Round 5: absorbing a retire never PULLS its
  * commit forward. The end may be delayed to the retire's own deadline, so a contradicting
- * `task:unassigned` frame the retire would still have seen can still disown it.
+ * `task:unassigned` frame the retire would still have seen can still disown it. A standing whole-job
+ * abandon is absorbed the same way (#1335, [installSessionEnd]).
  */
 internal fun PlatformRegion.armSessionEndGrace(
     at: Long,
     policy: TransitionPolicy,
     byTap: Boolean = false,
     authoritative: Boolean = false,
+    mileageCutoff: OdometerWitness? = null,
 ): PlatformRegion {
     if (session == null || pendingDestructive?.kind == DestructiveKind.SESSION_END) return this
-    val absorbed = absorbableRetire()
-    val candidate = at + policy.gracePeriodMs(platform)
-    return withWakeIdIfDeadlineMoved(null, WindowStart.Live(at)) { wakeId ->
-        PendingDestructive(
-            kind = DestructiveKind.SESSION_END,
-            since = at,
-            deadline = maxOf(candidate, absorbed?.deadline ?: candidate),
-            absorbedRetireSince = absorbed?.since,
-            absorbedRetireDeadline = absorbed?.deadline,
-            wakeId = wakeId,
-            armedByTap = byTap,
-            authoritative = authoritative,
-        )
-    }
+    return installSessionEnd(
+        since = at, candidate = at + policy.gracePeriodMs(platform), authoritative = authoritative, byTap = byTap,
+        mileageCutoff = mileageCutoff,
+    )
 }
 
 /**

@@ -112,8 +112,8 @@ module, the bubble HUD, the Garage or navigation, read
 
 - **`:domain`**: pure Kotlin, no Android dependencies. Domain models, state regions, evaluation logic, the
   pipeline, provider and capture contracts, the `PlatformPreferences` read interface, and the number, money and
-  duration formatting owner (`format.Formats`, `format.TimeFormats`). The `region` package's cell id is the only
-  location-shaped value that may ever leave the device. Repository implementations and Hilt bindings live in
+  duration formatting owner (`format.Formats`, `format.TimeFormats`). Only the `region` cell id and the store lookup's
+  0.1° area (when on) may leave the device as a location. Repository implementations and Hilt bindings live in
   `:core:data`. `domain.privacy.PiiShapes` stays here, not in `census-contract/`.
 - **`:core:pipeline`**: accessibility and notification pipelines, the JSON rule engine, the observation
   classifier. Reads third-party UI.
@@ -160,7 +160,7 @@ Before changing a pipeline gate, capture, a redaction entry, a backstop or the c
   by every rule it can land on; parity tests pin these.
 - For an id-less, prefix-less slot, a recognized rule that forgets to redact has no backstop. The backstops
   (`SensitiveTextMarkers`, `CustomerTextMarkers`, `ID_MARKERS`, `UnknownAddressBackstop`) are rules-independent
-  data; `ID_MARKERS` and the address backstop run on UNKNOWN envelopes only.
+  data; the address backstop runs on UNKNOWN envelopes only.
 - Recognize-only is not state-inert: it moves `FrameGate.lastIdentity`. Only a rule with no `state` block is
   lifecycle-neutral.
 - Release binds `NoOpCaptureBus`; UNKNOWN captures are the debug-only exception. A census

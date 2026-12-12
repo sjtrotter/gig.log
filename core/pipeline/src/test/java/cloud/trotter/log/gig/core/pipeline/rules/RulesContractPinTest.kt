@@ -21,9 +21,9 @@ import java.util.Locale
  * fingerprint to the contract number, so a vocabulary change cannot ship without a decision.
  *
  * When it fails: if a rule written for the new vocabulary could fail to load on an app built
- * before the change (a new predicate, transform, shape, field, intent or a tighter cap), bump
+ * before the change (a new predicate, transform, shape, field, intent or a loosened cap), bump
  * [RuleEngineConstants.RULES_CONTRACT] and pin the printed fingerprint under the new number. If no
- * such rule exists (a loosened cap, a removed unused entry), re-pin it under the current number.
+ * such rule exists (a tighter cap, a removed unused entry), re-pin it under the current number.
  */
 class RulesContractPinTest {
 
@@ -31,7 +31,21 @@ class RulesContractPinTest {
         // #1601 re-pinned under 1: a rule declaring `receiptTotalScope` still loads on an older app (it ignores the field).
         1 to "12344cc146b43e0f44513f72ef3419317cd0b6f03c51dd0d86acdd340e1c40a7",
         // #1712: an offer's platform time became optional; a timeless offer rule fails to load on a contract-1 app.
-        2 to "9d884facc3b3cc82a0f2bca1d23158f43e2077b52d5c6cc4d9ed58192f81428b",
+        // #1322 re-pinned under 2: click intents became a closed list holding every intent a shipped rule used, so a
+        // rule valid here loads on every contract-2 app (the change narrows what loads; it adds nothing).
+        2 to "f22fe3693f0f915e8d7651030a43166be6323978355bf62a2f993821de84691b",
+        // #1730: the `isScreenReaderFocusable` node predicate and the redact `keepExact` list; a rule using the
+        // predicate fails to load on a contract-2 app.
+        // #1729 re-pinned under 3: a rule declaring `distanceBasis` still loads on an older app, which ignores it.
+        3 to "628369930b8d1fba476bbbe3a9e620153d712e1a3df8e5a9f8f3daae81f6fe6b",
+        // #1049: a named parse field's `optional` flag. A contract-3 compiler ignores it, but a contract-3 remote
+        // admission refuses a hashed notification customer field that carries it.
+        // #1217 re-pinned under 4: a redact entry's `stripSuffixRegex` still loads on an older app, which ignores it and
+        // hashes the whole masked remainder.
+        4 to "28d98eabe538d671a48a28522c0d50a32a4882c590126291ce3af28d45335ae7",
+        // #1228: the `isEditable` node predicate and the redact `maskSubtree` flag; a rule using the predicate fails to
+        // load on a contract-4 app.
+        5 to "cb89d97410b54e255fe69d8b4f26f38592ba857455b1b0e96ad59b2a44c35ade",
     )
 
     @Test
@@ -62,6 +76,7 @@ class RulesContractPinTest {
         appendLine("triggers=${StateMachineContract.SUPPORTED_TRIGGERS.sorted()}")
         appendLine("requiredByFlow=${table(StateMachineContract.REQUIRED_FIELDS_BY_FLOW)}")
         appendLine("effectIntents=${table(StateMachineContract.EFFECT_INTENTS)}")
+        appendLine("clickIntents=${StateMachineContract.CLICK_INTENTS.sorted()}")
         appendLine("actions=${RuleAction.entries.map { it.wire }.sorted()}")
         appendLine(
             "caps=" + listOf(

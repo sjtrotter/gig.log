@@ -16,9 +16,16 @@ import cloud.trotter.log.gig.domain.state.StoreKeys
  * [PickupFold]) plus the store-resolution trigger + leg consumption; the offer/session/correction
  * folds stay behind ([RecordFolds] keeps the dispatcher and the session-lifecycle folds, [CorrectionFolds]
  * owns the driver-correction folds). Shared session helpers ([resolveContext] / [advance], and the leg
- * helpers in [LegFolds]) remain the ONE top-level definition in `RecordFolds.kt` / `LegFolds.kt`.
+ * helpers in [LegFolds]) remain the ONE top-level definition in `SessionContextFolds.kt` / `LegFolds.kt`.
  */
 internal object DeliveryFolds {
+
+    /**
+     * Shortfall below the leg sum, in miles, that still labels a row [MilesBasis.LEG_SUM]: the two
+     * budgets sum the same travel in different steps, so an uncapped row can land an ulp short.
+     * It only picks the label; the allocated miles stay exactly capped.
+     */
+    private const val MILES_BASIS_TOLERANCE = 1e-6
 
     fun foldDeliveryCompleted(
         event: SequencedAppEvent,
@@ -151,15 +158,15 @@ internal object DeliveryFolds {
         val budget = legState.jobMileageBudgets[p.jobId]
         val remaining = budget?.let { (it.measured - it.allocated).coerceAtLeast(0.0) }
         val legSum = milesToDropoff?.let { (milesToStore ?: 0.0) + it }
-        val jobAllocation = remaining?.takeUnless {
-            !budget.anchored && budget.measured == 0.0 && legSum == null
-        }?.let { if (legSum != null) minOf(legSum, it) else it }
+        // A budget with no inbound anchor that has measured nothing knows no mileage: fold null, never a false 0.0.
+        val jobAllocation = remaining?.takeUnless { !budget.anchored && budget.measured == 0.0 }
+            ?.let { if (legSum != null) minOf(legSum, it) else it }
         val sessionRemaining = (legState.sessionMeasured - legState.sessionAllocated).coerceAtLeast(0.0)
-        val realizedMiles = jobAllocation?.let { minOf(it, sessionRemaining) }
+        val realizedMiles = jobAllocation?.takeUnless { legState.sessionBudgetWithheld }?.let { minOf(it, sessionRemaining) }
         val milesBasis = when {
             realizedMiles == null -> MilesBasis.UNKNOWN
             legSum == null -> MilesBasis.LEGACY_SPAN
-            realizedMiles < legSum -> MilesBasis.BUDGET_CAPPED
+            realizedMiles < legSum - MILES_BASIS_TOLERANCE -> MilesBasis.BUDGET_CAPPED
             else -> MilesBasis.LEG_SUM
         }
 
@@ -238,7 +245,7 @@ internal object DeliveryFolds {
             // to the maximum seen, regardless of the timestamp order of the event log.
             prevDropOdometer = odo ?: ctx.prevDropOdometer,
             lastEventAt = maxOf(ctx.lastEventAt, e.occurredAt),
-            lastOdometer = odo ?: ctx.lastOdometer,
+            lastOdometer = ctx.endpointAfter(odo),
             // #688: consume the claimed store leg + this drop's dropoff leg, then advance the leg
             // anchor to the completion odometer (null ⇒ anchor unchanged, miles roll forward).
             legState = legState.copy(

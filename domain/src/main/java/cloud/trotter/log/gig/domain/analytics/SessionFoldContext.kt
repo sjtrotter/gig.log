@@ -27,7 +27,10 @@ data class SessionFoldContext(
     val endSource: String? = null,
     /** metadata.odometer of DASH_START (first non-null wins; a RECOVERY re-start must not clobber it). */
     val startOdometer: Double? = null,
-    /** Last non-null metadata.odometer seen — miles = lastOdometer − startOdometer, derived in SQL. */
+    /**
+     * Last non-null metadata.odometer seen while the session was open, or a stale end's mileage cutoff (#1708, which
+     * may be null: unknown miles); fixed once [endedAt] is set — miles = lastOdometer − startOdometer, derived in SQL.
+     */
     val lastOdometer: Double? = null,
     val reportedEarnings: Double? = null,
     /** #1134 driver override; the machine reportedEarnings column is never rewritten by a correction. */

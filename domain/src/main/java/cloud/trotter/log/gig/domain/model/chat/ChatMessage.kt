@@ -6,5 +6,6 @@ data class ChatMessage(
     val dashId: String?,
     val text: String,
     val timestamp: Long,
-    val persona: ChatPersona
+    val persona: ChatPersona,
+    val kind: ChatLineKind = ChatLineKind.NOTE,
 )

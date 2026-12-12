@@ -430,13 +430,15 @@ with `all`/`any`/`not` at the node level. Every predicate object carries exactly
 | `{ isSelected: true }` | node's selected state equals the given boolean (#1147) | `node.isSelected == want` |
 | `{ isCheckable: true }` | node's checkable state equals the given boolean (#1147) | `node.isCheckable == want` |
 | `{ isHeading: true }` | node's heading flag equals the given boolean (#1147) | `node.isHeading == want` |
+| `{ isScreenReaderFocusable: false }` | node's screen-reader-focusable flag equals the given boolean; a Compose control's label merged into its clickable row is false (#1730) | `node.isScreenReaderFocusable == want` |
 | `{ hasClickAction: true }` | node advertises `ACTION_CLICK` iff the given boolean — Compose controls often do without `isClickable` (#1149/#1147) | `node.hasClickAction == want` |
+| `{ isEditable: true }` | node's editable flag equals the given boolean: a text input, including a Compose field with a generic class (#1228) | `node.isEditable == want` |
 | `{ all: [ nodePred, ... ] }`             | All node predicates must pass                                            | logical AND within a node           |
 | `{ any: [ nodePred, ... ] }`             | At least one node predicate must pass                                    | logical OR within a node            |
 | `{ not: nodePred }`                      | Negate a node predicate                                                  | logical NOT within a node           |
 
-All eleven boolean predicates (`hasNoId`/`isClickable`/`isEnabled`/`isChecked`/`hasChildren`/
-`isLeaf`/`isVisibleToUser`/`isSelected`/`isCheckable`/`isHeading`/`hasClickAction`) require an
+All thirteen boolean predicates (`hasNoId`/`isClickable`/`isEnabled`/`isChecked`/`hasChildren`/
+`isLeaf`/`isVisibleToUser`/`isSelected`/`isCheckable`/`isHeading`/`isScreenReaderFocusable`/`hasClickAction`/`isEditable`) require an
 explicit, UNQUOTED JSON boolean value — `{ isClickable }` with no value is invalid JSON, and
 `"true"`, `null` or a number is a compile error (#1147 review X3). The value is honored both ways
 (`false` is a meaningful, different assertion from omitting the predicate), never silently coerced

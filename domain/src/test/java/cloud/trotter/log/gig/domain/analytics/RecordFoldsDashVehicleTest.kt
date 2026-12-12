@@ -21,8 +21,4 @@ class RecordFoldsDashVehicleTest {
         assertNull(result.context)
         assertNull(result.skip)
     }
-    @Test fun `is a bookkeeping event`() {
-        // Membership keeps dash vehicle stamps on the bookkeeping bypass.
-        assertTrue(AppEventType.DASH_VEHICLE in RecordFolds.BOOKKEEPING_EVENTS)
-    }
 }

@@ -122,7 +122,7 @@ internal fun graceLapsed(deadline: Long, wakeId: WakeId, obs: Observation, type:
  * - **"Payload-less means pre-round-5" is not strictly true.** `SideEffectEngine`'s rule-driven
  *   timer API accepts any [TimeoutType] and supplies `payload = null`, so a LIVE payload-less safety
  *   fire is constructible today. No checked-in rule invokes it for safety, and the compiler cannot
- *   express that; it is tracked as a provenance residual on #1076.
+ *   express that; it is an open provenance residual, proposed separately from #1076.
  *
  * The caller still requires [Mode.Paused]; this answers only "is this fire about the pause we are
  * in".

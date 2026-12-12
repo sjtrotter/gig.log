@@ -7,7 +7,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -20,14 +19,11 @@ import cloud.trotter.log.gig.core.designsystem.theme.GigLogTheme
 import cloud.trotter.log.gig.ui.main.navigation.MainNavActions
 import cloud.trotter.log.gig.ui.main.navigation.Screen
 import cloud.trotter.log.gig.ui.main.navigation.TopLevel
-import cloud.trotter.log.gig.ui.main.navigation.deliver
-import cloud.trotter.log.gig.ui.main.navigation.routeTarget
 import cloud.trotter.log.gig.ui.main.setup.consent.DebugEventReceiptLoading
 import cloud.trotter.log.gig.ui.main.setup.consent.DebugEventReceiptShell
 import cloud.trotter.log.gig.ui.main.setup.consent.EventReceiptConsentViewModel
 import cloud.trotter.log.gig.ui.main.setup.consent.FrontDoorViewModel
 import dagger.hilt.android.AndroidEntryPoint
-import timber.log.Timber
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -79,22 +75,10 @@ class MainActivity : ComponentActivity() {
                     return@GigLogTheme
                 }
 
-                // Deliver a deep-link route once, then clear it (#693 vehicle action). This is
-                // composed only AFTER the loading/blocked early returns above — composition order
-                // is the one gate, so a route waits (parked, MM4) behind the debug gate (NN7).
+                // Composed only AFTER the loading/blocked early returns above: composition order is the one gate,
+                // so a route waits (parked, MM4) behind the debug gate (NN7).
                 val actions = remember(navController) { MainNavActions(navController) }
-                val route by shell.pendingRoute.collectAsStateWithLifecycle()
-                LaunchedEffect(route) {
-                    shell.deliver {
-                        // #693 review F3: MainActivity is exported (launcher) — a forged extra
-                        // carrying a non-route string would crash navigate() with
-                        // IllegalArgumentException. Fail closed: navigate only to known routes.
-                        // #1447: at a tab root the plan opens in Playbook fresh; off a root a link
-                        // only pushes over the current screen.
-                        routeTarget(it)?.let(navController::deliver)
-                            ?: Timber.tag("Main").w("Dropped unknown deep-link route (#693)")
-                    }
-                }
+                PendingRouteEffect(shell, navController)
 
                 val backStackEntry by navController.currentBackStackEntryAsState()
                 MainScaffold(

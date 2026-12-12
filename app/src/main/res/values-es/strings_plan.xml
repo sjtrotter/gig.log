@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="best_hours_title">Mis mejores horas hasta ahora</string>
+    <string name="best_hours_subtitle_format">Ganancia est. por hora, últimas %1$d semanas</string>
+    <string name="best_hours_window_format">%1$s %2$s</string>
+    <string name="best_hours_rate_format">%1$s/h</string>
+    <string name="best_hours_days_format">%1$d %2$s</string>
+    <string name="best_hours_not_enough_subtitle_format">Se clasifican tras las mismas horas en %1$d días</string>
+    <string name="best_hours_progress_format">%1$d de %2$d %3$s</string>
+    <string name="best_hours_none_title">Aún no hay horas</string>
+    <string name="best_hours_none_body_format">Tus mejores horas aparecen aquí cuando hayas trabajado las mismas horas en %1$d días.</string>
+    <string name="best_hours_by_weekday">Por día de la semana</string>
+    <string name="best_hours_by_weekday_open">Abrir las mejores horas por día de la semana</string>
+    <string name="best_hours_weekday_label_format">%1$s, últimas %2$d semanas, ganancia est. por hora</string>
+    <string name="best_hours_more_days">Faltan más días</string>
+    <string name="best_hours_not_recorded">Sin registro</string>
+    <plurals name="best_hours_hour_days">
+        <item quantity="one">%d día</item>
+        <item quantity="other">%d días</item>
+    </plurals>
+    <string name="best_hours_day_off_title_format">Sin %1$s trabajados</string>
+    <string name="best_hours_day_off_body_format">En las últimas %1$d semanas.</string>
+    <string name="best_hours_legend_best_format">Mejor franja, %1$s, %2$s</string>
+    <string name="best_hours_legend_other">Otras horas</string>
+    <string name="best_hours_could_not_load_what">Mejores horas</string>
+    <string name="stores_see_all">Ver todas las tiendas</string>
+    <string name="stores_title">Tiendas</string>
+    <string name="stores_could_not_load_what">Tiendas</string>
+    <string name="stores_title_profit_per_delivery">TUS TIENDAS, POR GANANCIA POR ENTREGA</string>
+    <string name="stores_sort_profit_per_delivery">Ganancia/entrega</string>
+    <string name="stores_ranked_minimum_format">Clasificadas con %1$d+ entregas</string>
+    <string name="stores_none_ranked_format">Ninguna tienda tiene %1$d entregas aún.</string>
+    <!-- The weekday in its recurring plural: Spanish weekday names take no plural s ("los viernes"); sábado and domingo read singular. -->
+    <string name="weekly_plan_weekday_plural_format">%1$s</string>
+</resources>

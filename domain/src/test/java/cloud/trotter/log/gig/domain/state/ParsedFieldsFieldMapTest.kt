@@ -1,8 +1,11 @@
 package cloud.trotter.log.gig.domain.state
 
 import cloud.trotter.log.gig.domain.model.offer.ParsedOffer
+import cloud.trotter.log.gig.domain.model.offer.PickupAddress
+import cloud.trotter.log.gig.domain.model.offer.PickupLeg
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import kotlin.reflect.KClass
 import kotlin.reflect.full.primaryConstructor
 
 /**
@@ -28,11 +31,18 @@ class ParsedFieldsFieldMapTest {
         ParsedFields.NotificationFields(intent = "x"),
     )
 
+    /**
+     * #1729: the transient store leg is deliberately NOT a gate field. It carries a street address that must never
+     * reach an `onlyIf` gate, a parse golden or a log, so it stays out of the map on purpose.
+     */
+    private val deliberatelyUnmapped: Map<KClass<out ParsedFields>, Set<String>> =
+        mapOf(ParsedFields.OfferFields::class to setOf("pickupLeg"))
+
     private fun expectedKeys(instance: ParsedFields): Set<String> =
         instance::class.primaryConstructor!!.parameters
             .mapNotNull { it.name }
             .filter { it != "activity" }
-            .toSet()
+            .toSet() - deliberatelyUnmapped[instance::class].orEmpty()
 
     @Test
     fun `every subtype's field map covers exactly its constructor properties minus activity`() {
@@ -43,6 +53,15 @@ class ParsedFieldsFieldMapTest {
                 sample.toFieldMap().keys,
             )
         }
+    }
+
+    @Test
+    fun `the offer's store leg stays out of the field map`() {
+        val withLeg = ParsedFields.OfferFields(
+            parsedOffer = ParsedOffer(offerHash = "h", payAmount = 1.0),
+            pickupLeg = PickupLeg(PickupAddress.parse("300 Sample St")),
+        )
+        assertEquals(setOf("parsedOffer"), withLeg.toFieldMap().keys)
     }
 
     @Test

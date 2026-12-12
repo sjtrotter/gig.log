@@ -733,7 +733,6 @@ class EffectMapPayloadTest {
             effects.none { it is AppEffect.LogEvent && it.event.type == AppEventType.DASH_STOP },
         )
         assertTrue("no EndSession while graced", effects.none { it is AppEffect.EndSession })
-        assertTrue("no StopOdometer while graced", effects.none { it is AppEffect.StopOdometer })
     }
 
     @Test

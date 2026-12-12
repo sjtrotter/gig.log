@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Plan tab's best hours, the By weekday screen and the Stores screen (#1513). -->
+<resources>
+    <string name="best_hours_title">My best hours so far</string>
+    <!-- %1$d is the look-back in weeks. -->
+    <string name="best_hours_subtitle_format">Est. Profit per hour, last %1$d weeks</string>
+    <!-- A window: "Fri 5–8 PM". -->
+    <string name="best_hours_window_format">%1$s %2$s</string>
+    <!-- A window's rate: "$24/hr". -->
+    <string name="best_hours_rate_format">%1$s/hr</string>
+    <!-- The days behind a window: "6 Fridays". -->
+    <string name="best_hours_days_format">%1$d %2$s</string>
+    <!-- %1$d is the days a window needs. -->
+    <string name="best_hours_not_enough_subtitle_format">Ranked after the same hours on %1$d days</string>
+    <!-- A window not ranked yet: "2 of 3 Fridays". -->
+    <string name="best_hours_progress_format">%1$d of %2$d %3$s</string>
+    <string name="best_hours_none_title">No hours yet</string>
+    <string name="best_hours_none_body_format">Your best hours show here once you have worked the same hours on %1$d days.</string>
+    <string name="best_hours_by_weekday">By weekday</string>
+    <string name="best_hours_by_weekday_open">Open best hours by weekday</string>
+    <!-- Above a weekday's hours: "Fridays, last 12 weeks, Est. Profit per hour". -->
+    <string name="best_hours_weekday_label_format">%1$s, last %2$d weeks, Est. Profit per hour</string>
+    <string name="best_hours_more_days">More days needed</string>
+    <string name="best_hours_not_recorded">Not recorded</string>
+    <plurals name="best_hours_hour_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <!-- A weekday with no shift in the look-back: "No Mondays worked". -->
+    <string name="best_hours_day_off_title_format">No %1$s worked</string>
+    <string name="best_hours_day_off_body_format">In the last %1$d weeks.</string>
+    <!-- The chart's key: "Best window, 5–8 PM, $24/hr". -->
+    <string name="best_hours_legend_best_format">Best window, %1$s, %2$s</string>
+    <string name="best_hours_legend_other">Other hours</string>
+    <string name="best_hours_could_not_load_what">Best hours</string>
+    <string name="stores_see_all">See all stores</string>
+    <string name="stores_title">Stores</string>
+    <string name="stores_could_not_load_what">Stores</string>
+    <!-- The store list (#1484): stores rank by profit per delivery once they have the minimum deliveries. -->
+    <string name="stores_title_profit_per_delivery">YOUR STORES, BY PROFIT PER DELIVERY</string>
+    <string name="stores_sort_profit_per_delivery">Profit/delivery</string>
+    <!-- %1$d is the deliveries a store needs before it takes a rank: "Ranked at 5+ deliveries". -->
+    <string name="stores_ranked_minimum_format">Ranked at %1$d+ deliveries</string>
+    <!-- %1$d is the same minimum. -->
+    <string name="stores_none_ranked_format">No store has %1$d deliveries yet.</string>
+</resources>

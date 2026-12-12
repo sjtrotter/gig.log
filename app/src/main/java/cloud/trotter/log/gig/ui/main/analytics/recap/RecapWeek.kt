@@ -38,7 +38,7 @@ internal fun RecapTotal(state: AnalyticsUiState) {
     val c = AppTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(Formats.money(state.total), style = AppTheme.num.heroNum, color = c.text)
-        state.comparison?.let { ComparisonLines(it) }
+        state.comparison?.let { RecapComparisonLines(it) }
         if (state.economics.cash > ANALYTICS_MONEY_EPSILON) {
             Text(
                 stringResource(R.string.recap_cash_included_format, Formats.money(state.economics.cash)),
@@ -49,9 +49,9 @@ internal fun RecapTotal(state: AnalyticsUiState) {
     }
 }
 
-/** "Mon to Sat $527.40" over "Last week, Mon to Sat $550.00". */
+/** "Mon to Sat $527.40" over "Last week, Mon to Sat $550.00": Recap's comparison, and Home's week card's. */
 @Composable
-private fun ComparisonLines(comparison: RecapComparison) {
+internal fun RecapComparisonLines(comparison: RecapComparison) {
     val span = daySpan(comparison.firstDay, comparison.lastDay)
     Text(
         stringResource(R.string.recap_comparison_this_format, span, Formats.money(comparison.thisWeek)),
@@ -166,9 +166,17 @@ internal fun RecapShiftsToCheck(shifts: List<ShiftToCheck>, onOpenShift: (String
     }
 }
 
-/** Shifts (the week's count; opens the Shifts list at this week) and Spending (expenses plus fuel, opens nothing yet). */
+/**
+ * Shifts (the week's count; opens the Shifts list at this week) and Spending (expenses plus fuel; opens the Spending
+ * screen at this week).
+ */
 @Composable
-internal fun RecapRows(state: AnalyticsUiState, onOpenShifts: () -> Unit, showShifts: Boolean = true) {
+internal fun RecapRows(
+    state: AnalyticsUiState,
+    onOpenShifts: () -> Unit,
+    onOpenSpending: () -> Unit = {},
+    showShifts: Boolean = true,
+) {
     AppCard(Modifier.fillMaxWidth()) {
         if (showShifts) {
             RecapRow(
@@ -178,7 +186,11 @@ internal fun RecapRows(state: AnalyticsUiState, onOpenShifts: () -> Unit, showSh
             )
             HairlineDivider()
         }
-        RecapRow(stringResource(R.string.recap_row_spending), Formats.money(state.spending))
+        RecapRow(
+            stringResource(R.string.recap_row_spending),
+            Formats.money(state.spending),
+            Modifier.clickable(onClickLabel = stringResource(R.string.spending_open), role = Role.Button, onClick = onOpenSpending),
+        )
     }
 }
 

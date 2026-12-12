@@ -277,7 +277,14 @@ internal object PredicateCompiler {
             "isSelected" -> { val want = boolFlag(value, key); { node -> node.isSelected == want } }
             "isCheckable" -> { val want = boolFlag(value, key); { node -> node.isCheckable == want } }
             "isHeading" -> { val want = boolFlag(value, key); { node -> node.isHeading == want } }
+            // #1730: a Compose control's label (merged into its clickable row) is not screen-reader
+            // focusable on its own; a chat message's text is. Lets a redact keep a control's label
+            // without keeping a message that happens to read the same.
+            "isScreenReaderFocusable" -> { val want = boolFlag(value, key); { node -> node.isScreenReaderFocusable == want } }
             "hasClickAction" -> { val want = boolFlag(value, key); { node -> node.hasClickAction == want } }
+            // #1228: the live editable flag, so a rule can select a text input that reports a generic class
+            // (a Compose text field), the flag half of `UiNode.isTextInput`.
+            "isEditable" -> { val want = boolFlag(value, key); { node -> node.isEditable == want } }
 
             "all" -> {
                 val preds = (value as? JsonArray)

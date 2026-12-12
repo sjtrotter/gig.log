@@ -1,8 +1,10 @@
 package cloud.trotter.log.gig.domain.evaluation
 
+import cloud.trotter.census.contract.sha256OrNull
 import cloud.trotter.log.gig.domain.model.offer.OfferQuoteBasis
 import cloud.trotter.log.gig.domain.model.offer.ParsedOffer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
 @Serializable
 
@@ -96,6 +98,18 @@ data class OfferEvaluation(
 }
 
 /**
+ * #1239: the identity of this evaluation, the sha256 of its serialized form. The evaluator and its configuration carry
+ * no version of their own, so the evaluation they produced is the provenance an offer tap records: an automated tap
+ * carries the version of the evaluation its offer held when the tap was armed, and the outcome event's own
+ * `evaluation` yields the same value through this function. Null when the digest fails.
+ */
+fun OfferEvaluation.version(): String? =
+    runCatching { sha256OrNull(VersionJson.encodeToString(OfferEvaluation.serializer(), this)) }.getOrNull()
+
+/** Encodes a non-finite figure instead of throwing, as the default [Json] would. */
+private val VersionJson = Json { allowSpecialFloatingPointValues = true }
+
+/**
  * This evaluation when its pay-derived figures ([OfferEvaluation.hasPayMetrics]) are measurements of [offer], else
  * null. The parsed-pay check covers an evaluation stored before #1733: it scored a missing pay as `$0` and carries
  * no `payKnown` field, so it reads as pay known. A null [offer] leaves the flag alone.
@@ -115,3 +129,15 @@ fun OfferEvaluation.withVerdictFor(offer: ParsedOffer): OfferEvaluation =
     } else this
 
 private val PAY_INDEPENDENT_VERDICTS = setOf(OfferQuality.SHOP_DECLINED, OfferQuality.PROTECTED, OfferQuality.BLOCKED)
+
+/**
+ * #1729: the miles a record and a card show for [this] offer: the [evaluation]'s distance when the offer parsed a
+ * positive distance and the evaluation measured one, else the parsed miles. The two differ only for an offer whose
+ * rule declares `distanceBasis: "delivery_leg"`, whose evaluation includes the drive to the store; for every other
+ * offer the evaluation's distance IS the parsed one, so nothing changes. The event keeps the platform's own figure in
+ * [ParsedOffer.distanceMiles].
+ */
+fun ParsedOffer.evaluatedMiles(evaluation: OfferEvaluation?): Double? {
+    val parsed = distanceMiles?.takeIf { it > 0.0 } ?: return distanceMiles
+    return evaluation?.takeIf { it.hasDistanceMetrics }?.distanceMiles ?: parsed
+}

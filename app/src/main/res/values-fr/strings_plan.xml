@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="best_hours_title">Mes meilleures heures jusqu\'ici</string>
+    <string name="best_hours_subtitle_format">Bénéfice est. par heure, %1$d dernières semaines</string>
+    <string name="best_hours_window_format">%1$s %2$s</string>
+    <string name="best_hours_rate_format">%1$s/h</string>
+    <string name="best_hours_days_format">%1$d %2$s</string>
+    <string name="best_hours_not_enough_subtitle_format">Classées après les mêmes heures sur %1$d jours</string>
+    <string name="best_hours_progress_format">%1$d sur %2$d %3$s</string>
+    <string name="best_hours_none_title">Pas encore d\'heures</string>
+    <string name="best_hours_none_body_format">Vos meilleures heures s\'affichent ici quand vous avez travaillé les mêmes heures sur %1$d jours.</string>
+    <string name="best_hours_by_weekday">Par jour de la semaine</string>
+    <string name="best_hours_by_weekday_open">Ouvrir les meilleures heures par jour de la semaine</string>
+    <string name="best_hours_weekday_label_format">%1$s, %2$d dernières semaines, bénéfice est. par heure</string>
+    <string name="best_hours_more_days">Il faut plus de jours</string>
+    <string name="best_hours_not_recorded">Non enregistré</string>
+    <plurals name="best_hours_hour_days">
+        <item quantity="one">%d jour</item>
+        <item quantity="other">%d jours</item>
+    </plurals>
+    <string name="best_hours_day_off_title_format">Pas de %1$s travaillés</string>
+    <string name="best_hours_day_off_body_format">Dans les %1$d dernières semaines.</string>
+    <string name="best_hours_legend_best_format">Meilleur créneau, %1$s, %2$s</string>
+    <string name="best_hours_legend_other">Autres heures</string>
+    <string name="best_hours_could_not_load_what">Meilleures heures</string>
+    <string name="stores_see_all">Voir tous les magasins</string>
+    <string name="stores_title">Magasins</string>
+    <string name="stores_could_not_load_what">Magasins</string>
+    <string name="stores_title_profit_per_delivery">VOS MAGASINS, PAR BÉNÉFICE PAR LIVRAISON</string>
+    <string name="stores_sort_profit_per_delivery">Bénéfice/livraison</string>
+    <string name="stores_ranked_minimum_format">Classés à %1$d+ livraisons</string>
+    <string name="stores_none_ranked_format">Aucun magasin n\'a encore %1$d livraisons.</string>
+    <!-- The weekday in its recurring plural: "lundis", "vendredis". -->
+    <string name="weekly_plan_weekday_plural_format">%1$ss</string>
+</resources>

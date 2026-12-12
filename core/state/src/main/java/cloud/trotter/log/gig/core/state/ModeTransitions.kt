@@ -7,6 +7,7 @@ import cloud.trotter.log.gig.domain.state.DestructiveKind
 import cloud.trotter.log.gig.domain.state.Flow
 import cloud.trotter.log.gig.domain.state.Job
 import cloud.trotter.log.gig.domain.state.Mode
+import cloud.trotter.log.gig.domain.state.OdometerWitness
 import cloud.trotter.log.gig.domain.state.ParsedFields
 import cloud.trotter.log.gig.domain.state.PendingModeResume
 import cloud.trotter.log.gig.domain.state.PlatformRegion
@@ -26,7 +27,7 @@ internal fun PlatformRegionStepper.applyModeTransition(
     obs: Observation,
     policy: TransitionPolicy,
     startedAt: Long = obs.timestamp,
-    startEvidenceAt: Long? = null,
+    startEvidence: OdometerWitness? = null,
 ): PlatformRegion {
     var region = prev.copy(
         mode = newMode,
@@ -62,7 +63,7 @@ internal fun PlatformRegionStepper.applyModeTransition(
                     ),
                     mintCounter = region.mintCounter + 1,
                     // #1698: the new shift measures from its own evidence (a timer start's qualifying screen).
-                    lastOnlineEvidenceAt = startEvidenceAt,
+                    lastOnlineEvidence = startEvidence,
                     lastResumedAt = null, // #1347: a new shift's start anchors its wait
                     pausedSince = null,
                 ))
@@ -125,13 +126,13 @@ internal fun PlatformRegionStepper.armModeResume(
     } else null
     val since = existing?.since ?: obs.timestamp
     val deadline = since + policy.pauseResumeGraceMs(region.platform)
-    val evidenceAt = if (region.mode == Mode.Offline) {
-        listOfNotNull(existing?.evidenceAt, StaleShiftEnd.onlineEvidenceAt(obs, policy)).maxOrNull()
+    val evidence = if (region.mode == Mode.Offline) {
+        listOfNotNull(existing?.evidence, StaleShiftEnd.onlineEvidence(obs, policy)).maxByOrNull { it.at }
     } else null
     // #1054: keep both the original since and wake identity while the deadline stands.
     val (withId, resume) = region.modeResumeWindow(existing) { wakeId ->
         PendingModeResume(
-            since = since, deadline = deadline, wakeId = wakeId, idleFields = idleFields, evidenceAt = evidenceAt,
+            since = since, deadline = deadline, wakeId = wakeId, idleFields = idleFields, evidence = evidence,
         )
     }
     return withId.copy(lastObservedAt = obs.timestamp, pendingModeResume = resume)
@@ -148,7 +149,7 @@ internal fun PlatformRegionStepper.commitModeResume(
     val resumed = applyModeTransition(
         region, Mode.Online, obs, policy,
         startedAt = pending?.since ?: obs.timestamp,
-        startEvidenceAt = pending?.evidenceAt,
+        startEvidence = pending?.evidence,
     )
     return pending?.idleFields?.let {
         updateSessionFields(sink, resumed, obs, Flow.Idle, policy, it)

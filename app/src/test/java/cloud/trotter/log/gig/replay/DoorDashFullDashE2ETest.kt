@@ -10,6 +10,7 @@ import cloud.trotter.log.gig.domain.pipeline.Observation
 import cloud.trotter.log.gig.domain.pipeline.UNKNOWN_TARGET
 import cloud.trotter.log.gig.domain.state.Platform
 import cloud.trotter.log.gig.domain.state.TaskPhase
+import cloud.trotter.log.gig.state.odometer.OdometerGps
 import cloud.trotter.log.gig.test.util.DoorDashFullDashJourney
 import cloud.trotter.log.gig.test.util.E2ESessionReplay
 import cloud.trotter.log.gig.test.util.InfoPlusPiiGate
@@ -195,9 +196,9 @@ class DoorDashFullDashE2ETest {
             )
 
             assertTrue("GPS produced fixes while the dash ran", replay.location.fixesEmitted > 0)
-            assertTrue(
+            assertEquals(
                 "the odometer was shut down at the dash end",
-                replay.executor.trace.any { it.effect is AppEffect.StopOdometer },
+                emptyList<String>(), replay.odometerInstalls.last().first.liveSessionIds,
             )
             assertEquals("…so nothing still collects GPS", 0, replay.location.activeCollectors)
             assertNull("…and its ongoing notification is gone", replay.notifications.activeNotifications.firstOrNull { it.id == ODOMETER_NOTIFICATION_ID })
@@ -247,7 +248,6 @@ class DoorDashFullDashE2ETest {
     }
 
     private companion object {
-        /** `OdometerEffectHandler`'s ongoing notification id. */
-        const val ODOMETER_NOTIFICATION_ID = 101
+        const val ODOMETER_NOTIFICATION_ID = OdometerGps.NOTIFICATION_ID
     }
 }

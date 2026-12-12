@@ -3,6 +3,13 @@
     <!-- #1601 -->
     <string name="shift_check_receipt_changed_format">Reçu %1$s · %2$s · modifié après le règlement</string>
     <string name="receipt_match_settled_from_format">Réglé avec le reçu %1$s</string>
+    <!-- #1606 -->
+    <string name="shift_check_offer_choose">Choisir</string>
+    <string name="shift_check_offer_choose_cd">Choisir l\'offre dont venait cette course</string>
+    <string name="offer_tie_title">De quelle offre venait cette livraison ?</string>
+    <string name="offer_tie_pay_unchanged_format">Paiement des livraisons %1$s, inchangé</string>
+    <string name="offer_tie_confirm">Confirmer l\'offre</string>
+    <string name="shift_page_undo_offer_choice">Annuler le choix de l\'offre</string>
     <!-- #1566 -->
     <string name="economy_fuel_area_title">Zone du prix du carburant</string>
     <string name="economy_fuel_area_group_regions">Régions</string>
@@ -42,4 +49,34 @@
     <string name="fuel_area_new_york_city">New York</string>
     <string name="fuel_area_san_francisco">San Francisco</string>
     <string name="fuel_area_seattle">Seattle</string>
+    <!-- #1509: the ratings reading's age. -->
+    <string name="ratings_screen_read_today">Lues aujourd\'hui</string>
+    <plurals name="ratings_screen_read_days_ago">
+        <item quantity="one">Lues il y a %1$d jour</item>
+        <item quantity="other">Lues il y a %1$d jours</item>
+    </plurals>
+    <string name="ratings_screen_read_on_format">Lues le %1$s</string>
+    <string name="ratings_screen_refresh_hint_format">Ouvrez l\'écran Ratings de %1$s pour actualiser</string>
+    <!-- #1474 -->
+    <string name="wizard_vehicle_choice_title">Enregistrer la configuration dans quel véhicule ?</string>
+    <string name="wizard_vehicle_choice_update_title">Mettre à jour %1$s</string>
+    <string name="wizard_vehicle_choice_update_desc">Enregistre ces données dans %1$s. Il reste le véhicule actif.</string>
+    <string name="wizard_vehicle_choice_add_title">Ajouter un nouveau véhicule</string>
+    <string name="wizard_vehicle_choice_add_desc">Ajoute un véhicule avec ces données et en fait le véhicule actif. %1$s reste dans Garage sans changement.</string>
+    <string name="economy_settings_vehicle_costs_format">Coûts du véhicule : %1$s</string>
+    <string name="economy_settings_reset_confirmation">Réinitialiser les prix du carburant et de l\'électricité, le forfait téléphonique et les estimations de temps ? Les coûts de chaque véhicule restent.</string>
+    <string name="vehicle_details_reset">Rétablir les estimations</string>
+    <string name="garage_cancel">Annuler</string>
+    <!-- #1448 -->
+    <string name="home_today_could_not_load_what">les chiffres d\'aujourd\'hui</string>
+    <string name="garage_could_not_load_what">les véhicules enregistrés</string>
+    <!-- #1483 -->
+    <string name="settings_home_item_export_subtitle">Tableur des milles et des revenus, rapport de bug</string>
+    <!-- #917 recorder alarm and the HUD's error state. -->
+    <string name="recorder_alarm_channel_name">Alertes d\'enregistrement</string>
+    <string name="recorder_alarm_channel_description">Quand gig.log cesse d\'enregistrer votre service</string>
+    <string name="recorder_alarm_title">gig.log a cessé d\'enregistrer</string>
+    <string name="recorder_alarm_text">Les services et les paiements ne sont pas enregistrés. Touchez pour redémarrer gig.log.</string>
+    <string name="recorder_stopped_body">Les services et les paiements ne sont pas enregistrés.</string>
+    <string name="recorder_restart">Redémarrer l\'app</string>
 </resources>

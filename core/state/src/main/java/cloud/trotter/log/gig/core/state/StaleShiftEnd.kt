@@ -3,6 +3,7 @@ package cloud.trotter.log.gig.core.state
 import cloud.trotter.log.gig.domain.pipeline.Observation
 import cloud.trotter.log.gig.domain.state.DestructiveKind
 import cloud.trotter.log.gig.domain.state.Mode
+import cloud.trotter.log.gig.domain.state.OdometerWitness
 import cloud.trotter.log.gig.domain.state.PlatformRegion
 import timber.log.Timber
 
@@ -14,12 +15,17 @@ import timber.log.Timber
  * offline screen is not a flash: the shift is over, and the dasher going online again starts a new one. Without this
  * rule that resume cancelled the end and the new shift merged into the stale one.
  *
- * The evidence is [PlatformRegion.lastOnlineEvidenceAt], stamped by [stampOnlineEvidence]. The threshold is
+ * The evidence is [PlatformRegion.lastOnlineEvidence], stamped by [stampOnlineEvidence]. The threshold is
  * per-platform policy data ([TransitionPolicy.staleShiftSilenceMs], null = disabled). When the offline screen lands at
  * or past the threshold, the end is armed authoritative at that frame ([armAtOfflineEdge]): a resume cannot cancel it,
  * a task-flow screen still can (as for the summary's end, #431), and a hint-only online screen arms the #1311 graced
  * start of the next shift. The end is stamped at the offline frame, never backdated to the last evidence: the time in
  * between is unobserved, not proven idle.
+ *
+ * The miles are another matter (#1708): the odometer kept counting through the silence, so the stale end freezes the
+ * last evidence, with the odometer total its screen carried, as the shift's mileage cutoff
+ * (`PendingDestructive.mileageCutoff`). The `DASH_STOP` carries it and the fold measures the shift to that total. No
+ * driving gig.log did not observe is attributed to the shift; the dasher's mileage correction stays the repair path.
  *
  * A Paused shift keeps its countdown and pause-safety path; the rule reads only an Online region. Nothing here reads a
  * wall clock or a platform literal.
@@ -34,17 +40,21 @@ internal object StaleShiftEnd {
      */
     fun stampOnlineEvidence(region: PlatformRegion, obs: Observation, policy: TransitionPolicy): PlatformRegion {
         if (region.session == null) return region
-        val last = region.lastOnlineEvidenceAt
-        if (last != null && last >= obs.timestamp) return region
-        val at = onlineEvidenceAt(obs, policy) ?: return region
-        return region.copy(lastOnlineEvidenceAt = at)
+        val last = region.lastOnlineEvidence
+        if (last != null && last.at >= obs.timestamp) return region
+        val witness = onlineEvidence(obs, policy) ?: return region
+        return region.copy(lastOnlineEvidence = witness)
     }
 
-    /** [obs]'s timestamp when it is online evidence (an own screen whose non-null flow implies Online), else null. */
-    fun onlineEvidenceAt(obs: Observation, policy: TransitionPolicy): Long? {
+    /**
+     * [obs] as online evidence (an own screen whose non-null flow implies Online): its timestamp and the odometer
+     * total it carried, else null.
+     */
+    fun onlineEvidence(obs: Observation, policy: TransitionPolicy): OdometerWitness? {
         val screen = obs as? Observation.Screen ?: return null
         val flow = screen.flow ?: return null
-        return obs.timestamp.takeIf { policy.resolveMode(flow, screen.modeHint) == Mode.Online }
+        if (policy.resolveMode(flow, screen.modeHint) != Mode.Online) return null
+        return OdometerWitness(at = obs.timestamp, totalMiles = screen.odometerMiles)
     }
 
     /**
@@ -68,7 +78,8 @@ internal object StaleShiftEnd {
     /**
      * Arm the shift end at the Online/Paused→Offline mode edge. [prev] is the region before the edge, [region] the one
      * with the new mode. Authoritative when [prev] was Online on a live shift and its last online evidence is at
-     * least the platform's threshold old at this offline screen; otherwise the ordinary end a resume cancels.
+     * least the platform's threshold old at this offline screen, with that evidence frozen as the mileage cutoff;
+     * otherwise the ordinary end a resume cancels.
      */
     fun armAtOfflineEdge(
         prev: PlatformRegion,
@@ -77,7 +88,10 @@ internal object StaleShiftEnd {
         policy: TransitionPolicy,
     ): PlatformRegion {
         val silenceMs = staleSilenceMs(prev, obs, policy)
-        val armed = region.armSessionEndGrace(obs.timestamp, policy, authoritative = silenceMs != null)
+        val armed = region.armSessionEndGrace(
+            obs.timestamp, policy, authoritative = silenceMs != null,
+            mileageCutoff = prev.lastOnlineEvidence.takeIf { silenceMs != null },
+        )
         if (silenceMs != null && armed !== region) {
             Timber.tag("StateMachine").d(
                 "Stale shift ends at offline screen: platform=${prev.platform.wire} " +
@@ -92,7 +106,7 @@ internal object StaleShiftEnd {
     private fun staleSilenceMs(prev: PlatformRegion, obs: Observation, policy: TransitionPolicy): Long? {
         if (obs !is Observation.Screen || prev.session == null || prev.mode != Mode.Online) return null
         val threshold = policy.staleShiftSilenceMs(prev.platform) ?: return null
-        val anchor = prev.lastOnlineEvidenceAt ?: return null
-        return (obs.timestamp - anchor).takeIf { it >= threshold }
+        val anchor = prev.lastOnlineEvidence ?: return null
+        return (obs.timestamp - anchor.at).takeIf { it >= threshold }
     }
 }

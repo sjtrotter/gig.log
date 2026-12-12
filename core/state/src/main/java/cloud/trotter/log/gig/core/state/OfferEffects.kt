@@ -1,7 +1,9 @@
 package cloud.trotter.log.gig.core.state
 
+import cloud.trotter.log.gig.domain.action.OfferTapBinding
 import cloud.trotter.log.gig.domain.evaluation.OfferEvaluation
 import cloud.trotter.log.gig.domain.model.cards.FlowCardSnapshot
+import cloud.trotter.log.gig.domain.model.chat.ChatLineKind
 import cloud.trotter.log.gig.domain.model.chat.ChatPersona
 import cloud.trotter.log.gig.core.state.model.RegionDecisions
 import cloud.trotter.log.gig.domain.model.event.AppEventType
@@ -63,6 +65,7 @@ internal fun EffectMap.diffOfferLifecycle(
                     outcomeCardText(d.outcome) + (if (d.replaced) ", replaced by a new offer" else ""),
                     persona = ChatPersona.Dispatcher,
                     sessionId = d.sessionId,
+                    kind = ChatLineKind.OFFER_OUTCOME,
                 ),
             )
         }
@@ -89,7 +92,7 @@ internal fun EffectMap.diffOfferLifecycle(
             offerInstanceId = nextOffer.instanceKey,
         )
         add(logEffect(sessionId, AppEventType.OFFER_RECEIVED, obs.timestamp, receivedPayload))
-        add(AppEffect.EvaluateOffer(offer.parsedOffer, nextOffer.offerHash, nextOffer.platform))
+        add(evaluateOffer(nextOffer))
         addAll(armOfferExpiry(nextOffer, platform, obs))
     }
 
@@ -140,8 +143,7 @@ internal fun EffectMap.diffOfferLifecycle(
         // #457/#830: dismiss the OLD hash's heads-up (dead offer on replace, stale-hash banner on a
         // churn) so a tap can't resolve against a hash that is no longer presented.
         add(AppEffect.CancelOfferNotification(prevOffer.offerHash))
-        val offer = nextOffer.offerFields
-        add(AppEffect.EvaluateOffer(offer.parsedOffer, nextOffer.offerHash, nextOffer.platform))
+        add(evaluateOffer(nextOffer))
         addAll(armOfferExpiry(nextOffer, platform, obs))
     }
 
@@ -158,6 +160,17 @@ internal fun EffectMap.diffOfferLifecycle(
     // small per-frame drifts accumulate past the armed end and fire the stale timer on a live offer
     // (Astra r4). The (type, platform) timer key makes each arm a supersede.
     if (prevOffer != null && nextOffer != null && prevOffer.offerHash == nextOffer.offerHash) {
+        // #1773: the first card frame after a restore of a presentation whose request died with the process asks for
+        // its one retry: a full evaluation of the same instance, with no receive and no cancel. It carries this
+        // frame's store leg, so it is never also an address hand-over.
+        // #1729: otherwise the same presentation's frame that first shows the store's address (a parsed field,
+        // whatever the platform) hands it to the evaluation waiting at the edge. No receive, no cancel, no second
+        // evaluation.
+        if (!prevOffer.evaluationRequested && nextOffer.evaluationRequested && nextOffer.evaluation == null) {
+            add(evaluateOffer(nextOffer, recoveryRetry = true))
+        } else if (prevOffer.offerFields.pickupLeg?.address == null && nextOffer.offerFields.pickupLeg?.address != null) {
+            add(evaluateOffer(nextOffer, addressRefresh = true))
+        }
         val newEnd = nextOffer.countdownExpiresAt
         if (newEnd != null && newEnd != prevOffer.countdownExpiresAt) {
             addAll(armOfferExpiry(nextOffer, platform, obs))
@@ -220,13 +233,21 @@ internal fun EffectMap.diffOfferLifecycle(
                             "Already declined. Accept won't go through.",
                             persona = ChatPersona.Dispatcher,
                             sessionId = sessionId,
+                            kind = ChatLineKind.ACTION_ACK,
                         )
                     )
                 } else {
-                    add(AppEffect.UpdateBubble("Accepting…", persona = ChatPersona.Dispatcher, sessionId = sessionId))
+                    add(
+                        AppEffect.UpdateBubble(
+                            "Accepting…", persona = ChatPersona.Dispatcher, sessionId = sessionId,
+                            kind = ChatLineKind.ACTION_ACK,
+                        )
+                    )
                 }
             OfferIntent.DECLINE -> add(
-                AppEffect.UpdateBubble("Declining…", persona = ChatPersona.Dispatcher, sessionId = sessionId)
+                AppEffect.UpdateBubble(
+                    "Declining…", persona = ChatPersona.Dispatcher, sessionId = sessionId, kind = ChatLineKind.ACTION_ACK,
+                )
             )
         }
     }
@@ -251,22 +272,38 @@ internal fun EffectMap.diffHeldWorkTimer(prev: PlatformRegion, next: PlatformReg
  * 8.97.8 every ~3 s) that formula fires the timer a millisecond after any refreshed frame and
  * times out a live offer (Astra #1104 r3). The payload carries the presentation's instance key (#1119 S2) and its
  * offerHash, so the fire resolves by instance (by hash only for a pre-S2 timer, vet M5).
+ *
+ * #1076: the arm carries that deadline as `deadlineMs`, like every region timer, so an arm that waits behind a
+ * backlog in the engine's queue still fires on the deadline rather than a full window late.
  */
 private fun EffectMap.armOfferExpiry(
     offer: PendingOffer,
     platform: Platform,
     obs: Observation,
 ): List<AppEffect> {
-    val deadline = offer.countdownExpiresAt ?: (offer.presentedAt + EffectMap.OFFER_EXPIRY_DEFAULT_MS)
+    val deadline = offer.expiryDeadline()
     return listOf(
         AppEffect.ScheduleTimeout(
             durationMs = (deadline - obs.timestamp).coerceAtLeast(1L),
             type = TimeoutType.OFFER_EXPIRY,
             platform = platform,
-            payload = ObservationPayload.OfferExpiry(offer.offerHash, offer.instanceKey),
+            payload = offer.expiryPayload(),
+            deadlineMs = deadline,
         ),
     )
 }
+
+/**
+ * When a presented offer's [TimeoutType.OFFER_EXPIRY] fires: the card's own countdown end, else `presentedAt` plus
+ * the default TTL. The one definition, read by the live arm and by crash recovery (#1076), which times out a
+ * restored card past it and re-arms one before it.
+ */
+internal fun PendingOffer.expiryDeadline(): Long =
+    countdownExpiresAt ?: (presentedAt + EffectMap.OFFER_EXPIRY_DEFAULT_MS)
+
+/** The identity an [TimeoutType.OFFER_EXPIRY] fire resolves by: this presentation's instance key, then its hash. */
+internal fun PendingOffer.expiryPayload(): ObservationPayload.OfferExpiry =
+    ObservationPayload.OfferExpiry(offerHash, instanceKey)
 
 /**
  * The heads-up / bubble offer snapshot for [offer] (#578 — ONE builder so the two can't drift).
@@ -284,6 +321,22 @@ private fun offerCardOf(offer: PendingOffer, evaluation: OfferEvaluation): FlowC
         countdownSeconds = expiresAt?.let { ((it - offer.presentedAt) / 1000L).toInt() },
     )
 }
+
+/**
+ * The evaluation request for [offer]: its parsed offer, its store leg (#1729; null unless its rule declares
+ * `distanceBasis: "delivery_leg"`) and its presentation's instance key, all plain data. The edge decides the trip
+ * distance from them; the platform is the offer's own provenance (#438 8a).
+ */
+private fun evaluateOffer(offer: PendingOffer, addressRefresh: Boolean = false, recoveryRetry: Boolean = false) =
+    AppEffect.EvaluateOffer(
+        parsedOffer = offer.offerFields.parsedOffer,
+        offerHash = offer.offerHash,
+        platform = offer.platform,
+        pickupLeg = offer.offerFields.pickupLeg,
+        instanceKey = offer.instanceKey,
+        addressRefresh = addressRefresh,
+        recoveryRetry = recoveryRetry,
+    )
 
 private fun EffectMap.cancelOfferExpiry(platform: Platform): List<AppEffect> =
     listOf(AppEffect.CancelTimeout(TimeoutType.OFFER_EXPIRY, platform))
@@ -351,6 +404,7 @@ internal fun EffectMap.diffOfferAction(obs: Observation, next: cloud.trotter.log
                 AppEffect.PerformRuleAction(
                     action, platform, target, offer.sourceRuleId,
                     trigger = cloud.trotter.log.gig.domain.action.ActionTrigger.USER,
+                    offer = OfferTapBinding.of(offer),
                 ),
             )
         }

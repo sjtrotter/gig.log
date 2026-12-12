@@ -103,6 +103,12 @@ internal fun PlatformRegionStepper.updateTaskLifecycle(
             !taskFields.storeName.equals(UNKNOWN_STORE, ignoreCase = true) &&
             taskFields.storeName != currentTask.storeName
 
+        // #1331: the screen names, by exact store chain, the one other pickup of this job while the
+        // active pickup holds its own visit. Moving between two correctly attributed pickups is a
+        // stacked transition at any subflow, arrived or not: displace the active pickup with its data
+        // and activate (or resume) that sibling. The D4a swap below is only for misattributed data.
+        val chainSibling = chainSiblingPickup(region, currentTask, taskPhase, taskFields)
+
         // Stacked-dropoff transition: symmetric to the pickup case but keyed
         // on customerAddressHash — arrived or tapped completion at one customer, now navigating to
         // a different one. Lets back-to-back dropoffs mint distinctly even if
@@ -135,6 +141,7 @@ internal fun PlatformRegionStepper.updateTaskLifecycle(
         if (currentTask == null ||
             currentTask.phase != taskPhase ||
             isStackedPickupTransition ||
+            chainSibling != null ||
             isStackedDropoffTransition
         ) {
             // A pending retire's first signal remains the honest completion time (#431);
@@ -148,6 +155,12 @@ internal fun PlatformRegionStepper.updateTaskLifecycle(
             )
             // Pickup→pickup only stamps completedAt, not confirmation.
             val displacedRecent = recentTasks + listOfNotNull(displaced)
+            // #1493: a dropoff the next task screen displaces is the shadow's second delivery edge (DEBUG only;
+            // nothing reads it). A non-dropoff displacement logs nothing.
+            displaced?.let {
+                val at = it.completedAt ?: obs.timestamp
+                OfferCreditShadow.logRetire(region.activeJob, recentTasks, it, at, OfferCreditShadow.Edge.DISPLACED)
+            }
 
             // #503 slice 2/3b-2: returning to a prior subtask of this job (A→B→A, or back to a
             // store after an offer interlude that retired the task) RESUMES its identity instead
@@ -170,6 +183,9 @@ internal fun PlatformRegionStepper.updateTaskLifecycle(
                         it.jobId == jobId && it.phase == TaskPhase.DROPOFF &&
                             it.customerNameHash == taskFields.customerNameHash
                     }
+                // #1331: a displaced chain sibling resumes by id (its store string may differ by a qualifier).
+                taskPhase == TaskPhase.PICKUP && chainSibling != null ->
+                    region.recentTasks.lastOrNull { it.taskId == chainSibling.taskId }
                 taskPhase == TaskPhase.PICKUP -> {
                     val openPickupForStore = pickupMatchingStoreHint(
                         region.activeJob?.tasks.orEmpty().filter {
@@ -236,7 +252,8 @@ internal fun PlatformRegionStepper.updateTaskLifecycle(
                 // placeholder. With ≥2 open and no parsed/matched store, a blind first-open bind
                 // guesses the wrong order — fall through to a fresh mint (master behavior); a
                 // later frame carrying a real store can hint-match the right placeholder.
-                pickupMatchingStoreHint(openPickups, taskFields?.storeName) ?: openPickups.singleOrNull()
+                openPickups.firstOrNull { it.taskId == chainSibling?.taskId }
+                    ?: pickupMatchingStoreHint(openPickups, taskFields?.storeName) ?: openPickups.singleOrNull()
             } else null
 
             if (expectedPickup != null) {
@@ -357,11 +374,12 @@ internal fun PlatformRegionStepper.updateTaskLifecycle(
         //
         // #526 D4a: swap-on-divergence guard. Before accumulating this frame, check whether the
         // active PICKUP's parsed store demonstrably belongs to a DIFFERENT open pickup placeholder
-        // — its store bestMatches exactly ONE other open slot's hint (>=1 shared leading token)
-        // while sharing 0 leading tokens with the active task's own hint. That means the
+        // — its store's normalized chain equals exactly ONE other open slot's hint chain and not its
+        // own (#1331), or it bestMatches exactly one other hint (>=1 shared leading token) while
+        // sharing 0 leading tokens with the active task's own hint. That means the
         // accumulation is sitting on the wrong order slot: move it onto the correctly-hinted slot
         // without re-minting (the swap primitive keeps both taskIds stable) and continue on the
-        // now-correct slot. Conservative — a unique match with a clean 0-token divergence only;
+        // now-correct slot. Conservative — a unique match with a clean divergence only;
         // ambiguous → no swap. Both tasks are OPEN (the active task by definition; the guard
         // requires the other slot open too — the D4 lifecycle contract).
         val (baseJob, baseTask) = maybeSwapMisboundPickup(region, currentTask, taskPhase, taskFields)
@@ -448,6 +466,17 @@ internal fun PlatformRegionStepper.updateTaskLifecycle(
         }
     }
 
+    // #1777: the card this retire was armed for is still up, so the leave-grace restarts from this frame. `since`
+    // keeps the honest leave time; the moved deadline mints a new WakeId, so the earlier timer's fire is inert.
+    region.pendingDestructive?.takeIf { it.heldByOfferCard(obs) }?.let { held ->
+        return region.withWakeIdIfDeadlineMoved(held, WindowStart.Live(obs.timestamp)) { wakeId ->
+            held.copy(
+                wakeId = wakeId,
+                deadline = obs.timestamp + policy.gracePeriodMs(region.platform),
+            )
+        }
+    }
+
     // Leaving a task flow to idle/offer while online → do NOT retire the task
     // immediately. A transient idle (an informational screen, or the idle map
     // flashing before the delivery summary) must not forget the active task.
@@ -480,6 +509,16 @@ internal fun PlatformRegionStepper.updateTaskLifecycle(
 
     return region
 }
+
+/**
+ * #1777: [obs] is another frame of the offer card this `TASK_RETIRE` was armed for (#596 provenance), so the card
+ * has not left yet. [updateTaskLifecycle] moves the deadline on such a frame, and the stepper's lazy expiry skips it,
+ * so an add-on read for longer than the grace does not retire (or confirm) the task under it. A screen frame only:
+ * a flow-less observation inherits the acted flow and shows nothing. Once the card leaves, the grace runs as before.
+ */
+internal fun PendingDestructive.heldByOfferCard(obs: Observation): Boolean =
+    kind == DestructiveKind.TASK_RETIRE && armedFromFlow == Flow.OfferPresented &&
+        obs is Observation.Screen && obs.flow == Flow.OfferPresented
 
 /**
  * #823 Phase 2: called once after task reconciliation, so activation, resume and same-phase

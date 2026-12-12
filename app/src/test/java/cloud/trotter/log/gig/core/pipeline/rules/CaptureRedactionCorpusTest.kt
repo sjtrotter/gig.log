@@ -1180,12 +1180,17 @@ class CaptureRedactionCorpusTest {
             // #1127/#1128/#1139 add the three surfaces this PR gave (or widened) a redact for —
             // the folders a real pull lands in next. `dropoff_customer_unavailable`'s
             // `Contact <name>` title is caught by the #1127 GATED `Contact ` lead-in in
-            // `PiiShapes` (tail = the name shape); the two For-line folders carry no shape this
-            // guard flags (`For ` is chrome-ambiguous by the #1064 doctrine — follow-up filed), so
-            // for them the listing buys decoy reachability only.
+            // `PiiShapes` (tail = the name shape); the two For-line folders' `For <customer> • <store>` /
+            // `For <customer> by <h:mm>` lines by the structured #1320 `For ` lead-in (`CustomerAttribution`,
+            // read by `customerLeadIn`) — never a bare `For `, which stays chrome-ambiguous (#1064).
             "dropoff_customer_unavailable", "pickup_resolution_options", "pickup_order_picker",
             // #1079 adds the two recognize-only 8.95.6 sheets — the folders the next pull lands in.
             "pickup_going_to_store_sheet", "dropoff_alcohol_warning_sheet",
+            // #1730 adds Instacart's seven order surfaces (debug build). Their rules mask the whole frame; this
+            // guard catches only the name-shaped and id-borne values (the bare first name, a comma-less city line
+            // and the chat text are InstacartOrderPrivacyTest's job, on the envelope the real CaptureWriter writes).
+            "order_delivery", "order_delivery_intro", "order_gather_bags", "order_head_to_store",
+            "order_chat_list", "order_chat_thread", "order_chat_camera",
         )
         val leaks = mutableListOf<String>()
         val decoysSeen = mutableSetOf<String>()
@@ -3266,7 +3271,8 @@ class CaptureRedactionCorpusTest {
 
     @Test
     fun `a wrapper combined with the side-nav drawer is won by the wrapper and masked (#1107)`() {
-        val drawer = TestResourceLoader.loadSnapshots("snapshots/side_nav_drawer").first().second
+        val drawer = TestResourceLoader.loadSnapshots("snapshots/side_nav_drawer").map { it.second }
+            .first { TestRulesetFactory.screenRuleset.matchFirst(it)?.intent == "side_nav_drawer" }
         val wrapper = TestResourceLoader.loadSnapshots("snapshots/dropoff_step_instructions").first().second
         val combined = combine(drawer, wrapperWith(wrapper, "Gate code is #1234, blue door", null))
         val result = TestRulesetFactory.screenRuleset.matchFirst(combined)

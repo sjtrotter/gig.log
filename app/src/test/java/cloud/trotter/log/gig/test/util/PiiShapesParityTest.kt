@@ -81,6 +81,9 @@ class PiiShapesParityTest {
             // #1397 — the merchant's free-text pickup instruction body, both states.
             "instructions_line_2_expanded",
             "instructions_line_2_collapsed",
+            // #1730 — Instacart's Messages list row title (the customer's name) and preview.
+            "list_communication_row_title_textview",
+            "list_communication_row_message_textview",
         )
 
         val ORIGINAL_NAME_PREFIXES: List<String> = listOf(

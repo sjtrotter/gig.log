@@ -27,14 +27,19 @@ import cloud.trotter.log.gig.domain.privacy.PiiShapes
  *     ([PiiShapes.isQuoteLeading], [PiiShapes.isShortCode]) inside the scope is selected, wherever it
  *     sits;
  *  3. a quote/code node immediately followed by a city line (the weaker cluster): both are selected,
- *     the code is never read as a street.
+ *     the code is never read as a street;
+ *  4. (#1671, #1703) every node with a field that is an address on its own line
+ *     ([PiiShapes.isLoneAddressLine]: a street line, a one-line full address, `<street>, <city>, <state>, USA`,
+ *     `<A> & <B>, <City>`), wherever it sits and with no city line after it. A store's address, a count-led product
+ *     line or a `15 min Drive` ETA is masked too: an UNKNOWN capture has no correlation use, so that costs triage text.
  * The caller plain-masks every non-empty field of a selected node to `[redacted]` — plain, never
  * hashed, because a short code, ZIP or note hashed in a bounded alphabet can be inverted, and an
  * UNKNOWN capture has no customer-correlation use.
  *
- * **Not claimed:** unquoted, unmarked free text outside an address block; a lone street or city line;
- * a city line ahead of its street; a single-line full address; a tapped node isolated from its address
- * block; recognized frames (the rule's redact owns those, and this never runs there).
+ * **Not claimed:** unquoted, unmarked free text outside an address block; a lone city line; a street with
+ * no house number unless country-tailed or a cross-street with a city; a city line ahead of its street; the
+ * note or code of a tapped node isolated from its address block; recognized frames (the rule's redact owns
+ * those, and this never runs there).
  *
  * **Cost:** a constant number of linear passes over the tree (flatten, flag, project, scan sibling
  * lists, mark scopes as preorder intervals through one difference array) — O(N) time and storage for
@@ -78,6 +83,9 @@ object UnknownAddressBackstop {
         private val quoteOrCode = BooleanArray(n)
         private val nodePair = BooleanArray(n)
 
+        /** The node has a field that is an address on its own ([PiiShapes.isLoneAddressLine]). */
+        private val lone = BooleanArray(n)
+
         /** The node has a non-blank field that is neither quote-led nor a short code (its own "other" text). */
         private val otherText = BooleanArray(n)
 
@@ -111,7 +119,12 @@ object UnknownAddressBackstop {
                 if (value.isNullOrBlank()) continue
                 hasField[index] = true
                 if (PiiShapes.isQuoteLeading(value) || PiiShapes.isShortCode(value)) quoteOrCode[index] = true else otherText[index] = true
-                if (PiiShapes.isStreetLine(value)) street[index] = true
+                if (PiiShapes.isStreetLine(value)) {
+                    street[index] = true
+                    lone[index] = true
+                } else if (PiiShapes.isLoneAddressLine(value)) {
+                    lone[index] = true
+                }
                 if (PiiShapes.isCityStateZipLine(value)) city[index] = true
                 if ('\n' in value && hasStreetThenCityLine(value)) nodePair[index] = true
             }
@@ -250,7 +263,7 @@ object UnknownAddressBackstop {
                 steps++
                 depth += scopeDelta[i]
                 val inScope = scopes > 0 && depth > 0
-                if (explicit[i] || (inScope && (quoteOrCode[i] || street[i] || city[i] || nodePair[i]))) {
+                if (explicit[i] || lone[i] || (inScope && (quoteOrCode[i] || city[i] || nodePair[i]))) {
                     selected[i] = true
                     count++
                 }

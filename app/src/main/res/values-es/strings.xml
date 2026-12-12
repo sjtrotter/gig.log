@@ -61,6 +61,14 @@
     <!-- copy-audit: retranslated es -->
     <string name="tts_health_notice_text">El motor de texto a voz del teléfono dejó de responder. gig.log lo vuelve a intentar con cada oferta nueva. Si las ofertas siguen sin voz, abre Ajustes de Android &gt; Aplicaciones &gt; gig.log, toca Forzar detención y vuelve a abrir gig.log. Las ofertas siguen apareciendo en pantalla.</string>
 
+    <!-- #917 recorder alarm and the HUD's error state. -->
+    <string name="recorder_alarm_channel_name">Alertas de registro</string>
+    <string name="recorder_alarm_channel_description">Cuando gig.log deja de guardar tu turno</string>
+    <string name="recorder_alarm_title">gig.log dejó de registrar</string>
+    <string name="recorder_alarm_text">Los turnos y los pagos no se están guardando. Toca para reiniciar gig.log.</string>
+    <string name="recorder_stopped_body">Los turnos y los pagos no se están guardando.</string>
+    <string name="recorder_restart">Reiniciar la app</string>
+
     <!-- #254: local per-platform time learning and independent global overrides. -->
     <string name="economy_time_title">Estimaciones de tiempo</string>
     <!-- copy-audit: retranslated es -->
@@ -130,6 +138,13 @@
     <!-- #1601 -->
     <string name="shift_check_receipt_changed_format">Recibo %1$s · %2$s · cambió después de saldarse</string>
     <string name="receipt_match_settled_from_format">Saldado con el recibo %1$s</string>
+    <!-- #1606 -->
+    <string name="shift_check_offer_choose">Elegir</string>
+    <string name="shift_check_offer_choose_cd">Elegir de qué oferta era este trabajo</string>
+    <string name="offer_tie_title">¿De qué oferta era esta entrega?</string>
+    <string name="offer_tie_pay_unchanged_format">Pago de entregas %1$s, sin cambios</string>
+    <string name="offer_tie_confirm">Confirmar oferta</string>
+    <string name="shift_page_undo_offer_choice">Deshacer la oferta elegida</string>
     <!-- #1566 -->
     <string name="economy_fuel_area_title">Zona del precio de combustible</string>
     <string name="economy_fuel_area_group_regions">Regiones</string>
@@ -169,4 +184,27 @@
     <string name="fuel_area_new_york_city">Ciudad de Nueva York</string>
     <string name="fuel_area_san_francisco">San Francisco</string>
     <string name="fuel_area_seattle">Seattle</string>
+    <!-- #1509: the ratings reading's age. -->
+    <string name="ratings_screen_read_today">Leídas hoy</string>
+    <plurals name="ratings_screen_read_days_ago">
+        <item quantity="one">Leídas hace %1$d día</item>
+        <item quantity="other">Leídas hace %1$d días</item>
+    </plurals>
+    <string name="ratings_screen_read_on_format">Leídas el %1$s</string>
+    <string name="ratings_screen_refresh_hint_format">Abre la pantalla Ratings de %1$s para actualizar</string>
+    <!-- #1474 -->
+    <string name="wizard_vehicle_choice_title">¿En qué vehículo se guarda la configuración?</string>
+    <string name="wizard_vehicle_choice_update_title">Actualizar %1$s</string>
+    <string name="wizard_vehicle_choice_update_desc">Guarda estos datos en %1$s. Sigue siendo el vehículo activo.</string>
+    <string name="wizard_vehicle_choice_add_title">Añadir un vehículo nuevo</string>
+    <string name="wizard_vehicle_choice_add_desc">Añade un vehículo con estos datos y lo hace el vehículo activo. %1$s queda en Garage sin cambios.</string>
+    <string name="economy_settings_vehicle_costs_format">Costos del vehículo: %1$s</string>
+    <string name="economy_settings_reset_confirmation">¿Restablecer los precios de gasolina y electricidad, el plan de teléfono y las estimaciones de tiempo? Los costos de cada vehículo se mantienen.</string>
+    <string name="vehicle_details_reset">Restablecer estimaciones</string>
+    <string name="garage_cancel">Cancelar</string>
+    <!-- #1448 -->
+    <string name="home_today_could_not_load_what">las cifras de hoy</string>
+    <string name="garage_could_not_load_what">los vehículos guardados</string>
+    <!-- #1483 -->
+    <string name="settings_home_item_export_subtitle">Hoja de cálculo de millas e ingresos, informe de errores</string>
 </resources>

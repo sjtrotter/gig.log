@@ -97,6 +97,7 @@ class BubbleScreenTest {
         whenever(vm.collapse).thenReturn(MutableSharedFlow())
         whenever(vm.gasPriceRefreshFailed).thenReturn(MutableSharedFlow())
         whenever(vm.liveCardShown).thenReturn(MutableStateFlow(false))
+        whenever(vm.recorderStopped).thenReturn(MutableStateFlow(false))
         whenever(vm.logData).thenReturn(MutableStateFlow(LogData.Empty))
         whenever(vm.messages).thenReturn(MutableStateFlow(emptyList()))
         return vm

@@ -9,6 +9,7 @@ import cloud.trotter.log.gig.domain.model.event.AppEventType
 import cloud.trotter.log.gig.domain.model.offer.ParsedOffer
 import cloud.trotter.log.gig.domain.model.pay.ParsedPay
 import cloud.trotter.log.gig.domain.state.Flow
+import cloud.trotter.log.gig.domain.state.OdometerWitness
 import cloud.trotter.log.gig.domain.state.ReceiptProofGap
 import cloud.trotter.log.gig.domain.state.ReceiptScope
 
@@ -79,8 +80,9 @@ data class OfferPayload(
 @Serializable
 enum class DeclineEvidence {
     /**
-     * The confirm-decline sheet, with no card frame after its last sighting: either seen shortly before a frame took
-     * the offer off the screen with time on its countdown, or standing until the expiry timer fired (#1610).
+     * The confirm-decline sheet, with no card frame after its last sighting: either seen before a frame took the
+     * offer off the screen with time on its countdown (however long the sheet stood, #1398), or standing until the
+     * expiry timer fired (#1610).
      */
     SHEET_WINDOW,
 }
@@ -617,6 +619,11 @@ object SessionEndSource {
     const val EARLY_OFFLINE = "early_offline"
     /** The dasher ended the shift by hand in gig.log (#1533). */
     const val MANUAL = "manual"
+    /**
+     * Never on a payload: the projector's close of a crash-orphaned shift when the next one starts
+     * (`session_records.endSource`). A real stop for that shift later replaces it (#1708).
+     */
+    const val INFERRED = "inferred"
 }
 
 /**
@@ -645,6 +652,14 @@ data class SessionStopPayload(
      * JSON-only field: adding it needs no Room migration (`AppEventEntity.eventPayload` is text).
      */
     val platform: String? = null,
+    /**
+     * #1708: the shift's last online evidence and its odometer total, frozen when a stale silence armed the end
+     * (`PendingDestructive.mileageCutoff`). The fold measures the shift to this total instead of the event's
+     * execution-time `metadata.odometer`; a present cutoff with a null total means the reading was missing, so the
+     * shift's miles are unknown. Null on every other stop and on every stop written before #1708 (the metadata stamp
+     * applies, as before). JSON-only field: no Room migration.
+     */
+    val mileageCutoff: OdometerWitness? = null,
 ) : AppEventPayload
 
 @Serializable

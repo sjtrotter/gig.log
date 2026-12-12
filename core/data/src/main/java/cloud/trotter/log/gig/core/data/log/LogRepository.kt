@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.io.File
+import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -213,12 +214,12 @@ class LogRepository @Inject constructor(
 
     /**
      * Current contents of the PII-safe shareable log (INFO+, scrubbed) for the bug-report export
-     * (#551). Best-effort snapshot — empty string when nothing has been written yet, so the export
-     * can still emit a header-only file (consistent with the CSV empty behavior).
+     * (#551). An empty string when nothing has been written yet (no file), so the export can still emit
+     * a header-only file (consistent with the CSV empty behavior). A file that exists but cannot be read
+     * throws, so the export says it could not read the log instead of saving a report without it (#1448).
      */
-    fun shareableLogContents(): String =
-        runCatching { if (shareableLogFile.exists()) shareableLogFile.readText() else "" }
-            .getOrDefault("")
+    @Throws(IOException::class)
+    fun shareableLogContents(): String = if (shareableLogFile.exists()) shareableLogFile.readText() else ""
 
     /**
      * Renames the current firehose file and starts a new one.

@@ -15,6 +15,7 @@ import cloud.trotter.log.gig.domain.state.Flow
 import cloud.trotter.log.gig.domain.state.FlowRegion
 import cloud.trotter.log.gig.domain.state.Job
 import cloud.trotter.log.gig.domain.state.Mode
+import cloud.trotter.log.gig.domain.state.OdometerWitness
 import cloud.trotter.log.gig.domain.state.ParsedFields
 import cloud.trotter.log.gig.domain.state.PendingDestructive
 import cloud.trotter.log.gig.domain.state.PendingModeResume
@@ -66,17 +67,24 @@ class StaleShiftEndTest {
 
     private fun AppState.region(p: Platform = uber) = regions.platforms.getValue(p)
 
-    private fun screen(p: Platform, t: Long, flow: Flow?, hint: Mode?, parsed: ParsedFields = ParsedFields.None) =
-        Observation.Screen(
-            timestamp = t, captureId = null, ruleId = "${p.wire}.screen.synthetic", metadata = ReplayMetadata.EMPTY,
-            flow = flow, modeHint = hint, parsed = parsed,
-        )
+    private fun screen(
+        p: Platform,
+        t: Long,
+        flow: Flow?,
+        hint: Mode?,
+        parsed: ParsedFields = ParsedFields.None,
+        miles: Double? = null,
+    ) = Observation.Screen(
+        timestamp = t, captureId = null, ruleId = "${p.wire}.screen.synthetic", metadata = ReplayMetadata.EMPTY,
+        flow = flow, modeHint = hint, parsed = parsed, odometerMiles = miles,
+    )
 
     /** `uber.screen.awaiting_offer` ("Finding trips"): idle, hint online. */
-    private fun findingTrips(t: Long) = screen(uber, t, Flow.Idle, Mode.Online)
+    private fun findingTrips(t: Long, miles: Double? = null) = screen(uber, t, Flow.Idle, Mode.Online, miles = miles)
 
     /** `uber.screen.home_dashboard` offline: idle, hint offline. */
-    private fun offlineHome(t: Long, p: Platform = uber) = screen(p, t, Flow.Idle, Mode.Offline)
+    private fun offlineHome(t: Long, p: Platform = uber, miles: Double? = null) =
+        screen(p, t, Flow.Idle, Mode.Offline, miles = miles)
 
     private fun ddIdle(t: Long) = screen(doorDash, t, Flow.Idle, Mode.Online)
 
@@ -120,7 +128,7 @@ class StaleShiftEndTest {
     /** Uber's last online screen at [lastOnline], so the anchor is stamped by a real step. */
     private fun stamped(from: AppState = twoPlatforms()): AppState {
         val state = machine.step(from, findingTrips(lastOnline)).newState
-        assertEquals(lastOnline, state.region().lastOnlineEvidenceAt)
+        assertEquals(lastOnline, state.region().lastOnlineEvidence?.at)
         return state
     }
 
@@ -132,7 +140,7 @@ class StaleShiftEndTest {
     @Test
     fun `the 19-30 sequence ends the stale shift at the offline home and starts a new shift`() {
         val (quiet, quietEffects) = steps(stamped(), *silence().toTypedArray())
-        assertEquals("DoorDash frames never touch Uber's anchor", lastOnline, quiet.region().lastOnlineEvidenceAt)
+        assertEquals("DoorDash frames never touch Uber's anchor", lastOnline, quiet.region().lastOnlineEvidence?.at)
         assertTrue(stops(quietEffects).isEmpty())
 
         val (atHome, homeEffects) = steps(quiet, offlineHome(home))
@@ -155,7 +163,7 @@ class StaleShiftEndTest {
         assertNull(ended.region().session)
         assertEquals(home, ended.region().lastSessionEndedAt)
         assertEquals("the graced start survives the old shift's end", start, ended.region().pendingModeResume)
-        assertNull(ended.region().lastOnlineEvidenceAt)
+        assertNull(ended.region().lastOnlineEvidence?.at)
 
         val (fresh, freshEffects) = steps(ended, resumeWake(start))
         val newShift = requireNotNull(fresh.region().session)
@@ -172,7 +180,7 @@ class StaleShiftEndTest {
         assertEquals(newShift.sessionId, newStart.sessionId)
         assertTrue("nothing starts before the graced start commits", starts(homeEffects + onlineEffects + endEffects).isEmpty())
         assertEquals("DoorDash's shift is untouched", "dd-shift", fresh.region(doorDash).session?.sessionId)
-        assertEquals("the timer-started shift keeps its qualifying screen", home + 7_000L, fresh.region().lastOnlineEvidenceAt)
+        assertEquals("the timer-started shift keeps its qualifying screen", home + 7_000L, fresh.region().lastOnlineEvidence?.at)
 
         // A second stale stretch on the new shift ends it the same way: a third shift, not a merge.
         val home2 = home + 7_000L + threshold + hour
@@ -213,7 +221,7 @@ class StaleShiftEndTest {
         assertNotEquals("uber-shift", newShift.sessionId)
         assertEquals(home + 1_000L, newShift.startedAt)
         assertEquals(Mode.Online, fresh.region().mode)
-        assertEquals(home + 1_000L, fresh.region().lastOnlineEvidenceAt)
+        assertEquals(home + 1_000L, fresh.region().lastOnlineEvidence?.at)
         assertEquals(home, stops(freshEffects).single().endedAt)
         assertEquals(newShift.sessionId, starts(freshEffects).single().sessionId)
     }
@@ -247,7 +255,7 @@ class StaleShiftEndTest {
     fun `Uber's phase-less on-job screen inside the stale end's grace keeps the shift`() {
         val job = Job("job", offerStoreHint = emptyList(), parentOfferHash = null, startedAt = 100L)
         val onJob = twoPlatforms {
-            it.copy(activeJob = job, lastActedFlow = Flow.TaskActive, lastOnlineEvidenceAt = lastOnline)
+            it.copy(activeJob = job, lastActedFlow = Flow.TaskActive, lastOnlineEvidence = OdometerWitness(lastOnline))
         }.let { it.copy(regions = it.regions.copy(flow = FlowRegion(flow = Flow.TaskActive, activePlatform = uber))) }
         val atHome = machine.step(onJob, offlineHome(home)).newState
         val end = requireNotNull(atHome.region().pendingDestructive)
@@ -291,7 +299,7 @@ class StaleShiftEndTest {
             goOnline(lastOnline + 15 * 60_000L, flow = Flow.Idle),
             screen(uber, lastOnline + 20 * 60_000L, flow = null, hint = Mode.Online),
         )
-        assertEquals(lastOnline, quiet.region().lastOnlineEvidenceAt)
+        assertEquals(lastOnline, quiet.region().lastOnlineEvidence?.at)
         val atHome = machine.step(quiet, offlineHome(lastOnline + threshold)).newState
         assertTrue(requireNotNull(atHome.region().pendingDestructive).authoritative)
     }
@@ -299,14 +307,14 @@ class StaleShiftEndTest {
     @Test
     fun `an online screen refreshes the anchor and never moves it backwards`() {
         val later = machine.step(stamped(), findingTrips(lastOnline + 60_000L)).newState
-        assertEquals(lastOnline + 60_000L, later.region().lastOnlineEvidenceAt)
+        assertEquals(lastOnline + 60_000L, later.region().lastOnlineEvidence?.at)
         val older = machine.step(later, findingTrips(lastOnline + 30_000L)).newState
-        assertEquals(lastOnline + 60_000L, older.region().lastOnlineEvidenceAt)
+        assertEquals(lastOnline + 60_000L, older.region().lastOnlineEvidence?.at)
     }
 
     @Test
     fun `a Paused shift after a long silence takes the ordinary end`() {
-        val paused = twoPlatforms { it.copy(mode = Mode.Paused, lastOnlineEvidenceAt = lastOnline) }
+        val paused = twoPlatforms { it.copy(mode = Mode.Paused, lastOnlineEvidence = OdometerWitness(lastOnline)) }
         val atHome = machine.step(paused, offlineHome(home)).newState
         val end = requireNotNull(atHome.region().pendingDestructive)
         assertEquals(DestructiveKind.SESSION_END, end.kind)
@@ -318,7 +326,7 @@ class StaleShiftEndTest {
         assertNull(policy.staleShiftSilenceMs(doorDash))
         assertNull(GraceConfig.DEFAULT.staleShiftSilenceMs)
         val online = machine.step(twoPlatforms(), ddIdle(lastOnline)).newState
-        assertEquals(lastOnline, online.region(doorDash).lastOnlineEvidenceAt)
+        assertEquals(lastOnline, online.region(doorDash).lastOnlineEvidence?.at)
 
         val atHome = machine.step(online, offlineHome(home, doorDash)).newState
         val end = requireNotNull(atHome.region(doorDash).pendingDestructive)
@@ -364,8 +372,130 @@ class StaleShiftEndTest {
     }
 
     private fun AppState.withUberAnchor(at: Long) = copy(
-        regions = regions.copy(platforms = regions.platforms + (uber to region().copy(lastOnlineEvidenceAt = at))),
+        regions = regions.copy(platforms = regions.platforms + (uber to region().copy(lastOnlineEvidence = OdometerWitness(at)))),
     )
+
+    // ---- the mileage cutoff (#1708) ----
+
+    /** The shift's last online evidence: "Finding trips" at [lastOnline] with the odometer at 110 miles. */
+    private val cutoff = OdometerWitness(at = lastOnline, totalMiles = 110.0)
+
+    /** A shift whose first screen read 100 miles and whose last online screen, at [lastOnline], read 110. */
+    private fun measured(from: AppState = twoPlatforms()): AppState {
+        val (state, _) = steps(from, findingTrips(lastOnline - 600_000L, miles = 100.0), findingTrips(lastOnline, miles = 110.0))
+        assertEquals(cutoff, state.region().lastOnlineEvidence)
+        return state
+    }
+
+    /** The stale end armed at [home] by an offline home that read 122.93 miles, after the silence. */
+    private fun staleArmed(from: AppState = measured()): AppState {
+        val (quiet, _) = steps(from, *silence().toTypedArray())
+        val atHome = machine.step(quiet, offlineHome(home, miles = 122.93)).newState
+        assertEquals("the stale end freezes the last evidence", cutoff, atHome.region().pendingDestructive?.mileageCutoff)
+        return atHome
+    }
+
+    @Test
+    fun `freezesMileageAtLastOnlineEvidence - the late stop carries the 110-mile cutoff and keeps today's end time`() {
+        val atHome = staleArmed()
+        val end = requireNotNull(atHome.region().pendingDestructive)
+        val restored = StateJson.decodeFromString<AppState>(StateJson.encodeToString(atHome)).recoveryHygiene(atHome.timestamp)
+        assertEquals("recovery keeps the frozen cutoff", cutoff, restored.region().pendingDestructive?.mileageCutoff)
+
+        val (_, effects) = steps(atHome, goOnline(home + 3_000L), findingTrips(home + 7_000L, miles = 122.95), endWake(end))
+        val stop = stops(effects).single()
+        assertEquals("uber-shift", stop.sessionId)
+        assertEquals("the end is still the offline frame", home, stop.endedAt)
+        assertEquals(SessionEndSource.EARLY_OFFLINE, stop.source)
+        assertEquals("the miles stop at the last online evidence, not at 122.93", cutoff, stop.mileageCutoff)
+    }
+
+    @Test
+    fun `a missing reading at the last evidence is carried as missing, never as the late total`() {
+        val (state, _) = steps(twoPlatforms(), findingTrips(lastOnline, miles = null))
+        val atHome = machine.step(state, offlineHome(home, miles = 122.93)).newState
+        val end = requireNotNull(atHome.region().pendingDestructive)
+        val stop = stops(machine.step(atHome, endWake(end)).effects).single()
+        assertEquals(OdometerWitness(at = lastOnline, totalMiles = null), stop.mileageCutoff)
+    }
+
+    @Test
+    fun `an ordinary offline end and a summary end carry no cutoff`() {
+        val (flash, _) = steps(measured(), offlineHome(lastOnline + 2_000L, miles = 110.1))
+        val flashEnd = requireNotNull(flash.region().pendingDestructive)
+        assertNull(flashEnd.mileageCutoff)
+        assertNull(stops(machine.step(flash, endWake(flashEnd)).effects).single().mileageCutoff)
+
+        val summary = machine.step(
+            measured(), screen(uber, lastOnline + 60_000L, Flow.SessionEnded, null, ParsedFields.SessionEndedFields()),
+        ).newState
+        val summaryEnd = requireNotNull(summary.region().pendingDestructive)
+        assertNull(stops(machine.step(summary, endWake(summaryEnd)).effects).single().mileageCutoff)
+    }
+
+    @Test
+    fun `newShiftEvidenceCannotMoveOldCutoff - next-shift screens, a summary, a lapsed start and either wake order`() {
+        // The next shift's screens stamp the region's evidence during the grace; the frozen cutoff stays put.
+        val atHome = staleArmed()
+        val online = machine.step(atHome, findingTrips(home + 1_000L, miles = 123.0)).newState
+        val start = requireNotNull(online.region().pendingModeResume)
+        assertEquals(OdometerWitness(home + 1_000L, 123.0), start.evidence)
+        assertEquals(OdometerWitness(home + 1_000L, 123.0), online.region().lastOnlineEvidence)
+        assertEquals(cutoff, online.region().pendingDestructive?.mileageCutoff)
+
+        // A start that lapses first waits for the end; the old shift keeps its cutoff, the new one its own evidence.
+        val end = requireNotNull(online.region().pendingDestructive)
+        val (fresh, freshEffects) = steps(online, resumeWake(start), endWake(end))
+        assertEquals(cutoff, stops(freshEffects).single().mileageCutoff)
+        assertNotEquals("uber-shift", fresh.region().session?.sessionId)
+        assertEquals("timer-started evidence anchors the new shift", start.evidence, fresh.region().lastOnlineEvidence)
+
+        // Old end and new start due at the same instant, in either wake order.
+        val coincident = machine.step(atHome, findingTrips(home + 2_000L, miles = 123.1)).newState
+        val coincidentStart = requireNotNull(coincident.region().pendingModeResume)
+        for (order in listOf(listOf(resumeWake(coincidentStart), endWake(end)), listOf(endWake(end), resumeWake(coincidentStart)))) {
+            val (next, effects) = steps(coincident, *order.toTypedArray())
+            assertEquals(cutoff, stops(effects).single().mileageCutoff)
+            assertEquals(OdometerWitness(home + 2_000L, 123.1), next.region().lastOnlineEvidence)
+        }
+
+        // A summary tightening the stale end keeps the cutoff on the summary's stop.
+        val summarized = machine.step(
+            atHome, screen(uber, home + 1_000L, Flow.SessionEnded, null, ParsedFields.SessionEndedFields(), miles = 123.0),
+        ).newState
+        val tightened = requireNotNull(summarized.region().pendingDestructive)
+        assertTrue(tightened.deadline < end.deadline)
+        assertEquals(cutoff, tightened.mileageCutoff)
+        val summaryStop = stops(machine.step(summarized, endWake(tightened)).effects).single()
+        assertEquals(SessionEndSource.SUMMARY_SCREEN, summaryStop.source)
+        assertEquals(cutoff, summaryStop.mileageCutoff)
+    }
+
+    @Test
+    fun `work that cancels the stale end takes its cutoff with it`() {
+        val pickup = Task("pickup", "job", TaskPhase.PICKUP, startedAt = 100L)
+        val job = Job("job", offerStoreHint = emptyList(), parentOfferHash = null, startedAt = 100L, tasks = listOf(pickup))
+        val working = measured().let { state ->
+            state.copy(
+                regions = state.regions.copy(
+                    flow = FlowRegion(flow = Flow.TaskPickupNavigation, activePlatform = uber),
+                    platforms = state.regions.platforms + (uber to state.region().copy(
+                        activeJob = job, activeTask = pickup, lastActedFlow = Flow.TaskPickupNavigation,
+                    )),
+                ),
+            )
+        }
+        val atHome = machine.step(working, offlineHome(home, miles = 122.93)).newState
+        val end = requireNotNull(atHome.region().pendingDestructive)
+        assertEquals(cutoff, end.mileageCutoff)
+        val (kept, effects) = steps(atHome, screen(uber, home + 1_000L, Flow.TaskPickupNavigation, null, miles = 123.0), endWake(end))
+        assertNull("the task frame cancels the end and its cutoff", kept.region().pendingDestructive)
+        assertTrue(stops(effects).isEmpty())
+        assertEquals("the shift's evidence is the work screen", OdometerWitness(home + 1_000L, 123.0), kept.region().lastOnlineEvidence)
+
+        val flash = machine.step(kept, offlineHome(home + 60_000L, miles = 123.5)).newState
+        assertNull("a later ordinary offline edge freezes nothing", flash.region().pendingDestructive?.mileageCutoff)
+    }
 
     // ---- recovery ----
 
@@ -388,7 +518,7 @@ class StaleShiftEndTest {
             step(obs)
             if (crashAfter == i) {
                 val decoded = StateJson.decodeFromString<AppState>(StateJson.encodeToString(state))
-                assertEquals("the anchor survives the snapshot", lastOnline, decoded.region().lastOnlineEvidenceAt)
+                assertEquals("the anchor survives the snapshot", lastOnline, decoded.region().lastOnlineEvidence?.at)
                 state = decoded.recoveryHygiene(state.timestamp)
             }
         }

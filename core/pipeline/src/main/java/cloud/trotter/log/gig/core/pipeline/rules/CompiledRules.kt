@@ -286,7 +286,41 @@ data class CompiledRedactEntry(
      * hash-shaping knobs; a plain mask has no hash to shape) — rejected at compile.
      */
     val plainMask: Boolean = false,
-)
+    /**
+     * Fixed labels this entry keeps (#1730): a field of a matched node whose whole value equals one
+     * (case-insensitive) is left as written; every other field of the node masks. The keep is per FIELD,
+     * so an anchor node's companion fields (a `stateDescription` beside an anchor `contentDescription`)
+     * still mask.
+     */
+    val keepExact: List<String> = emptyList(),
+    /**
+     * A trailing suffix to drop from the HASH PREIMAGE only (#1217): the `For <name> by <h:mm>` picker row keys on
+     * the name, not on the due time. The masked value is unchanged (the whole remainder after [keepPrefix] still
+     * masks to one token). Mutually exclusive with [plainMask], which has no hash to shape; see [CompiledRedact.mask].
+     */
+    val stripSuffix: BoundedRegex? = null,
+    /**
+     * When true, the matched node OWNS its subtree (#1228): it and every descendant mask every present scrubbable
+     * field to the plain [CompiledRedact.REDACTED] constant, and no entry is evaluated below it, so a descendant's
+     * `keepExact` cannot reopen a draft a composite text input renders in a child. Compiled only beside [plainMask]
+     * and without [keepPrefix], [keepExact], [normalize] or [stripSuffix].
+     */
+    val maskSubtree: Boolean = false,
+) {
+    /** Mask one field of a node this entry matched, keeping it only when it is exactly a [keepExact] label. */
+    fun maskField(value: String?): String? =
+        if (value != null && keepExact.any { it.equals(value, ignoreCase = true) }) {
+            value
+        } else {
+            CompiledRedact.mask(value, keepPrefix, normalize, plainMask, stripSuffix)
+        }
+}
+
+/**
+ * The redact entry a node takes ([entry], null when none matched or a selector [failed]) and whether the node owns
+ * its subtree (#1228): a `maskSubtree` match, or a selector failure at or before the last `maskSubtree` entry.
+ */
+internal class RedactSelection(val entry: CompiledRedactEntry?, val failed: Boolean, val ownsSubtree: Boolean)
 
 /**
  * The compiled `redact` block for a screen rule (#598) — "recognition is data"
@@ -308,6 +342,25 @@ data class CompiledRedact(
     /** Return a redacted copy of [tree] with matched node text/desc masked. */
     fun apply(tree: UiNode): UiNode = maskNode(tree)
 
+    /** The last entry that can establish subtree ownership; a selector failing at or before it masks its subtree. */
+    private val lastSubtreeEntry: Int = entries.indexOfLast { it.maskSubtree }
+
+    /**
+     * Which entry [node] takes, first match wins, and whether it owns its subtree (#1228). The one decision
+     * [maskNode] masks by and the shadow mask scan prices by.
+     */
+    internal fun select(node: UiNode): RedactSelection {
+        for ((index, entry) in entries.withIndex()) {
+            val hit = try {
+                entry.find(node)
+            } catch (_: RegexEvaluationFailed) {
+                return RedactSelection(entry = null, failed = true, ownsSubtree = index <= lastSubtreeEntry)
+            }
+            if (hit) return RedactSelection(entry = entry, failed = false, ownsSubtree = entry.maskSubtree)
+        }
+        return RedactSelection(entry = null, failed = false, ownsSubtree = false)
+    }
+
     private fun maskNode(node: UiNode): UiNode {
         // #1053 round 5 — a redact selector that cannot be EVALUATED masks the whole node.
         //
@@ -318,15 +371,12 @@ data class CompiledRedact(
         // reading of "we could not tell whether this node carries PII" that justifies the raw
         // value, so the answer is the plain `[redacted]` constant: no keepPrefix (we do not know
         // which entry would have matched, so we cannot honour its prefix) and no distinctness hash.
-        val match = try {
-            entries.firstOrNull { it.find(node) }
-        } catch (e: RegexEvaluationFailed) {
-            // #1147: an ABSENT field stays absent — it carries nothing to leak, and writing the mask
-            // into every null scrub-contract field would stamp phantom pane/role/uid/… keys onto the
-            // envelope. Every PRESENT value (empty included) is still masked whole.
-            return node.mapScrubbableStrings { it?.let { REDACTED } }
-                .copy(children = node.children.map { maskNode(it) })
-        }
+        // #1228: when the failed entry or a later one is a `maskSubtree` entry, the node might have owned its
+        // subtree, so the whole subtree masks plain.
+        val selection = select(node)
+        if (selection.ownsSubtree) return maskOwned(node)
+        if (selection.failed) return plainMasked(node).copy(children = node.children.map { maskNode(it) })
+        val match = selection.entry
         // #835: mask EVERY serialized string field of the matched node via the
         // UiNode scrubbable-fields SSOT — `stateDescription` used to be skipped
         // here, so a matched node's `state` shipped verbatim. Each field is
@@ -335,12 +385,21 @@ data class CompiledRedact(
         // exactly as they did for text/desc.
         val maskedSelf =
             if (match != null) {
-                node.mapScrubbableStrings { mask(it, match.keepPrefix, match.normalize, match.plainMask) }
+                node.mapScrubbableStrings { match.maskField(it) }
             } else {
                 node
             }
         return maskedSelf.copy(children = node.children.map { maskNode(it) })
     }
+
+    /** [node] and every descendant plain-masked, structure intact; no entry is evaluated inside (#1228). */
+    private fun maskOwned(node: UiNode): UiNode =
+        plainMasked(node).copy(children = node.children.map { maskOwned(it) })
+
+    // #1147: an ABSENT field stays absent — it carries nothing to leak, and writing the mask into every null
+    // scrub-contract field would stamp phantom pane/role/uid/… keys onto the envelope. Every PRESENT value (empty
+    // included) is masked whole.
+    private fun plainMasked(node: UiNode): UiNode = node.mapScrubbableStrings { it?.let { REDACTED } }
 
     companion object {
         /**
@@ -437,8 +496,13 @@ data class CompiledRedact(
          * parse already persists — 16 bits of an already-one-way hash, no new
          * information (#623).
          *
+         * [stripSuffix] (#1217) removes a trailing match from the token after the prefix strip and trim and before
+         * [normalize], so "John by 12:28" hashes as "John". It shapes the preimage only: the output still masks the
+         * whole remainder. A pattern that does not match at the token's end leaves the token whole.
+         *
          * FAIL CLOSED (#362): if [sha256OrNull] returns null (or the normalized key
-         * is blank), emit the plain [REDACTED] constant — never the raw [value]. The
+         * is blank, or [stripSuffix] cannot be evaluated or leaves nothing), emit the plain [REDACTED] constant
+         * — never the raw [value]. The
          * "[redacted" prefix is kept so any `contains("[redacted")`/`startsWith`
          * check (the #624 backstop, any test scanner) still classifies the output as
          * redacted.
@@ -451,6 +515,7 @@ data class CompiledRedact(
             keepPrefix: List<String>,
             normalize: RedactNormalize? = null,
             plainMask: Boolean = false,
+            stripSuffix: BoundedRegex? = null,
         ): String? {
             if (value == null) return null
             val prefix = keepPrefix.firstOrNull { value.startsWith(it, ignoreCase = true) }
@@ -460,9 +525,10 @@ data class CompiledRedact(
             val hex = if (plainMask) {
                 null
             } else {
-                val stripped = if (prefix != null) value.substring(prefix.length).trim() else value.trim()
+                val trimmed = if (prefix != null) value.substring(prefix.length).trim() else value.trim()
+                val stripped = if (stripSuffix != null) withoutSuffix(trimmed, stripSuffix) else trimmed
                 val token = when (normalize) {
-                    RedactNormalize.CUSTOMER_NAME -> customerNameKey(stripped)
+                    RedactNormalize.CUSTOMER_NAME -> stripped?.let { customerNameKey(it) }
                     null -> stripped
                 }
                 // #889: a token too short to have a plaintext space larger than the
@@ -474,6 +540,24 @@ data class CompiledRedact(
             }
             val masked = if (hex != null) "[redacted:$hex]" else REDACTED
             return if (prefix != null) prefix + masked else masked
+        }
+
+        /**
+         * [token] without a [suffix] match that runs to its end, re-trimmed; [token] itself when there is no such
+         * match. Null when the pattern cannot be evaluated or nothing is left, so [mask] emits the plain constant.
+         */
+        private fun withoutSuffix(token: String, suffix: BoundedRegex): String? {
+            val match = try {
+                suffix.find(token)
+            } catch (e: RegexEvaluationFailed) {
+                return null
+            }
+            val name = if (match != null && match.range.last == token.lastIndex) {
+                token.substring(0, match.range.first).trim()
+            } else {
+                token
+            }
+            return name.ifEmpty { null }
         }
     }
 }

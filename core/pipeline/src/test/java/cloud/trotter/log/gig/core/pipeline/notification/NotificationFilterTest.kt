@@ -1,6 +1,5 @@
 package cloud.trotter.log.gig.core.pipeline.notification
 
-import cloud.trotter.log.gig.domain.model.notification.RawNotificationData
 import cloud.trotter.log.gig.domain.settings.GraceConfig
 import cloud.trotter.log.gig.domain.settings.PlatformPreferences
 import cloud.trotter.log.gig.domain.state.Platform
@@ -30,36 +29,26 @@ class NotificationFilterTest {
             MutableStateFlow(emptyMap())
     }
 
-    private fun raw(packageName: String) = RawNotificationData(
-        title = "t",
-        text = "x",
-        tickerText = null,
-        bigText = null,
-        packageName = packageName,
-        postTime = 1_000L,
-        isClearable = true,
-    )
-
     @Test
     fun `gating follows the shared state without restart or refresh call`() {
         val prefs = FakePrefs(initial = setOf(Platform.DoorDash))
         val filter = NotificationFilter(prefs)
         val doordashPackage = Platform.DoorDash.packageName!!
 
-        assertTrue(filter.isRelevant(raw(doordashPackage)))
+        assertTrue(filter.isRelevant(doordashPackage))
 
         // Toggle the platform off — the very next gate check must see it.
         prefs.enabledPlatforms.value = emptySet()
-        assertFalse(filter.isRelevant(raw(doordashPackage)))
+        assertFalse(filter.isRelevant(doordashPackage))
 
         // And back on.
         prefs.enabledPlatforms.value = setOf(Platform.DoorDash)
-        assertTrue(filter.isRelevant(raw(doordashPackage)))
+        assertTrue(filter.isRelevant(doordashPackage))
     }
 
     @Test
     fun `unwatched packages are always irrelevant`() {
         val filter = NotificationFilter(FakePrefs(initial = Platform.entries.toSet()))
-        assertFalse(filter.isRelevant(raw("com.some.random.app")))
+        assertFalse(filter.isRelevant("com.some.random.app"))
     }
 }

@@ -20,6 +20,7 @@ import cloud.trotter.log.gig.domain.state.Session
 import cloud.trotter.log.gig.domain.state.TaskPhase
 import cloud.trotter.log.gig.domain.state.TaskSubFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -32,7 +33,8 @@ import org.junit.Test
  * #1119 S2 retired both inferences this suite was written for: a card that leaves with no committed decline and no
  * accept click waits in the offer pool (no outcome at the leave), and only work at its own store links it. The
  * confirm-decline sheet ([cloud.trotter.log.gig.domain.state.PendingOffer.declineSheetSeenAt]) decides no outcome:
- * a recent sighting with time on the countdown and no card frame after it DEMOTES the pooled entry (council round 6).
+ * a sighting with time on the countdown and no card frame after it DEMOTES the pooled entry (council round 6), however
+ * long ago the sheet was admitted (#1398).
  * The countdown, expiry-arm and marker cases are unchanged.
  */
 class TransitionOutcomeTest {
@@ -109,7 +111,7 @@ class TransitionOutcomeTest {
         return stepped.region to effectMap.diffOfferLifecycle(d.region, stepped.region, o, sessionId = "sess-1", stepped.decisions)
     }
 
-    /** #1119 S2: the offer left with no outcome and waits in the pool; [demoted] by a recent sheet sighting or not. */
+    /** #1119 S2: the offer left with no outcome and waits in the pool; [demoted] by a sheet sighting or not. */
     private fun assertPooled(next: PlatformRegion, effects: List<AppEffect>, demoted: Boolean, hash: String = "o1") {
         assertNull("no outcome at the leave", effects.outcome())
         assertEquals(demoted, next.offerPool.single { it.offer.offerHash == hash }.demoted)
@@ -125,6 +127,29 @@ class TransitionOutcomeTest {
         val (next, effects) = resolve(d, idleObs(5_000L))
         assertPooled(next, effects, demoted = true)
         assertTrue("offer left presentation", next.pendingOffers.isEmpty())
+    }
+
+    @Test
+    fun `an unchanged sheet admitted once and confirmed over 15 s later pools it DEMOTED, with no outcome yet (#1398)`() {
+        // The 10-20 16:08 sequence: card at 13 s reading 0:44 (ends 57 s), one admitted sheet frame at 31 s, the card
+        // leaves at 46.4 s with 10.6 s on the countdown. Every later sheet frame was dropped as a repeat identity.
+        val d = drive(region(), offerObs(13_000L, "o1", countdown = 44), sheetObs(31_000L))
+        val (next, effects) = resolve(d, idleObs(46_400L))
+        assertPooled(next, effects, demoted = true)
+    }
+
+    @Test
+    fun `a card back after a long sheet cancels it, by a frame leave or the timer, and ends NOT_TAKEN (#1398)`() {
+        val opened = arrayOf<Observation>(
+            PF.card(13_000L, "hA", countdown = 44), PF.sheet(31_000L), PF.card(33_000L, "hA", countdown = 24),
+        )
+        for (leave in listOf<Observation>(PF.idle(50_000L), PF.expiry(57_000L, "hA", PF.instanceOf(13_000L)))) {
+            val d = PoolDriver().step(*opened, leave)
+            assertFalse("card back cancels the sheet ($leave)", d.region.offerPool.single().demoted)
+            assertTrue(d.outcomes().isEmpty())
+            d.endShift(200_000L)
+            assertEquals(listOf(AppEventType.OFFER_NOT_TAKEN), d.outcomes().map { it.type })
+        }
     }
 
     @Test
@@ -250,7 +275,7 @@ class TransitionOutcomeTest {
     }
 
     @Test
-    fun `a re-opened sheet re-arms the window from its latest sighting`() {
+    fun `a re-opened sheet after a card frame demotes from its latest sighting`() {
         val d = drive(region(), offerObs(1_000L, "o1"), sheetObs(3_000L), offerObs(4_500L, "o1"), sheetObs(30_000L))
         assertEquals(30_000L, d.region.presentedOffer()?.declineSheetSeenAt)
         val (next, effects) = resolve(d, idleObs(36_000L))
@@ -367,7 +392,7 @@ class TransitionOutcomeTest {
         assertEquals("o1-variant", d.region.presentedOffer()?.offerHash)
         assertEquals(3_000L, d.region.presentedOffer()?.declineSheetSeenAt)
         val again = drive(region(), offerObs(1_000L, "o1"), sheetObs(3_000L), sheetObs(4_000L))
-        assertEquals("a re-opened sheet re-arms the window", 4_000L, again.region.presentedOffer()?.declineSheetSeenAt)
+        assertEquals("a re-opened sheet moves the sighting", 4_000L, again.region.presentedOffer()?.declineSheetSeenAt)
     }
 
     @Test

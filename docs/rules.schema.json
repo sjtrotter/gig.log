@@ -153,7 +153,8 @@
         },
         "intent": {
           "type": "string",
-          "description": "Output intent string for this branch."
+          "enum": ["accept_offer", "arrived_at_store", "complete_delivery", "decline_offer", "delivered", "end_shift_confirm", "go_offline", "go_online", "initial_decline", "issue_with_order", "open_chat", "open_end_dash", "open_inbox", "order_verified", "resume_dash", "start_dash_set_end_time", "start_navigation", "submit_photo", "take_photo"],
+          "description": "Output intent string for this branch. A click intent from the closed vocabulary StateMachineContract.CLICK_INTENTS (#1322): the compiler rejects the whole file when a click rule or branch resolves any other intent, including the one derived from the rule id when 'intent' is omitted. A new click intent is added to the contract and to both click intent enums here (ClickIntentSchemaEnumPinTest)."
         },
         "state": { "$ref": "#/$defs/stateBlock" },
         "reject": {
@@ -233,7 +234,8 @@
         },
         "intent": {
           "type": "string",
-          "description": "Output intent string. Auto-derived from rule ID if omitted."
+          "enum": ["accept_offer", "arrived_at_store", "complete_delivery", "decline_offer", "delivered", "end_shift_confirm", "go_offline", "go_online", "initial_decline", "issue_with_order", "open_chat", "open_end_dash", "open_inbox", "order_verified", "resume_dash", "start_dash_set_end_time", "start_navigation", "submit_photo", "take_photo"],
+          "description": "Output intent string. Auto-derived from rule ID if omitted. A click intent from the closed vocabulary StateMachineContract.CLICK_INTENTS (#1322): the compiler rejects the whole file when a click rule or branch resolves any other intent, including the one derived from the rule id when 'intent' is omitted. A new click intent is added to the contract and to both click intent enums here (ClickIntentSchemaEnumPinTest)."
         },
         "state": { "$ref": "#/$defs/stateBlock" },
         "reject": {
@@ -391,9 +393,40 @@
           "enum": ["customerName"],
           "description": "Optional (#733). 'customerName' canonicalizes the masked token (first-token + second-token initial, via CustomerNameKey) BEFORE the <4hex> distinctness hash, so the mask hex equals the persisted customerNameHash when the parse chain uses 'normalizeCustomerName' + 'sha256'. Set ONLY on customer-NAME entries; NEVER on address/instruction entries (canonicalizing an address would degrade its mask distinctness)."
         },
+        "keepExact": {
+          "type": "array",
+          "description": "Optional (#1730). Fixed labels a matched node keeps: a field (text, contentDescription, stateDescription or any other scrubbable string) whose WHOLE value equals one of them, case-insensitive, stays as written; every other field of the node masks. The keep is per field, so an anchor node's companion fields still mask, and a value that only starts with a label masks whole. Lets a blanket mask keep a rule's own anchor labels so a masked capture still recognizes.",
+          "items": { "type": "string", "minLength": 1 }
+        },
         "plainMask": {
           "type": "boolean",
-          "description": "Optional (#795). When true, mask to the plain '[redacted]' constant with NO '<4hex>' distinctness suffix. The suffix is safe for a large plaintext space (a customer name leaks nothing usable in 16 bits, #623) but is REVERSIBLE over a small-space secret whose ENTIRE node text is the secret — a 4-digit delivery PIN keypad node has only 10 000 possibilities, fewer than the 65 536 the 4 hex chars distinguish, so the prefix is very often injective and the exact PIN is brute-forceable. Set on such secret nodes. Mutually exclusive with 'normalize' (both shape the hash; a plain mask has none) — rejected at compile."
+          "description": "Optional (#795). When true, mask to the plain '[redacted]' constant with NO '<4hex>' distinctness suffix. The suffix is safe for a large plaintext space (a customer name leaks nothing usable in 16 bits, #623) but is REVERSIBLE over a small-space secret whose ENTIRE node text is the secret — a 4-digit delivery PIN keypad node has only 10 000 possibilities, fewer than the 65 536 the 4 hex chars distinguish, so the prefix is very often injective and the exact PIN is brute-forceable. Set on such secret nodes. Mutually exclusive with 'normalize' and 'stripSuffixRegex' (they shape the hash; a plain mask has none) — rejected at compile."
+        },
+        "stripSuffixRegex": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Optional (#1217). Removes a trailing match of this pattern from the HASH PREIMAGE only: after the keepPrefix strip and trim, before 'normalize'. The masked value is unchanged (the whole remainder still masks to one token), so 'For John by 12:28' masks to 'For [redacted:<4hex>]' with the hex of 'John'. Anchor the pattern with '$': a match that does not reach the end of the token is ignored and the whole token is hashed. If the pattern cannot be evaluated, or nothing is left after the strip, the remainder masks to the plain '[redacted]' constant, never the raw value. Mutually exclusive with 'plainMask'. Compiled through RegexSafety: RE2 syntax, case-insensitive, max 200 chars, the COMPILED program at most 1000 instructions."
+        },
+        "maskSubtree": {
+          "type": "boolean",
+          "description": "Optional (#1228), default false. When true, the matched node owns its subtree: it and every descendant mask every present string field to the plain '[redacted]' constant (an absent field stays absent; ids, classes and structure stay), and no entry is evaluated below it, so a later entry's keepExact cannot reopen a descendant. For text inputs whose draft renders in a child node. Requires 'plainMask: true'; 'keepPrefix', 'keepExact', 'normalize' and 'stripSuffixRegex' are rejected beside it. Entries are first-match-wins, so put a maskSubtree entry ahead of any entry that could claim the same node. A selector that cannot be evaluated at or before the last maskSubtree entry masks the node's whole subtree plain."
+        }
+      },
+      "if": {
+        "properties": { "maskSubtree": { "const": true } },
+        "required": ["maskSubtree"]
+      },
+      "then": {
+        "required": ["plainMask"],
+        "properties": { "plainMask": { "const": true } },
+        "not": {
+          "anyOf": [
+            { "required": ["keepPrefix"] },
+            { "required": ["keepExact"] },
+            { "required": ["normalize"] },
+            { "required": ["stripSuffixRegex"] }
+          ]
         }
       }
     },
@@ -446,8 +479,8 @@
         },
         "fields": {
           "type": "object",
-          "description": "Named fields to extract. Each value is a parse expression.",
-          "additionalProperties": { "$ref": "#/$defs/parseExpression" }
+          "description": "Named fields to extract. Each value is a parse expression, optionally marked 'optional'.",
+          "additionalProperties": { "$ref": "#/$defs/namedParseField" }
         }
       },
       "allOf": [
@@ -502,8 +535,8 @@
         },
         "fields": {
           "type": "object",
-          "description": "Named fields to extract. Each value is a notification parse expression.",
-          "additionalProperties": { "$ref": "#/$defs/notificationParseExpression" }
+          "description": "Named fields to extract. Each value is a notification parse expression, optionally marked 'optional'.",
+          "additionalProperties": { "$ref": "#/$defs/namedNotificationParseField" }
         }
       },
       "allOf": [
@@ -619,6 +652,24 @@
         "subText",
         "fullString"
       ]
+    },
+
+    "namedParseField": {
+      "description": "A named field of a screen parse block: a parse expression whose object form may also carry 'optional' (#1049).",
+      "allOf": [{ "$ref": "#/$defs/parseExpression" }],
+      "properties": { "optional": { "$ref": "#/$defs/parseFieldOptional" } }
+    },
+
+    "namedNotificationParseField": {
+      "description": "A named field of a notification parse block: a notification parse expression whose object form may also carry 'optional' (#1049).",
+      "allOf": [{ "$ref": "#/$defs/notificationParseExpression" }],
+      "properties": { "optional": { "$ref": "#/$defs/parseFieldOptional" } }
+    },
+
+    "parseFieldOptional": {
+      "type": "boolean",
+      "default": false,
+      "description": "#1049: true when the field is legitimately empty on some healthy frames of its screen (a card not drawn, a pill showing another figure). The field is still extracted, but the matched-but-parsed-nothing signal (#1036) never counts it: a rule whose every non-constant field is optional cannot report total parse rot. A JSON boolean or the rule fails to load. Allowed only on a named field of a parse block, never on a nested expression (an 'each' extract entry, a 'coalesce' arm, a 'join' part), and never on a field the branch's resolved shape requires (ParsedFieldsFactory.REQUIRED_FIELDS_BY_SHAPE: offer payAmount/distance, post_task totalPay, session_ended totalEarnings), whose null is the partial-rot trigger."
     },
 
     "parseExpression": {
@@ -1542,8 +1593,16 @@
           "properties": { "isHeading": { "type": "boolean", "description": "Node's heading flag equals this value (#1147)." } }
         },
         {
+          "required": ["isScreenReaderFocusable"],
+          "properties": { "isScreenReaderFocusable": { "type": "boolean", "description": "Node's screen-reader-focusable flag equals this value (#1730): a Compose control's label merged into its clickable row is false, a chat message's text is true." } }
+        },
+        {
           "required": ["hasClickAction"],
           "properties": { "hasClickAction": { "type": "boolean", "description": "Node advertises ACTION_CLICK in its action list iff this value (#1147; Compose controls often do without isClickable)." } }
+        },
+        {
+          "required": ["isEditable"],
+          "properties": { "isEditable": { "type": "boolean", "description": "Node's editable flag equals this value (#1228): a text input, including a Compose field that reports a generic class name." } }
         },
         {
           "required": ["all"],

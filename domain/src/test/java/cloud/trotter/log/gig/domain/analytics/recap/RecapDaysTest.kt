@@ -53,6 +53,15 @@ class RecapDaysTest {
         }
     }
 
+    @Test fun `a week with no shift or delivery on any day is a week with no shifts`() {
+        assertTrue("nothing yet, the rest ahead", RecapDays.noShift(RecapDays.of(monday, wednesday, emptyList())))
+        assertFalse(RecapDays.noShift(RecapDays.of(monday, wednesday, listOf(DayFacts(monday, listOf(shift("a", 0.0, paySeen = false)))))))
+        assertFalse(
+            "a delivery with no shift counts",
+            RecapDays.noShift(RecapDays.of(monday, wednesday, listOf(DayFacts(monday, noShiftEarned = 4.0, noShiftDeliveries = 1)))),
+        )
+    }
+
     @Test fun `today is in progress and keeps its mark`() {
         val today = RecapDays.day(wednesday, wednesday, DayFacts(wednesday, listOf(shift("a", 18.0))))
         assertTrue(today.inProgress)
