@@ -8,3 +8,4 @@ issues: #1097
     2026-09-08 dash logged 28 for 14 declines.
   - Cancel the sheet back to the card and decline again: the reopened sheet logs its own one WARN.
   - A second offer declined later in the shift logs its own one WARN. — Confirmed: 0/2
+  - desk 12-24 (pull of 12-08 to 12-24, build `8a3296de`): not exercised; the confirm-decline capability is off by choice (118 `Skipped confirm_decline`). Counter unchanged.

@@ -10,4 +10,5 @@ issues: #1049
   with no rule skipped; `doordash.screen.set_dash_end_time` on an empty starting point and
   `doordash.screen.pickup_shopping` before its counts draw still report, on purpose. A `bindShortfall{…}` entry is a
   separate signal and is unchanged.
-  - Issue: #1049. Confirmed: 0/2 (awaiting field validation)
+  - Issue: #1049. Confirmed: 1/2
+  - desk 12-24 (pull of 12-08 to 12-24, build `8a3296de`, DoorDash 8.111.12 and 8.112.10): no `parseShortfall` entry for `waiting_for_offer` (364 frames), `dash_along_the_way` (14) or `idle_map` (77). The only entry in the pull is `doordash.screen.pickup_shopping=1`, which reports on purpose. Two ParseHealth WARNs in 11 days (`delivery_summary_collapsed` `expandButton`, 12-16 19:07:32; `pickup_shopping`, 12-21 11:56:44). Confirmed from the logs at the developer's instruction (2026-12-24).

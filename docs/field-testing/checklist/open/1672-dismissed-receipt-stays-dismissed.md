@@ -8,5 +8,6 @@ issues: #1672
   - A first expand that fails (the breakdown stays collapsed) still retries on its own within a second or two.
   - In the log: one `Performing expand_earnings` line (INFO, tag `Effects`) per receipt, or two when the first
     attempt failed closed. A `#1672 receipt already expanded` line (DEBUG, tag `StateMachine`) marks a pending
-    expand the app dropped. — Confirmed: 0/2
+    expand the app dropped. — Confirmed: 1/2
     - desk 11-21 (pull of the 11-20 shifts, build `c4ada68c`, DoorDash 8.108.11): 4 `Performing expand_earnings` lines for 4 receipts and one `#1672 receipt already expanded … dropped` at 14:09:43, seen working in the 11-20 pull, awaiting the developer's confirmation. Counter unchanged.
+    - desk 12-24 (pull of 12-08 to 12-24, build `8a3296de`, DoorDash 8.111.12 and 8.112.10): 16 receipts first seen (`receipt_records`) and 16 `Performing expand_earnings` lines, one per receipt; 3 `#1672 receipt already expanded … dropped` lines and 2 throttled repeats, so no receipt was opened twice. The on-screen half was not watched. Confirmed from the logs at the developer's instruction (2026-12-24).
