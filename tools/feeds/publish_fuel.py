@@ -23,6 +23,7 @@ import json
 import math
 from decimal import Decimal
 import os
+import re
 import sys
 import tempfile
 import time
@@ -121,6 +122,23 @@ def eia_query(api_key: str, now_ms: int) -> str:
     return EIA_URL + "?" + urllib.parse.urlencode(params)
 
 
+def eia_refusal_code(error: urllib.error.HTTPError, api_key: str) -> str | None:
+    """EIA's reason code from a refusal's body (`error.code`, e.g. API_KEY_INVALID), or None.
+
+    The body is untrusted: only a plain capitals-and-underscores token without the key in it is returned, never the
+    body's message or any other part of it.
+    """
+    try:
+        root = json.loads(error.read(4096))
+    except (OSError, ValueError, AttributeError, RecursionError):
+        return None
+    inner = root.get("error") if isinstance(root, dict) else None
+    code = inner.get("code") if isinstance(inner, dict) else None
+    if not isinstance(code, str) or len(code) > 40 or not re.fullmatch(r"[A-Z]+(?:_[A-Z]+)*", code):
+        return None
+    return None if api_key in code else code
+
+
 def fetch_eia(api_key: str, now_ms: int) -> bytes:
     """One request for every series. The URL carries the key, so no message here ever prints it."""
     request = urllib.request.Request(eia_query(api_key, now_ms), headers={"User-Agent": "feeds-publisher"})
@@ -128,7 +146,10 @@ def fetch_eia(api_key: str, now_ms: int) -> bytes:
         with urllib.request.urlopen(request, timeout=60) as response:
             return response.read(4 * 1024 * 1024)
     except urllib.error.HTTPError as e:
-        raise FeedError(f"EIA refused the request (HTTP {e.code}). {EIA_LINE}") from None
+        # EIA names its reason in the body (#1821): the code alone rides beside the status, so a failed run says why.
+        code = eia_refusal_code(e, api_key)
+        status = f"HTTP {e.code}, {code}" if code else f"HTTP {e.code}"
+        raise FeedError(f"EIA refused the request ({status}). {EIA_LINE}") from None
     except (urllib.error.URLError, OSError) as e:
         raise FeedError(f"EIA could not be reached ({type(e).__name__})") from None
 
