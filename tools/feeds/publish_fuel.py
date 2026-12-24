@@ -38,7 +38,7 @@ import feedlib  # noqa: E402
 from feedlib import FeedError  # noqa: E402
 
 EIA_LINE = "A fuel feed needs its own EIA API key, free at https://www.eia.gov/opendata/register.php"
-NOT_KEY_LINE = "The answer did not come from EIA's key check, so a new key may not help."
+NOT_KEY_LINE = "No EIA reason code was readable, so a new key may not help."
 SECRETS_LINE = (
     "The fuel job needs both secrets in environment feed-fuel: EIA_API_KEY and FEED_FUEL_SIGNING_KEY "
     "(see docs/feeds/SELF_HOSTING.md)."
@@ -170,7 +170,7 @@ def fetch_eia(api_key: str, now_ms: int) -> bytes:
         code = eia_refusal_code(e, api_key)
         if code:
             raise FeedError(f"EIA refused the request (HTTP {e.code}, {code}). {EIA_LINE}") from None
-        # No code means EIA's key check did not answer; the media type tells a block in front of EIA (HTML) apart.
+        # No readable code: the media type tells a block in front of EIA (HTML) from a key refusal cut short.
         media = eia_refusal_type(e, api_key) or "unknown type"
         raise FeedError(f"EIA refused the request (HTTP {e.code}, no reason code, {media}). {NOT_KEY_LINE}") from None
     except (urllib.error.URLError, OSError) as e:
