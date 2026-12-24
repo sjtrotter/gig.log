@@ -38,6 +38,7 @@ import feedlib  # noqa: E402
 from feedlib import FeedError  # noqa: E402
 
 EIA_LINE = "A fuel feed needs its own EIA API key, free at https://www.eia.gov/opendata/register.php"
+NOT_KEY_LINE = "No EIA reason code was readable, so a new key may not help."
 SECRETS_LINE = (
     "The fuel job needs both secrets in environment feed-fuel: EIA_API_KEY and FEED_FUEL_SIGNING_KEY "
     "(see docs/feeds/SELF_HOSTING.md)."
@@ -140,6 +141,24 @@ def eia_refusal_code(error: urllib.error.HTTPError, api_key: str) -> str | None:
     return None if api_key in code else code
 
 
+def eia_refusal_type(error: urllib.error.HTTPError, api_key: str) -> str | None:
+    """The refusal's media type (`text/html`, `application/json`), or None.
+
+    The header is untrusted: only a lowercase type/subtype token of at most 40 characters, without the key in it,
+    is returned.
+    """
+    try:
+        value = error.headers.get("Content-Type")
+    except (AttributeError, TypeError):
+        return None
+    if not isinstance(value, str):
+        return None
+    media = value.split(";", 1)[0].strip().lower()
+    if len(media) > 40 or not re.fullmatch(r"[a-z]+/[a-z0-9.+-]+", media):
+        return None
+    return None if api_key.lower() in media else media
+
+
 def fetch_eia(api_key: str, now_ms: int) -> bytes:
     """One request for every series. The URL carries the key, so no message here ever prints it."""
     request = urllib.request.Request(eia_query(api_key, now_ms), headers={"User-Agent": "feeds-publisher"})
@@ -149,8 +168,11 @@ def fetch_eia(api_key: str, now_ms: int) -> bytes:
     except urllib.error.HTTPError as e:
         # EIA names its reason in the body (#1821): the code alone rides beside the status, so a failed run says why.
         code = eia_refusal_code(e, api_key)
-        status = f"HTTP {e.code}, {code}" if code else f"HTTP {e.code}"
-        raise FeedError(f"EIA refused the request ({status}). {EIA_LINE}") from None
+        if code:
+            raise FeedError(f"EIA refused the request (HTTP {e.code}, {code}). {EIA_LINE}") from None
+        # No readable code: the media type tells a block in front of EIA (HTML) from a key refusal cut short.
+        media = eia_refusal_type(e, api_key) or "unknown type"
+        raise FeedError(f"EIA refused the request (HTTP {e.code}, no reason code, {media}). {NOT_KEY_LINE}") from None
     except (urllib.error.URLError, OSError) as e:
         raise FeedError(f"EIA could not be reached ({type(e).__name__})") from None
 
