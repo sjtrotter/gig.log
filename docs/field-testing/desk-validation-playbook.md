@@ -184,8 +184,10 @@ SELECT jobId, taskId, payBasis, realizedPay FROM delivery_records WHERE payBasis
 -- expect: real $ (not 0); a stack shows ~equal halves summing to the offer total.
 
 -- #701  over-attribution (negative path) — also the #749 unattributed check
+-- Cash tips stay out: the platform's total never includes them, and the app's own check compares against the
+-- cash-free delivered pay (AnalyticsDao, SessionDetail). Adding them reads a recorded cash tip as over-attribution.
 SELECT s.sessionId, s.reportedEarnings,
-       (SELECT SUM(realizedPay + COALESCE(cashTip,0)) FROM delivery_records d
+       (SELECT SUM(realizedPay) FROM delivery_records d
         WHERE d.sessionId = s.sessionId) AS delivered
 FROM session_records s;
 -- expect: delivered <= reported on every session → no over-attribution callout.
