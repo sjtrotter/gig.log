@@ -20,6 +20,7 @@ issues: #1152, #251, #826
      step that never shows up. (Seeing two platforms at once is the known multiplatform gap, #251 /
      #826.) With Uber DISABLED, an Uber offer must NOT pause DoorDash frames at all.
   5. `overlayScans=` in the summary shows how often the window list is read for this feature.
-  - Issue: #1152. Confirmed: 0/2
+  - Issue: #1152. Confirmed: 1/2
     - desk 11-21 (pull of the 11-20 shifts, build `c4ada68c`, DoorDash 8.108.11, Uber 4.606.10000): `overlaySnapshots=84` and Uber offers were recognized from the overlay, seen working in the 11-20 pull, awaiting the developer's confirmation. Counter unchanged.
+    - recount 12-24 (the developer's standing rule: a pass checked in the pull counts), the desk 11-21 pass re-checked: `overlaySnapshots` rose to 84 in `PipelineStats`; 2 `uber.screen.offer` captures came from the system layer without focus (window type 3) beside 17 focused ones; `overlayRejected{TOO_SMALL=36442}` counted the puck; no DoorDash system-layer capture. Counted. Still owed: that DoorDash's state catches up after the card (point 4), which needs the developer's eyes.
   Triage source: first-line blame 2026-09-30 (`45b08c27e`, original README L279).
