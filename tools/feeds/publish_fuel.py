@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import http.client
 import json
 import math
 from decimal import Decimal
@@ -130,7 +131,7 @@ def eia_refusal_code(error: urllib.error.HTTPError, api_key: str) -> str | None:
     """
     try:
         root = json.loads(error.read(4096))
-    except (OSError, ValueError, AttributeError, RecursionError):
+    except (OSError, ValueError, AttributeError, RecursionError, http.client.HTTPException):
         return None
     inner = root.get("error") if isinstance(root, dict) else None
     code = inner.get("code") if isinstance(inner, dict) else None

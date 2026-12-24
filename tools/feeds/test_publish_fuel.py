@@ -5,6 +5,7 @@ Every key is ephemeral (made with openssl in a temporary directory); every EIA r
 from __future__ import annotations
 
 import base64
+import http.client
 import io
 import json
 import os
@@ -375,6 +376,21 @@ class EiaRefusalTest(unittest.TestCase):
                      json.dumps({"error": self.MESSAGE}).encode()):
             with self.subTest(body=body if body is None else body[:40]):
                 self.assertEqual(self.OLD, self.refusal(body))
+
+    def test_a_body_that_fails_mid_read_keeps_the_old_message(self):
+        # A broken chunked body raises IncompleteRead, which is no OSError; its cause quotes the raw chunk line.
+        class Broken(io.BytesIO):
+            def read(self, *_):
+                try:
+                    raise ValueError(f"invalid literal: {EiaRefusalTest.MESSAGE}")
+                except ValueError:
+                    raise http.client.IncompleteRead(b"")
+
+        error = urllib.error.HTTPError(publish_fuel.EIA_URL, 403, "Forbidden", {}, Broken())
+        with mock.patch.object(publish_fuel.urllib.request, "urlopen", side_effect=error):
+            with self.assertRaises(FeedError) as e:
+                publish_fuel.fetch_eia(self.KEY, NOW)
+        self.assertEqual(self.OLD, str(e.exception))
 
     def test_a_code_that_is_not_a_plain_token_is_left_out(self):
         for code in ("api_key_invalid", "API KEY", "API_" + "X" * 37, 403, "_API", "API__KEY", self.KEY):
