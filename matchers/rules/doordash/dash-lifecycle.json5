@@ -464,16 +464,37 @@
       "id": "doordash.screen.end_dash_confirm",
       "priority": 52,
       "require": {
-        "all": [
+        "any": [
           {
-            "exists": {
-              "hasIdSuffix": "prism_sheet"
-            }
+            "all": [
+              {
+                "exists": {
+                  "hasIdSuffix": "prism_sheet"
+                }
+              },
+              {
+                "exists": {
+                  "hasTextContaining": "End your current dash"
+                }
+              }
+            ]
           },
           {
-            "exists": {
-              "hasTextContaining": "End your current dash"
-            }
+            // #1823: the Compose sheet, id-less, first seen 12-16 on 8.111.12. 'Close sheet' alone also sits
+            // on other Compose sheets, so the title is required. Not anchored on the busy line (it varies) or
+            // on 'End dash' (a mid-animation frame does not show it yet).
+            "all": [
+              {
+                "exists": {
+                  "hasTextStartsWith": "Are you sure you want to end your dash"
+                }
+              },
+              {
+                "exists": {
+                  "hasDesc": "Close sheet"
+                }
+              }
+            ]
           }
         ]
       }
@@ -1415,7 +1436,9 @@
       // dash summary, so this tap is the earliest end signal; the stepper arms its graced end on the intent
       // (SessionIntent.END_SHIFT_CONFIRM). The button's title is a child TextView, so the label is matched
       // in the clicked node's subtree, and a source that also holds 'Go back' (the actions container) is
-      // refused. No state block: a click's modeHint does not drive mode.
+      // refused. No state block: a click's modeHint does not drive mode. On the Compose sheet no click event
+      // arrives, so this rule carries the #1668 signal only on the old sheet (#1823, #1140); a source that
+      // holds 'Keep dashing' is refused as one holding 'Go back' is.
       "id": "doordash.click.end_dash_confirm",
       "priority": 7,
       "screenIs": "end_dash_confirm",
@@ -1427,7 +1450,14 @@
           },
           {
             "not": {
-              "hasAnyText": "Go back"
+              "any": [
+                {
+                  "hasAnyText": "Go back"
+                },
+                {
+                  "hasAnyText": "Keep dashing"
+                }
+              ]
             }
           }
         ]

@@ -399,7 +399,10 @@ lazy expiry) ends the shift at the tap; `diffMode` emits `DASH_STOP` (`early_off
 the #1311 post-end window then graces any hint-only redraw. An offer after the commit starts a new shift on the
 existing path. Accepted residual (#1697): if Uber refuses to go offline and no offer or task screen arrives inside
 the 10 s grace, the end commits, and the next Uber offer starts a new shift. Neither intent is load-validated yet
-(click intents are #1322); `TriageRulesTest` pins both rules to their constants.
+(click intents are #1322); `TriageRulesTest` pins both rules to their constants. On DoorDash's Compose confirm
+sheet (#1823, fielded 12-16) no click event arrives, so the tap is not observable there. A DoorDash shift that earned
+nothing then ends at the offline home again, and merges with the next dash when the offline home is never drawn
+(#1140).
 
 **A stale shift ends at the offline screen (#1698).** On 11-20 an Uber shift stayed open from noon (the #1697 gap);
 for 7.5 h no Uber screen arrived, then Uber's offline home armed the ordinary end, the dasher tapped GO, and

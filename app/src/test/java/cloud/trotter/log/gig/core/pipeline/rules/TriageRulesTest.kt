@@ -489,6 +489,23 @@ class TriageRulesTest {
         assertNull(click(container, screenTarget = "end_dash_confirm"))
     }
 
+    // #1823: the Compose sheet's buttons are id-less clickable Views holding a text child.
+    private fun composeButton(title: String) = node(children = listOf(node(text = title)))
+
+    @Test
+    fun `end_dash_confirm — Keep dashing on the Compose sheet is not the end`() {
+        assertNotEquals(
+            SessionIntent.END_SHIFT_CONFIRM,
+            click(composeButton("Keep dashing"), screenTarget = "end_dash_confirm"),
+        )
+    }
+
+    @Test
+    fun `end_dash_confirm — a Compose container holding Keep dashing and End dash is refused`() {
+        val container = node(children = listOf(composeButton("Keep dashing"), composeButton("End dash")))
+        assertNull(click(container, screenTarget = "end_dash_confirm"))
+    }
+
     @Test
     fun `end_dash — the timeline tap that opens the sheet does not carry the end-shift intent`() {
         val intent = click(node(text = "End dash"), screenTarget = "timeline")

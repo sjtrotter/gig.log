@@ -3182,6 +3182,18 @@
         "shape": null,
         "fields": {}
     },
+    "end_dash_confirm/2026-12-16_11-37-53-837__doordash__accessibility.window__UNKNOWN__2a8cfe__cf1ff66f.json": {
+        "ruleId": "doordash.screen.end_dash_confirm",
+        "intent": "end_dash_confirm",
+        "shape": null,
+        "fields": {}
+    },
+    "end_dash_confirm/2026-12-17_19-15-18-714__doordash__accessibility.window__UNKNOWN__a3b0de__34553326.json": {
+        "ruleId": "doordash.screen.end_dash_confirm",
+        "intent": "end_dash_confirm",
+        "shape": null,
+        "fields": {}
+    },
     "help/2026-02-05_17-30-09__HELP_VIEW__4984dc9e.json": {
         "ruleId": "doordash.screen.help",
         "intent": "help",
