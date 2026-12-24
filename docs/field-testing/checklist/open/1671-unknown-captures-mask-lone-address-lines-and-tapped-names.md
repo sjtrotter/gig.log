@@ -13,3 +13,4 @@ issues: #1671, #1703
   only counts and flags. A readable customer street, cross-street or tapped customer name in an UNKNOWN envelope is the
   thing to report.
   - Issues: #1671, #1703. Confirmed: 0/2 (awaiting field validation)
+  - desk 12-24 (pull of 12-08 to 12-24, build `8a3296de`): 106 UNKNOWN backstop scrubs (94 address blocks), one tapped name masked (12-17 19:00:31). One customer name was saved readable through a `For <name> • <store>` line on an unrecognized screen (12-21 11:17:45, #1827), so this is not a clean pass. Counter unchanged.

@@ -14,3 +14,4 @@ issues: #1320
   in a recognized envelope is the thing to report; store names masked under `user_name` on pickup screens are
   expected.
   - Issue: #1320. Confirmed: 0/2 (awaiting field validation)
+  - desk 12-24 (pull of 12-08 to 12-24, build `8a3296de`): no readable `For <name>` line in any recognized envelope; 14 recognized issue-sheet envelopes read `For [redacted…]` under their own rules. The combined-frame case (an overlay under another screen's rule) was not clearly exercised: the belt's 297 WARNs (and 36 DEBUG lines) are mostly on offer cards (146) and Instacart's online screen (145); the other six are on `shopping_item`, `delivery_summary_expanded` and `dropoff_multi_order_confirm` (#1818). Counter unchanged.

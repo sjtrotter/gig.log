@@ -27,4 +27,5 @@ issues: #438, #594, #991, #1000
     (`offer_records.linkedJobId` null on the 08-08 Zaxbys accept, because the job had no pickup
     phase at all — #1000). Stays 1/2; sub-checks (1)–(3) still need dev eyes, and (3) can't be
     judged at all until #991 is fixed.)
+  - desk 12-24 (pull of 12-08 to 12-24, build `8a3296de`): machine half clean again: 48 heads-up decline lines (47 offers) and 1 heads-up accept on DoorDash, every hash's recorded outcome matching the tap. Sub-checks (1) to (3) still need the developer's eyes. Counter unchanged.
   Triage source: first-line blame 2026-07-06 (`093eac45a`, original README L1723). Recorded first confirmation: 2026-07-07 and 2026-07-08 desk analysis (machine half) (existing evidence only).

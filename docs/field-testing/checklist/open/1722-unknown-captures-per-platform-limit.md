@@ -11,4 +11,5 @@ issues: #1722
   hours while that platform shows new screens; the `PipelineStats` summary carries `unknownCaptureSkipped{dup=…,cap=…}`;
   no two capture files share a name (names end in an 8-character capture id); census, health and shadow counts look
   like earlier dashes.
-  - Issue: #1722. Confirmed: 0/2 (awaiting field validation)
+  - Issue: #1722. Confirmed: 1/2
+  - desk 12-24 (pull of 12-08 to 12-24, build `8a3296de`, DoorDash, Instacart and Uber): `UNKNOWN diagnostic cap (200) reached` on 12-17 19:14:57 and 12-21 19:01:02, and UNKNOWN captures kept saving afterwards (DoorDash 11 and 36 more those evenings, Instacart 3 after the 12-21 one). `PipelineStats` carries `unknownCaptureSkipped{dup=2420,cap=0}`; no two of the 2,595 capture files share a name. No platform reached its own 300 limit, so the `skipped (cap)` and `re-armed` lines were not exercised. Confirmed from the logs at the developer's instruction (2026-12-24).

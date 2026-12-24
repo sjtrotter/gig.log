@@ -9,5 +9,6 @@ issues: #1601
   `#1601 job … not settled: <gap>` lines say which clause held back the others. Broken = a stack with an offer shown
   mid-job settled anyway, shares that do not add up to the receipt, a settled row later re-priced, or a settled row
   reading "Matched by you".
-  — Confirmed: 0/2
+  — Confirmed: 1/2
   - desk 11-21 (pull of the 11-20 shifts, build `c4ada68c`, DoorDash 8.108.11): the desk half seen working in the 11-20 pull, awaiting the developer's confirmation: shift 2's two-drop one-offer job logged `#1601 job … settled r1` at 2045¢, the offer's amount. The shift page needs the developer's eyes. Counter unchanged.
+  - desk 12-24 (pull of 12-08 to 12-24, build `8a3296de`, DoorDash 8.111.12 and 8.112.10): desk half. `#1601 job … settled r1` for jobs 248 (1790¢), 258 (1581¢) and 322 (2580¢); each job's two delivery rows read `DROP_SHARE` and add up to its receipt ($8.95 + $8.95, $7.91 + $7.90, $12.90 + $12.90). Job 275 logged `not settled: STORE_MISSING` (its second drop has no store, #1771). The shift page's wording still needs the developer's eyes. Confirmed from the logs at the developer's instruction (2026-12-24).

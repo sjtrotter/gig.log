@@ -12,3 +12,4 @@ issues: #1599, #1326
   to the receipt.
   — Confirmed: 0/2
   - desk 11-12 (pull of 11-07 and 11-11, builds `9064004e.dirty` and `96fa4a89.dirty`, DoorDash 8.106.9): not on the phone. Counter unchanged.
+  - desk 12-24 (pull of 12-08 to 12-24, build `8a3296de`): the `#1599 matched receipts` queries pass (one active match, 825¢ covered of 825¢, no delivery covered twice). The suggestion was wrong for the case: job 253 carried an add-on the app never linked (#1600), so the job read as one-offer and the suggestion ticked both drops (seq 7777); the $8.25 receipt was the add-on drop's alone. Counter unchanged.

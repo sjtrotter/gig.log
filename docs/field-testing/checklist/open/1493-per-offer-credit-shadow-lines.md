@@ -19,3 +19,4 @@ issues: #1493
   carry ids, 8-character offer-hash prefixes, cents and flags only, never a store name or a customer hash. Report the
   counts per variant so the developer can decide whether to turn per-offer crediting on.
   - Issue: #1493. Confirmed: 0/2 (awaiting field validation)
+  - desk 12-24 (pull of 12-08 to 12-24, build `8a3296de`): 22 `link:`, 7 `credit:` and 29 `write:` lines for 29 delivered drops, so 7 drops have no `link:` line (the first is 12-16 19:00:13; `write:` lines start 12-13). Job 299 (12-21) shows the shadow's value: it credited offer `16adcc0e` (1050¢, `SINGLE_DROP_ORIGINAL`) to drop 303 alone and left the add-on's drop 300 `NO_OFFER_AT_STORE`, where the live rows split $10.50 over both. Counter unchanged.
