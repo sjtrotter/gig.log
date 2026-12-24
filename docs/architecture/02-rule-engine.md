@@ -221,6 +221,17 @@ inert on 8.106.9; adding `Earn by time` there would reject the online home.
 `DoorDashHome8107ReanchorTest` pins the state the two home rules claim (branch 1 never declares `no_orders`). The
 `waiting_for_offer/` and `idle_map/` corpus folders are past the pruner's 15-variant cap, so their 8.107.10 fixtures
 were placed by hand (the PR #1038 precedent).
+
+**The Compose End dash confirm sheet (#1823; fielded 2026-12-16 on 8.111.12, unchanged on 8.112.10).** DoorDash
+rebuilt the sheet that confirms ending a dash in Compose (window `prism.compose.bottomsheet.DialogWrapper`), with no
+view ids, and changed it server-side, so `end_dash_confirm` went silent with no app update. The rule now matches two
+shapes in an `any`: the old sheet verbatim (`prism_sheet` plus `End your current dash`), which staged rollouts may
+still serve, and the Compose sheet (a node starting `Are you sure you want to end your dash` plus a `Close sheet`
+description). `Close sheet` alone also sits on other Compose sheets (the wait-time explainer is a negative fixture),
+so the title is required. The busy-area line varies, and a mid-animation frame does not show `End dash` yet, so
+neither is an anchor. No click event arrives for a tap on the Compose sheet, so recognizing it does not restore the
+#1668 end-shift tap (#1140); `doordash.click.end_dash_confirm` now also refuses a source holding `Keep dashing`.
+
 **Node predicates over the #1147 fields** (the TalkBack-study node semantics; see
 `01-sensor-pipelines.md` "Node model fields"): `hasPaneTitle`/`hasPaneTitleContaining`,
 `hasRoleDescription`, `hasClickActionLabel`/`hasClickActionLabelContaining`,

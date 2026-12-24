@@ -70,6 +70,7 @@ Five items the dev confirmed on 2026-10-07. Each full item appears once, with it
 
 - [A boosted offer card is recognized and its offer recorded (#1343)](checklist/open/1343-boosted-offer-card-recorded.md)
 - [An offer card with no store address line is recognized (#1734)](checklist/open/1734-offer-card-no-address-recognized.md)
+- [DoorDash's Compose End dash confirm sheet is recognized (#1823)](checklist/open/1823-end-dash-confirm-compose-sheet.md)
 - [The going-to-store sheet's store name is the store (#1396)](checklist/open/1396-going-to-store-sheet-store-name.md)
 - [A two-order shop offer reads as a shop (#1528)](checklist/open/1528-two-order-shop-offer-reads-as-a-shop.md)
 - [A two-order shop stays one job until both customers are delivered (#1776)](checklist/open/1776-two-order-shop-drop-count.md)
