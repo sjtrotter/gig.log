@@ -343,26 +343,32 @@ class PublisherTest(unittest.TestCase):
 
 
 class EiaRefusalTest(unittest.TestCase):
-    """A refused request names EIA's reason code beside the status, and nothing else from the body (#1821)."""
+    """A refused request names EIA's reason code beside the status or, with none, the answer's media type; nothing
+    else from the body or the headers (#1821)."""
 
     KEY = "FIXTUREKEY"
     MESSAGE = "fixture message text"
-    OLD = f"EIA refused the request (HTTP 403). {publish_fuel.EIA_LINE}"
+    NO_CODE = f"EIA refused the request (HTTP 403, no reason code, unknown type). {publish_fuel.NOT_KEY_LINE}"
 
-    def refusal(self, body):
-        """The FeedError message when EIA answers 403 with [body] (bytes, or None for an error with no body)."""
-        error = urllib.error.HTTPError(publish_fuel.EIA_URL, 403, "Forbidden", {},
+    def refusal(self, body, headers=None):
+        """The FeedError message when EIA answers 403 with [body] (bytes, or None for an error with no body) and
+        [headers] (no headers when omitted)."""
+        error = urllib.error.HTTPError(publish_fuel.EIA_URL, 403, "Forbidden", {} if headers is None else headers,
                                        None if body is None else io.BytesIO(body))
         with mock.patch.object(publish_fuel.urllib.request, "urlopen", side_effect=error):
             with self.assertRaises(FeedError) as e:
                 publish_fuel.fetch_eia(self.KEY, NOW)
         message = str(e.exception)
         self.assertNotIn(self.KEY, message)
+        self.assertNotIn(self.KEY.lower(), message)
         self.assertNotIn(self.MESSAGE, message)
         return message
 
     def body(self, code):
         return json.dumps({"error": {"code": code, "message": self.MESSAGE}}).encode()
+
+    def no_code(self, media):
+        return f"EIA refused the request (HTTP 403, no reason code, {media}). {publish_fuel.NOT_KEY_LINE}"
 
     def test_a_well_formed_code_rides_beside_the_status(self):
         self.assertEqual(f"EIA refused the request (HTTP 403, API_KEY_INVALID). {publish_fuel.EIA_LINE}",
@@ -370,14 +376,22 @@ class EiaRefusalTest(unittest.TestCase):
         self.assertEqual(f"EIA refused the request (HTTP 403, FORBIDDEN). {publish_fuel.EIA_LINE}",
                          self.refusal(self.body("FORBIDDEN")))
 
-    def test_a_body_with_no_readable_code_keeps_the_old_message(self):
+    def test_a_code_keeps_its_message_whatever_the_media_type(self):
+        for media in ("application/json", "text/html; charset=utf-8"):
+            with self.subTest(media=media):
+                self.assertEqual(f"EIA refused the request (HTTP 403, API_KEY_INVALID). {publish_fuel.EIA_LINE}",
+                                 self.refusal(self.body("API_KEY_INVALID"), {"Content-Type": media}))
+
+    def test_a_body_with_no_readable_code_says_so_and_drops_the_key_hint(self):
         for body in (b"not json " + self.MESSAGE.encode(), b"", None, b"[" * 4096,
                      json.dumps({"code": "API_KEY_INVALID", "message": self.MESSAGE}).encode(),
                      json.dumps({"error": self.MESSAGE}).encode()):
             with self.subTest(body=body if body is None else body[:40]):
-                self.assertEqual(self.OLD, self.refusal(body))
+                message = self.refusal(body)
+                self.assertEqual(self.NO_CODE, message)
+                self.assertNotIn(publish_fuel.EIA_LINE, message)
 
-    def test_a_body_that_fails_mid_read_keeps_the_old_message(self):
+    def test_a_body_that_fails_mid_read_says_so(self):
         # A broken chunked body raises IncompleteRead, which is no OSError; its cause quotes the raw chunk line.
         class Broken(io.BytesIO):
             def read(self, *_):
@@ -390,12 +404,49 @@ class EiaRefusalTest(unittest.TestCase):
         with mock.patch.object(publish_fuel.urllib.request, "urlopen", side_effect=error):
             with self.assertRaises(FeedError) as e:
                 publish_fuel.fetch_eia(self.KEY, NOW)
-        self.assertEqual(self.OLD, str(e.exception))
+        self.assertEqual(self.NO_CODE, str(e.exception))
+
+    def test_an_html_refusal_names_its_media_type(self):
+        page = f"<html><body>{self.MESSAGE}</body></html>".encode()
+        message = self.refusal(page, {"Content-Type": f"text/html; charset=utf-8; x={self.MESSAGE}; k={self.KEY}"})
+        self.assertEqual(self.no_code("text/html"), message)
+        self.assertNotIn("charset", message)
+
+    def test_a_json_refusal_with_an_unreadable_body_names_its_media_type(self):
+        self.assertEqual(self.no_code("application/json"),
+                         self.refusal(b"not json " + self.MESSAGE.encode(), {"Content-Type": "application/json"}))
+
+    def test_an_uppercase_media_type_is_lowercased(self):
+        self.assertEqual(self.no_code("text/html"), self.refusal(b"", {"Content-Type": " Text/HTML ;charset=UTF-8"}))
+
+    def test_a_media_type_that_is_not_a_plain_token_is_unknown(self):
+        for value in ("text/" + "x" * 36, "text/ html", "text html", "text/h\x00tml", "text/html\r\nX: y",
+                      self.MESSAGE, "", ";", "html", "text/", "/html", "t\u0130xt/html", 403):
+            with self.subTest(value=value):
+                self.assertEqual(self.NO_CODE, self.refusal(b"", {"Content-Type": value}))
+
+    def test_a_media_type_holding_the_key_is_unknown(self):
+        for value in (f"text/{self.KEY}", f"{self.KEY.lower()}/html"):
+            with self.subTest(value=value):
+                self.assertEqual(self.NO_CODE, self.refusal(b"", {"Content-Type": value}))
+
+    def test_missing_headers_are_unknown(self):
+        self.assertEqual(self.NO_CODE, self.refusal(b"", {}))
+        self.assertEqual(self.NO_CODE, self.refusal(b"", {"Content-Length": "0"}))
+        error = urllib.error.HTTPError(publish_fuel.EIA_URL, 403, "Forbidden", None, io.BytesIO(b""))
+        with mock.patch.object(publish_fuel.urllib.request, "urlopen", side_effect=error):
+            with self.assertRaises(FeedError) as e:
+                publish_fuel.fetch_eia(self.KEY, NOW)
+        self.assertEqual(self.NO_CODE, str(e.exception))
+
+    def test_a_media_type_of_exactly_40_characters_is_kept(self):
+        media = "text/" + "x" * 35
+        self.assertEqual(self.no_code(media), self.refusal(b"", {"Content-Type": media}))
 
     def test_a_code_that_is_not_a_plain_token_is_left_out(self):
         for code in ("api_key_invalid", "API KEY", "API_" + "X" * 37, 403, "_API", "API__KEY", self.KEY):
             with self.subTest(code=code):
-                self.assertEqual(self.OLD, self.refusal(self.body(code)))
+                self.assertEqual(self.NO_CODE, self.refusal(self.body(code)))
 
     def test_a_code_of_exactly_40_characters_is_kept(self):
         code = "API_" + "X" * 36

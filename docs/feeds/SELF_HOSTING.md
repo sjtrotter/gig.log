@@ -52,7 +52,9 @@ file only when EIA's numbers changed.
 - Any half-setup fails the run and names both secrets: a signing key with no `FEED_FUEL_PUBLIC_KEY`, a
   `FEED_FUEL_PUBLIC_KEY` with no signing key, a signing key that does not match it, or a missing `EIA_API_KEY`.
 - `EIA refused the request (HTTP 403, API_KEY_INVALID)`: the EIA key is wrong or revoked. The code after the status
-  is EIA's own reason; a refusal whose body names none prints the status alone.
+  is EIA's own reason; a refusal whose body names none prints `no reason code` and the answer's media type instead.
+  `no reason code, text/html` means something in front of EIA answered (for example a block on the runner's network),
+  not the key check.
 
 ## Keeping it running
 
