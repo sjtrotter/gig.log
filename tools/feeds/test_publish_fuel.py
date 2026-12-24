@@ -5,11 +5,14 @@ Every key is ephemeral (made with openssl in a temporary directory); every EIA r
 from __future__ import annotations
 
 import base64
+import http.client
+import io
 import json
 import os
 import subprocess
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest import mock
 
@@ -337,6 +340,66 @@ class PublisherTest(unittest.TestCase):
         # The anchor is last published in week -1; week k is (k + 1) weeks newer, dropped once over 8 weeks.
         self.assertEqual(8, accepted_at)
         self.assertTrue(any(line.startswith("anchor dropped SCA/diesel") for line in outcome.log))
+
+
+class EiaRefusalTest(unittest.TestCase):
+    """A refused request names EIA's reason code beside the status, and nothing else from the body (#1821)."""
+
+    KEY = "FIXTUREKEY"
+    MESSAGE = "fixture message text"
+    OLD = f"EIA refused the request (HTTP 403). {publish_fuel.EIA_LINE}"
+
+    def refusal(self, body):
+        """The FeedError message when EIA answers 403 with [body] (bytes, or None for an error with no body)."""
+        error = urllib.error.HTTPError(publish_fuel.EIA_URL, 403, "Forbidden", {},
+                                       None if body is None else io.BytesIO(body))
+        with mock.patch.object(publish_fuel.urllib.request, "urlopen", side_effect=error):
+            with self.assertRaises(FeedError) as e:
+                publish_fuel.fetch_eia(self.KEY, NOW)
+        message = str(e.exception)
+        self.assertNotIn(self.KEY, message)
+        self.assertNotIn(self.MESSAGE, message)
+        return message
+
+    def body(self, code):
+        return json.dumps({"error": {"code": code, "message": self.MESSAGE}}).encode()
+
+    def test_a_well_formed_code_rides_beside_the_status(self):
+        self.assertEqual(f"EIA refused the request (HTTP 403, API_KEY_INVALID). {publish_fuel.EIA_LINE}",
+                         self.refusal(self.body("API_KEY_INVALID")))
+        self.assertEqual(f"EIA refused the request (HTTP 403, FORBIDDEN). {publish_fuel.EIA_LINE}",
+                         self.refusal(self.body("FORBIDDEN")))
+
+    def test_a_body_with_no_readable_code_keeps_the_old_message(self):
+        for body in (b"not json " + self.MESSAGE.encode(), b"", None, b"[" * 4096,
+                     json.dumps({"code": "API_KEY_INVALID", "message": self.MESSAGE}).encode(),
+                     json.dumps({"error": self.MESSAGE}).encode()):
+            with self.subTest(body=body if body is None else body[:40]):
+                self.assertEqual(self.OLD, self.refusal(body))
+
+    def test_a_body_that_fails_mid_read_keeps_the_old_message(self):
+        # A broken chunked body raises IncompleteRead, which is no OSError; its cause quotes the raw chunk line.
+        class Broken(io.BytesIO):
+            def read(self, *_):
+                try:
+                    raise ValueError(f"invalid literal: {EiaRefusalTest.MESSAGE}")
+                except ValueError:
+                    raise http.client.IncompleteRead(b"")
+
+        error = urllib.error.HTTPError(publish_fuel.EIA_URL, 403, "Forbidden", {}, Broken())
+        with mock.patch.object(publish_fuel.urllib.request, "urlopen", side_effect=error):
+            with self.assertRaises(FeedError) as e:
+                publish_fuel.fetch_eia(self.KEY, NOW)
+        self.assertEqual(self.OLD, str(e.exception))
+
+    def test_a_code_that_is_not_a_plain_token_is_left_out(self):
+        for code in ("api_key_invalid", "API KEY", "API_" + "X" * 37, 403, "_API", "API__KEY", self.KEY):
+            with self.subTest(code=code):
+                self.assertEqual(self.OLD, self.refusal(self.body(code)))
+
+    def test_a_code_of_exactly_40_characters_is_kept(self):
+        code = "API_" + "X" * 36
+        self.assertIn(f"(HTTP 403, {code})", self.refusal(self.body(code)))
 
 
 class SetupTest(unittest.TestCase):

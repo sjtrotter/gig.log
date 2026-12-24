@@ -51,7 +51,8 @@ file only when EIA's numbers changed.
   successfully, so the hourly schedule does not fail before you finish the steps.
 - Any half-setup fails the run and names both secrets: a signing key with no `FEED_FUEL_PUBLIC_KEY`, a
   `FEED_FUEL_PUBLIC_KEY` with no signing key, a signing key that does not match it, or a missing `EIA_API_KEY`.
-- `EIA refused the request (HTTP 403)`: the EIA key is wrong or revoked.
+- `EIA refused the request (HTTP 403, API_KEY_INVALID)`: the EIA key is wrong or revoked. The code after the status
+  is EIA's own reason; a refusal whose body names none prints the status alone.
 
 ## Keeping it running
 
